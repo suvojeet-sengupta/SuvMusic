@@ -1699,7 +1699,7 @@ class SessionManager @Inject constructor(
     }
 
     val liquidGlassNavBarFlow: Flow<Boolean> = context.dataStore.data.map { preferences ->
-        preferences[LIQUID_GLASS_NAV_BAR_KEY] ?: false
+        preferences[LIQUID_GLASS_NAV_BAR_KEY] ?: true
     }
 
     suspend fun setLiquidGlassNavBar(enabled: Boolean) {

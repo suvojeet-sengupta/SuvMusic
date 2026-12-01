@@ -117,7 +117,7 @@ fun CustomizationScreen(
     val albumArtPulseRadius by sessionManager.albumArtPulseRadiusFlow
         .collectAsStateWithLifecycle(initialValue = 1.35f)
     val liquidGlassNavBar by sessionManager.liquidGlassNavBarFlow
-        .collectAsStateWithLifecycle(initialValue = false)
+        .collectAsStateWithLifecycle(initialValue = true)
 
     val miniPlayerAlpha = uiState.miniPlayerAlpha
     val navBarAlpha = uiState.navBarAlpha
@@ -284,7 +284,11 @@ fun CustomizationScreen(
                     CustomizationNavigationItem(
                         icon = Icons.Default.SmartButton,
                         title = "Mini Player Style",
-                        subtitle = currentMiniPlayerStyle.label,
+                        subtitle = if (liquidGlassNavBar && isLiquidGlassSupported) {
+                            "Glass, to match the Liquid Glass bar"
+                        } else {
+                            currentMiniPlayerStyle.label
+                        },
                         onClick = { showMiniPlayerStyleSheet = true }
                     )
                     

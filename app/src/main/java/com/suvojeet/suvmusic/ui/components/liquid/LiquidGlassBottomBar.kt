@@ -125,6 +125,10 @@ private fun rememberQuantizedGravityAngle(): State<Float> {
 }
 
 @Composable
+internal fun rememberLiquidGlassHighlight(): State<Highlight> =
+    rememberGravityRotatedHighlight(indicatorSpecular, extraDegrees = -45f)
+
+@Composable
 private fun rememberGravityRotatedHighlight(
     base: Highlight,
     extraDegrees: Float = 0f,

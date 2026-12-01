@@ -112,6 +112,8 @@ fun ExpandablePlayerSheet(
     style: MiniPlayerStyle = MiniPlayerStyle.YT_MUSIC,
     artworkShape: String = "ROUNDED_SQUARE",
     glassBlurAmount: Float = 50f,
+    liquidNavBackdrop: top.yukonga.miuix.kmp.blur.Backdrop? = null,
+    liquidNavBarWidth: androidx.compose.ui.unit.Dp = 0.dp,
     expandedContent: @Composable (onCollapse: () -> Unit) -> Unit
 ) {
     val song = currentSong ?: return
@@ -142,10 +144,13 @@ fun ExpandablePlayerSheet(
     // Total drag range from (MiniPlayer + Nav Bar) to Full Screen
     // For YT_MUSIC, we reduce the visual gap (approx 12dp)
     // to sit flush against the navbar content.
-    val stylePaddingOffset = when (style) {
-        MiniPlayerStyle.YT_MUSIC -> with(density) { 14.dp.toPx() }
-        MiniPlayerStyle.LIQUID_GLASS -> with(density) { 6.dp.toPx() }
-        else -> with(density) { 2.dp.toPx() }
+    val stylePaddingOffset = when {
+        liquidNavBackdrop != null -> 0f
+        else -> when (style) {
+            MiniPlayerStyle.YT_MUSIC -> with(density) { 14.dp.toPx() }
+            MiniPlayerStyle.LIQUID_GLASS -> with(density) { 6.dp.toPx() }
+            else -> with(density) { 2.dp.toPx() }
+        }
     }
     val adjustedBottomPadding = (bottomPadding - stylePaddingOffset).coerceAtLeast(0f)
 
@@ -203,6 +208,8 @@ fun ExpandablePlayerSheet(
                 style = style,
                 artworkShape = artworkShape,
                 glassBlurAmount = glassBlurAmount,
+                liquidNavBackdrop = liquidNavBackdrop,
+                liquidNavBarWidth = liquidNavBarWidth,
                 onTap = {
                     coroutineScope.launch {
                         expansion.animateTo(
@@ -443,8 +450,29 @@ private fun CollapsedMiniPlayer(
     style: MiniPlayerStyle = MiniPlayerStyle.YT_MUSIC,
     artworkShape: String = "ROUNDED_SQUARE",
     glassBlurAmount: Float = 50f,
+    liquidNavBackdrop: top.yukonga.miuix.kmp.blur.Backdrop? = null,
+    liquidNavBarWidth: androidx.compose.ui.unit.Dp = 0.dp,
     modifier: Modifier = Modifier
 ) {
+    if (liquidNavBackdrop != null) {
+        com.suvojeet.suvmusic.ui.components.liquid.LiquidGlassNavMiniPlayer(
+            song = song,
+            isPlaying = isPlaying,
+            isLoading = isLoading,
+            dominantColors = dominantColors,
+            progressProvider = progressProvider,
+            onPlayPause = onPlayPause,
+            onNext = onNext,
+            onClose = onClose,
+            onTap = onTap,
+            backdrop = liquidNavBackdrop,
+            barWidth = liquidNavBarWidth,
+            userAlpha = userAlpha,
+            artworkShape = artworkShape,
+            modifier = modifier
+        )
+        return
+    }
     when (style) {
         MiniPlayerStyle.LIQUID_GLASS -> {
             LiquidGlassMiniPlayer(

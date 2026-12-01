@@ -499,8 +499,9 @@ fun SuvMusicApp(
     val miniPlayerAlpha by sessionManager.miniPlayerAlphaFlow.collectAsStateWithLifecycle(initialValue = 0f)
     val miniPlayerStyle by sessionManager.miniPlayerStyleFlow.collectAsStateWithLifecycle(initialValue = MiniPlayerStyle.YT_MUSIC)
     val miniPlayerGlassBlur by sessionManager.miniPlayerGlassBlurFlow.collectAsStateWithLifecycle(initialValue = 50f)
-    val liquidGlassNavBar by sessionManager.liquidGlassNavBarFlow.collectAsStateWithLifecycle(initialValue = false)
+    val liquidGlassNavBar by sessionManager.liquidGlassNavBarFlow.collectAsStateWithLifecycle(initialValue = true)
     val navGlassBackdrop = if (liquidGlassNavBar && isLiquidGlassSupported) rememberLayerBackdrop() else null
+    var liquidNavBarWidth by remember { mutableStateOf(0.dp) }
     val swipeDownToDismissEnabled by sessionManager.swipeDownToDismissEnabledFlow.collectAsStateWithLifecycle(initialValue = true)
     
     val navController = rememberNavController()
@@ -904,7 +905,8 @@ fun SuvMusicApp(
                                 iosLiquidGlassEnabled = iosLiquidGlassEnabled,
                                 backgroundColor = navBarColor,
                                 iosNavBarBlur = navBarBlur,
-                                glassBackdrop = navGlassBackdrop
+                                glassBackdrop = navGlassBackdrop,
+                                onGlassBarWidthChanged = { liquidNavBarWidth = it }
                             )
                         }
                     }
@@ -966,7 +968,7 @@ fun SuvMusicApp(
                                 bottom = 0.dp // Allow content to flow behind nav bar for glass effect
                             )
                             .then(
-                                if (navGlassBackdrop != null && showBottomNav && formFactor.isPhoneLike) {
+                                if (navGlassBackdrop != null && formFactor.isPhoneLike) {
                                     Modifier.layerBackdrop(navGlassBackdrop)
                                 } else {
                                     Modifier
@@ -1096,7 +1098,16 @@ fun SuvMusicApp(
         val density = LocalDensity.current
         val navBarPadding = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val navBarHeight = if (showBottomNav && formFactor != DeviceFormFactor.TV) 80.dp else 0.dp
-        val bottomPaddingPx = with(density) { navBarPadding.toPx() + navBarHeight.toPx() }
+        val liquidMiniBackdrop = navGlassBackdrop?.takeIf { formFactor.isPhoneLike }
+        val bottomPaddingPx = with(density) {
+            if (liquidMiniBackdrop != null) {
+                val liquidBarBottom = if (navBarPadding != 0.dp) navBarPadding + 8.dp else 20.dp
+                val liquidBottom = if (showBottomNav) liquidBarBottom + 64.dp + 4.dp else navBarPadding + 4.dp
+                liquidBottom.toPx()
+            } else {
+                navBarPadding.toPx() + navBarHeight.toPx()
+            }
+        }
 
         ExpandablePlayerSheet(
             currentSong = playbackInfo.currentSong,
@@ -1114,6 +1125,8 @@ fun SuvMusicApp(
             style = miniPlayerStyle,
             artworkShape = artworkShape,
             glassBlurAmount = miniPlayerGlassBlur,
+            liquidNavBackdrop = liquidMiniBackdrop,
+            liquidNavBarWidth = liquidNavBarWidth,
             swipeDownToDismissEnabled = swipeDownToDismissEnabled,
             onExpandChange = { expanded ->
                 if (expanded) playerViewModel.expandPlayer() else playerViewModel.collapsePlayer()

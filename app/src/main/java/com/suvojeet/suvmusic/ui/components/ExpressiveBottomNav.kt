@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import kotlin.random.Random
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.style.TextOverflow
 import com.suvojeet.suvmusic.ui.components.liquid.LiquidGlassBottomBar
 import com.suvojeet.suvmusic.ui.components.liquid.LiquidGlassBottomBarItem
@@ -85,7 +86,8 @@ fun ExpressiveBottomNav(
     iosLiquidGlassEnabled: Boolean = false,
     backgroundColor: Color? = null,
     iosNavBarBlur: Float = 60f,
-    glassBackdrop: Backdrop? = null
+    glassBackdrop: Backdrop? = null,
+    onGlassBarWidthChanged: (androidx.compose.ui.unit.Dp) -> Unit = {}
 ) {
     val navItems = listOf(
         BottomNavItem(Destination.Home, androidx.compose.ui.res.stringResource(com.suvojeet.suvmusic.R.string.nav_home), Icons.Outlined.Home, Icons.Filled.Home),
@@ -102,7 +104,8 @@ fun ExpressiveBottomNav(
             onReClick = onReClick,
             backdrop = glassBackdrop,
             modifier = modifier,
-            alpha = alpha
+            alpha = alpha,
+            onBarWidthChanged = onGlassBarWidthChanged
         )
     } else if (iosLiquidGlassEnabled) {
         LiquidGlassNavBar(
@@ -135,8 +138,10 @@ private fun MiuixLiquidGlassNavBar(
     onReClick: (Destination) -> Unit,
     backdrop: Backdrop,
     modifier: Modifier = Modifier,
-    alpha: Float = 0f
+    alpha: Float = 0f,
+    onBarWidthChanged: (androidx.compose.ui.unit.Dp) -> Unit = {}
 ) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
     val selectedIndex = navItems
         .indexOfFirst { it.destination == currentDestination }
         .coerceAtLeast(0)
@@ -156,7 +161,9 @@ private fun MiuixLiquidGlassNavBar(
             backdrop = backdrop,
             tabsCount = navItems.size,
             transparency = alpha,
-            modifier = Modifier.pointerInput(Unit) { detectTapGestures { } }
+            modifier = Modifier
+                .onSizeChanged { size -> onBarWidthChanged(with(density) { size.width.toDp() }) }
+                .pointerInput(Unit) { detectTapGestures { } }
         ) { activateTab ->
             navItems.forEachIndexed { index, item ->
                 val isSelected = currentDestination == item.destination
