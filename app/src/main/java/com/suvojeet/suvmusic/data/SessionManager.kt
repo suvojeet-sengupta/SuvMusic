@@ -2402,10 +2402,10 @@ class SessionManager @Inject constructor(
     }
 
     suspend fun isSmartMixEnabled(): Boolean =
-        context.dataStore.data.first()[SMART_MIX_KEY] ?: false
+        context.dataStore.data.first()[SMART_MIX_KEY] ?: true
 
     val smartMixEnabledFlow: Flow<Boolean> = context.dataStore.data.map { preferences ->
-        preferences[SMART_MIX_KEY] ?: false
+        preferences[SMART_MIX_KEY] ?: true
     }
 
     suspend fun setSmartMix(enabled: Boolean) {

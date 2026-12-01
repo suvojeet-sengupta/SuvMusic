@@ -387,7 +387,7 @@ class MusicPlayer @Inject constructor(
     private val crossfadeController = CrossfadeController(scope)
     private var crossfadeMs: Int = 0
     @Volatile private var crossfadeTriggered: Boolean = false
-    @Volatile private var smartMixEnabled: Boolean = false
+    @Volatile private var smartMixEnabled: Boolean = true
     @Volatile private var normalizationEnabled: Boolean = false
     private val outroDetector = OutroDetector()
     private var lastMixTickAt: Long = 0L

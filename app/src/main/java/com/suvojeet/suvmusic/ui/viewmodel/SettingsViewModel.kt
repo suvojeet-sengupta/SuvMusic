@@ -53,7 +53,7 @@ data class SettingsUiState(
     val dynamicColorEnabled: Boolean = true,
     val gaplessPlaybackEnabled: Boolean = false,
     val automixEnabled: Boolean = true,
-    val smartMixEnabled: Boolean = false,
+    val smartMixEnabled: Boolean = true,
     val volumeSliderEnabled: Boolean = true,
     val musicSource: MusicSource = MusicSource.YOUTUBE,
     val preferRemoteAudio: Boolean = true,
