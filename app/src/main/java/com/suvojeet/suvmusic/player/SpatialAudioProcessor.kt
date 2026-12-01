@@ -12,7 +12,8 @@ import javax.inject.Singleton
 @Singleton
 class SpatialAudioProcessor @Inject constructor(
     private val nativeSpatialAudio: NativeSpatialAudio,
-    private val audioARManager: AudioARManager
+    private val audioARManager: AudioARManager,
+    private val levelMeter: LevelMeter
 ) : BaseAudioProcessor() {
 
     private var directNativeBuffer: ByteBuffer? = null
@@ -258,6 +259,7 @@ class SpatialAudioProcessor @Inject constructor(
             return
         }
         outBuffer.flip()
+        levelMeter.measurePcm16(outBuffer)
 
         // 3. Process with Native JNI if effects are active
         val effectsActive = isSpatialEnabled || isLimiterEnabled || (isCrossfeedEnabled && !isSpatialEnabled) || currentPitch != 1.0f

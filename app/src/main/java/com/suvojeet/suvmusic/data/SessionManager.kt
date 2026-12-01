@@ -85,6 +85,7 @@ class SessionManager @Inject constructor(
         private val MOBILE_AUDIO_QUALITY_KEY = stringPreferencesKey("mobile_audio_quality")
         private val GAPLESS_PLAYBACK_KEY = booleanPreferencesKey("gapless_playback")
         private val AUTOMIX_KEY = booleanPreferencesKey("automix")
+        private val SMART_MIX_KEY = booleanPreferencesKey("smart_mix")
         private val DOWNLOAD_QUALITY_KEY = stringPreferencesKey("download_quality")
         private val VIDEO_QUALITY_KEY = stringPreferencesKey("video_quality")
         private val PREFER_VIDEO_MODE_KEY = booleanPreferencesKey("prefer_video_mode")
@@ -2397,6 +2398,19 @@ class SessionManager @Inject constructor(
     suspend fun setAutomix(enabled: Boolean) {
         context.dataStore.edit { preferences ->
             preferences[AUTOMIX_KEY] = enabled
+        }
+    }
+
+    suspend fun isSmartMixEnabled(): Boolean =
+        context.dataStore.data.first()[SMART_MIX_KEY] ?: false
+
+    val smartMixEnabledFlow: Flow<Boolean> = context.dataStore.data.map { preferences ->
+        preferences[SMART_MIX_KEY] ?: false
+    }
+
+    suspend fun setSmartMix(enabled: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[SMART_MIX_KEY] = enabled
         }
     }
 

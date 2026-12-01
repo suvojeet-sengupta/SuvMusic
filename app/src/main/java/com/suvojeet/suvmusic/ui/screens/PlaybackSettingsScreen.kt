@@ -286,10 +286,20 @@ fun PlaybackSettingsScreen(
 
                     SettingsSwitchRow(
                         icon = Icons.Default.Refresh,
-                        title = "Automix",
+                        title = "Keep Playing",
                         subtitle = "Keep the queue playing by adding related songs when autoplay or radio is on",
                         checked = uiState.automixEnabled,
                         onCheckedChange = { viewModel.setAutomix(it) }
+                    )
+
+                    HorizontalDivider()
+
+                    SettingsSwitchRow(
+                        icon = Icons.Default.Shuffle,
+                        title = "AutoMix",
+                        subtitle = "Blend each song into the next, starting the mix when the current song fades out",
+                        checked = uiState.smartMixEnabled,
+                        onCheckedChange = { viewModel.setSmartMix(it) }
                     )
 
                     HorizontalDivider()
@@ -310,7 +320,11 @@ fun PlaybackSettingsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Spacer(modifier = Modifier.weight(1f))
-                            val crossLabel = if (uiState.crossfadeMs <= 0) "Off" else "${uiState.crossfadeMs / 1000f}s"
+                            val crossLabel = when {
+                                uiState.crossfadeMs > 0 -> "${uiState.crossfadeMs / 1000f}s"
+                                uiState.smartMixEnabled -> "Auto (${com.suvojeet.suvmusic.player.CrossfadeController.DEFAULT_MIX_MS / 1000}s)"
+                                else -> "Off"
+                            }
                             Text(
                                 text = crossLabel,
                                 style = MaterialTheme.typography.bodyMedium,

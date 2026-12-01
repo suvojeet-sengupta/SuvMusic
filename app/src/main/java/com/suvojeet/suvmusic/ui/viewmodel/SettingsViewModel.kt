@@ -53,6 +53,7 @@ data class SettingsUiState(
     val dynamicColorEnabled: Boolean = true,
     val gaplessPlaybackEnabled: Boolean = false,
     val automixEnabled: Boolean = true,
+    val smartMixEnabled: Boolean = false,
     val volumeSliderEnabled: Boolean = true,
     val musicSource: MusicSource = MusicSource.YOUTUBE,
     val preferRemoteAudio: Boolean = true,
@@ -733,6 +734,7 @@ class SettingsViewModel @Inject constructor(
             val dynamicColorEnabled = sessionManager.isDynamicColorEnabled()
             val gaplessPlaybackEnabled = sessionManager.isGaplessPlaybackEnabled()
             val automixEnabled = sessionManager.isAutomixEnabled()
+            val smartMixEnabled = sessionManager.isSmartMixEnabled()
             val volumeSliderEnabled = sessionManager.isVolumeSliderEnabled()
             val musicSource = sessionManager.getMusicSource()
             val preferRemoteAudio = sessionManager.isPreferRemoteAudio()
@@ -820,6 +822,7 @@ class SettingsViewModel @Inject constructor(
                     dynamicColorEnabled = dynamicColorEnabled,
                     gaplessPlaybackEnabled = gaplessPlaybackEnabled,
                     automixEnabled = automixEnabled,
+                    smartMixEnabled = smartMixEnabled,
                     volumeSliderEnabled = volumeSliderEnabled,
                     musicSource = musicSource,
                     preferRemoteAudio = preferRemoteAudio,
@@ -1346,6 +1349,13 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             sessionManager.setAutomix(enabled)
             _uiState.update { it.copy(automixEnabled = enabled) }
+        }
+    }
+
+    fun setSmartMix(enabled: Boolean) {
+        viewModelScope.launch {
+            sessionManager.setSmartMix(enabled)
+            _uiState.update { it.copy(smartMixEnabled = enabled) }
         }
     }
     

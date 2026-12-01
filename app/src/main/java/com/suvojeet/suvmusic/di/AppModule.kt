@@ -205,6 +205,7 @@ object AppModule {
         nativeSpatialAudio: com.suvojeet.suvmusic.player.NativeSpatialAudio,
         streamingService: com.suvojeet.suvmusic.data.repository.youtube.streaming.YouTubeStreamingService,
         loudnessAnalyzer: com.suvojeet.suvmusic.player.LoudnessAnalyzer,
+        levelMeter: com.suvojeet.suvmusic.player.LevelMeter,
     ): MusicPlayer {
         return MusicPlayer(
             context,
@@ -221,6 +222,7 @@ object AppModule {
             nativeSpatialAudio,
             streamingService,
             loudnessAnalyzer,
+            levelMeter,
         )
     }
     @Provides

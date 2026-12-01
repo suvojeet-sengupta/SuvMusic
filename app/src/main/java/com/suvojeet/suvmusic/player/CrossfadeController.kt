@@ -8,6 +8,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.PI
@@ -29,6 +30,7 @@ class CrossfadeController(
     private val scope: CoroutineScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
 ) {
     private var fadeJob: Job? = null
+    private var activeTail: MixTailPlayer? = null
 
     /** True while a crossfade coroutine is owning the player's volume — set during
      *  crossfadeTo's fade-in phase so external listeners can refrain from restoring volume.
@@ -161,6 +163,77 @@ class CrossfadeController(
     }
 
     /**
+     * AutoMix transition with real overlap. The outgoing song moves to [tail], which picks
+     * it up at the same position; the main [player] jumps to the next song via [onSwitch].
+     * Both then play together while one fades out and the other fades in.
+     *
+     * [tailGain] scales the tail's volume to make up for the loudness normalization that
+     * only the main player applies. If the tail can't load in time this falls back to the
+     * single-player [crossfadeTo].
+     */
+    fun mixTo(
+        player: Player,
+        tail: MixTailPlayer,
+        durationMs: Int,
+        tailGain: Float,
+        onSwitch: () -> Unit
+    ) {
+        cancel()
+        activeTail = tail
+        val startVolume = player.volume.takeIf { it > 0f } ?: 1f
+        val startIndex = player.currentMediaItemIndex
+        val item = player.currentMediaItem
+        val handoffAt = player.currentPosition + HANDOFF_LEAD_MS
+        val tailVolume = (startVolume * tailGain).coerceIn(0f, 1f)
+
+        fadeJob = scope.launch {
+            val ready = item != null && tail.prepare(item, handoffAt, tailVolume, PREPARE_TIMEOUT_MS)
+            if (!ready || player.currentMediaItemIndex != startIndex) {
+                releaseTail(tail)
+                if (player.currentMediaItemIndex == startIndex) {
+                    crossfadeTo(player, durationMs, onSwitch)
+                }
+                return@launch
+            }
+
+            withTimeoutOrNull(HANDOFF_LEAD_MS + PREPARE_TIMEOUT_MS) {
+                while (player.currentMediaItemIndex == startIndex && player.currentPosition < handoffAt) {
+                    delay(5)
+                }
+            }
+            if (player.currentMediaItemIndex != startIndex || !player.playWhenReady) {
+                releaseTail(tail)
+                return@launch
+            }
+
+            isFadingIn = true
+            try {
+                tail.play()
+                player.volume = 0f
+                onSwitch()
+                val tickMs = 30L
+                val steps = (durationMs / tickMs).coerceAtLeast(1)
+                for (step in 0..steps) {
+                    if (!isActive || !player.playWhenReady) break
+                    val t = step.toFloat() / steps.toFloat()
+                    tail.volume = tailVolume * cos(t * (PI / 2)).toFloat()
+                    player.volume = (startVolume * sin(t * (PI / 2)).toFloat()).coerceIn(0f, 1f)
+                    delay(tickMs)
+                }
+                player.volume = startVolume
+            } finally {
+                releaseTail(tail)
+                isFadingIn = false
+            }
+        }
+    }
+
+    private fun releaseTail(tail: MixTailPlayer) {
+        tail.release()
+        if (activeTail === tail) activeTail = null
+    }
+
+    /**
      * Fade the incoming track [player] from 0 → target volume over [durationMs].
      */
     fun fadeIn(
@@ -191,10 +264,19 @@ class CrossfadeController(
     fun cancel() {
         fadeJob?.cancel()
         fadeJob = null
+        activeTail?.release()
+        activeTail = null
         // Reset eagerly: the fade coroutine's finally also clears this, but that
         // runs asynchronously when cancellation is processed. Clearing it here
         // means a caller that restores volume right after cancel() won't observe
         // a stale "still fading in" and leave the next track attenuated.
         isFadingIn = false
+    }
+
+    companion object {
+        /** How far ahead of the current position the tail is loaded, so it can start in sync. */
+        const val HANDOFF_LEAD_MS = 600L
+        const val PREPARE_TIMEOUT_MS = 2_000L
+        const val DEFAULT_MIX_MS = 6_000
     }
 }

@@ -85,7 +85,8 @@ class MusicPlayer @Inject constructor(
     private val spatialAudioProcessor: SpatialAudioProcessor,
     private val nativeSpatialAudio: NativeSpatialAudio,
     private val streamingService: com.suvojeet.suvmusic.data.repository.youtube.streaming.YouTubeStreamingService,
-    private val loudnessAnalyzer: LoudnessAnalyzer
+    private val loudnessAnalyzer: LoudnessAnalyzer,
+    private val levelMeter: LevelMeter
 ) {
     
     // ... (existing properties)
@@ -386,6 +387,10 @@ class MusicPlayer @Inject constructor(
     private val crossfadeController = CrossfadeController(scope)
     private var crossfadeMs: Int = 0
     @Volatile private var crossfadeTriggered: Boolean = false
+    @Volatile private var smartMixEnabled: Boolean = false
+    @Volatile private var normalizationEnabled: Boolean = false
+    private val outroDetector = OutroDetector()
+    private var lastMixTickAt: Long = 0L
 
     // Queue mutation lock — serializes toggleShuffle / playSong / radio-append races
     // that desync ExoPlayer internal state (see suvmusic_shuffle*.log).
@@ -410,6 +415,12 @@ class MusicPlayer @Inject constructor(
         }
         scope.launch {
             sessionManager.automixEnabledFlow.collect { automixEnabled = it }
+        }
+        scope.launch {
+            sessionManager.smartMixEnabledFlow.collect { smartMixEnabled = it }
+        }
+        scope.launch {
+            sessionManager.volumeNormalizationEnabledFlow.collect { normalizationEnabled = it }
         }
 
         // When the user switches their primary source, drop the hybrid resolution
@@ -919,6 +930,7 @@ class MusicPlayer @Inject constructor(
             // Skip the volume restore while a crossfade is mid fade-in; otherwise we
             // overwrite the ramp and the new track jumps to full volume instantly.
             crossfadeTriggered = false
+            outroDetector.reset()
             if (!crossfadeController.isFadingIn) {
                 mediaController?.let { c -> if (c.volume < 1f) c.volume = 1f }
             }
@@ -1851,6 +1863,51 @@ class MusicPlayer @Inject constructor(
     }
 
     /**
+     * AutoMix: starts an overlapping transition into the next song either when the outro
+     * is heard (the song drops well below its usual loudness, or goes silent) or, failing
+     * that, early enough before the end to fit the whole mix.
+     */
+    private fun maybeStartAutoMix(controller: MediaController, currentPos: Long, duration: Long) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val tickMs = if (lastMixTickAt == 0L) 0L else now - lastMixTickAt
+        lastMixTickAt = now
+        val outro = outroDetector.onTick(levelMeter.current(now), currentPos, duration, tickMs)
+
+        if (crossfadeTriggered || !controller.isPlaying || !controller.hasNextMediaItem()) return
+        val state = _playerState.value
+        if (state.repeatMode == RepeatMode.ONE || state.isVideoMode) return
+        val mixMs = if (crossfadeMs > 0) crossfadeMs else CrossfadeController.DEFAULT_MIX_MS
+        if (duration <= mixMs + 10_000L) return
+
+        val lead = CrossfadeController.HANDOFF_LEAD_MS + 400L
+        val remaining = duration - currentPos
+        if (!outro && remaining > mixMs + lead) return
+        val fadeMs = minOf(mixMs.toLong(), remaining - lead).toInt()
+        if (fadeMs < 1_000) return
+
+        val item = controller.currentMediaItem
+        if (item == null || item.localConfiguration == null ||
+            !item.requestMetadata.extras?.getString("audioStreamUrl").isNullOrEmpty()
+        ) {
+            crossfadeTriggered = true
+            crossfadeController.crossfadeTo(controller, fadeMs) { mediaController?.seekToNextMediaItem() }
+            return
+        }
+
+        crossfadeTriggered = true
+        val tailGain = if (normalizationEnabled) {
+            Math.pow(10.0, loudnessAnalyzer.getCachedGainDb(item.mediaId) / 20.0).toFloat().coerceIn(0f, 1f)
+        } else 1f
+        android.util.Log.d("MusicPlayer", "AutoMix: ${if (outro) "outro heard" else "end of track"} at ${currentPos / 1000}s/${duration / 1000}s, mixing over ${fadeMs}ms")
+        crossfadeController.mixTo(
+            player = controller,
+            tail = MixTailPlayer(context, dataSourceFactory),
+            durationMs = fadeMs,
+            tailGain = tailGain
+        ) { mediaController?.seekToNextMediaItem() }
+    }
+
+    /**
      * Picks the RemoteAudio recording that is the same as the YouTube [song], or null when
      * nothing in [candidates] is corroborated well enough — see [HqSongMatcher].
      */
@@ -2393,7 +2450,7 @@ class MusicPlayer @Inject constructor(
                     if (sessionManager.isGaplessPlaybackEnabled()) {
                         // Early transition logic
                         val wallPlayTime = System.currentTimeMillis() - songPlayStartWallTime
-                        if (!crossfadeTriggered && crossfadeMs == 0 &&
+                        if (!crossfadeTriggered && crossfadeMs == 0 && !smartMixEnabled &&
                             duration >= 10_000L && wallPlayTime >= 5_000L &&
                             currentPos >= duration - 1500 &&
                             preloadedNextSongId != null && preloadedStreamUrl != null) {
@@ -2416,7 +2473,9 @@ class MusicPlayer @Inject constructor(
                     // Crossfade: when within `crossfadeMs` of the end, fade song 1 out then
                     // fade song 2 in. Respects Repeat One, ignores near-zero durations, and
                     // only fires once per track.
-                    if (crossfadeMs > 0 && !crossfadeTriggered && duration > (crossfadeMs + 1000)) {
+                    if (smartMixEnabled) {
+                        maybeStartAutoMix(controller, currentPos, duration)
+                    } else if (crossfadeMs > 0 && !crossfadeTriggered && duration > (crossfadeMs + 1000)) {
                         val remaining = duration - currentPos
                         val hasNext = controller.hasNextMediaItem()
                         if (hasNext && remaining in 0..crossfadeMs.toLong() &&
