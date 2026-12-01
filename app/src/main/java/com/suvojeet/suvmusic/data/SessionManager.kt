@@ -105,6 +105,9 @@ class SessionManager @Inject constructor(
         
         private val RECENTLY_PLAYED_KEY = stringPreferencesKey("recently_played")
         private const val MAX_RECENTLY_PLAYED = 50
+        private val RECENTLY_PLAYED_VERSION_KEY = longPreferencesKey("recently_played_version")
+        const val HOME_SECTION_RECENTLY_PLAYED = "recently_played"
+        private const val HOME_SECTION_RECENTLY_PLAYED_KNOWN = "recently_played_known"
         
         private val HOME_CACHE_KEY = stringPreferencesKey("home_cache")
         private val REMOTE_HOME_CACHE_KEY = stringPreferencesKey("remote_home_cache")
@@ -286,6 +289,8 @@ class SessionManager @Inject constructor(
         val DEFAULT_HOME_SECTIONS = setOf(
             "greeting",
             "mood_chips",
+            HOME_SECTION_RECENTLY_PLAYED,
+            HOME_SECTION_RECENTLY_PLAYED_KNOWN,
             "for_you_banner",
             "recommendations",
             "quick_picks",
@@ -301,11 +306,16 @@ class SessionManager @Inject constructor(
     // --- Home Configuration ---
 
     val homeSectionsVisibilityFlow: Flow<Set<String>> = context.dataStore.data.map { preferences ->
-        preferences[HOME_SECTIONS_VISIBILITY_KEY] ?: DEFAULT_HOME_SECTIONS
+        withNewHomeSections(preferences[HOME_SECTIONS_VISIBILITY_KEY] ?: DEFAULT_HOME_SECTIONS)
     }
 
     suspend fun getHomeSectionsVisibility(): Set<String> =
-        context.dataStore.data.first()[HOME_SECTIONS_VISIBILITY_KEY] ?: DEFAULT_HOME_SECTIONS
+        withNewHomeSections(context.dataStore.data.first()[HOME_SECTIONS_VISIBILITY_KEY] ?: DEFAULT_HOME_SECTIONS)
+
+    /** Sections added after a user saved their layout start visible; the marker remembers they've been offered. */
+    private fun withNewHomeSections(saved: Set<String>): Set<String> =
+        if (HOME_SECTION_RECENTLY_PLAYED_KNOWN in saved) saved
+        else saved + HOME_SECTION_RECENTLY_PLAYED + HOME_SECTION_RECENTLY_PLAYED_KNOWN
 
     suspend fun setHomeSectionsVisibility(sections: Set<String>) {
         val finalSections = if (sections.isEmpty()) DEFAULT_HOME_SECTIONS else sections
@@ -3009,7 +3019,10 @@ class SessionManager @Inject constructor(
         existing.add(0, RecentlyPlayed(song, System.currentTimeMillis()))
         val limited = existing.take(MAX_RECENTLY_PLAYED)
         encryptedPrefs.edit().putString("recently_played", serializeRecentlyPlayed(limited)).apply()
-        context.dataStore.edit { it.remove(RECENTLY_PLAYED_KEY) }
+        context.dataStore.edit {
+            it.remove(RECENTLY_PLAYED_KEY)
+            it[RECENTLY_PLAYED_VERSION_KEY] = System.currentTimeMillis()
+        }
     }
 
     suspend fun clearRecentlyPlayed() {
@@ -3018,6 +3031,7 @@ class SessionManager @Inject constructor(
         }
         context.dataStore.edit { preferences ->
             preferences.remove(RECENTLY_PLAYED_KEY)
+            preferences[RECENTLY_PLAYED_VERSION_KEY] = System.currentTimeMillis()
         }
     }
     private fun parseRecentlyPlayed(json: String?): List<RecentlyPlayed> {

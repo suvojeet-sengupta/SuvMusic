@@ -305,11 +305,11 @@ fun CustomizationScreen(
 
                     CustomizationNavigationItem(
                         icon = Icons.Default.Layers,
-                        title = "Liquid Glass Navigation Bar",
+                        title = "Liquid Glass Bar & Mini Player",
                         subtitle = when {
                             !isLiquidGlassSupported -> "Needs Android 13 or newer"
-                            liquidGlassNavBar -> "Floating glass bar"
-                            else -> "Off"
+                            liquidGlassNavBar -> "Floating glass nav bar with a matching mini player"
+                            else -> "Off — classic nav bar and your mini player style"
                         },
                         trailingContent = {
                             Switch(
@@ -543,6 +543,7 @@ fun CustomizationScreen(
 
                 val sectionMap = listOf(
                     "Greeting & Moods" to setOf("greeting", "mood_chips"),
+                    "Recently Played" to setOf("recently_played"),
                     "For You Banner" to setOf("for_you_banner"),
                     "Recommendations (Artists/Tracks)" to setOf("recommendations"),
                     "Quick Picks" to setOf("quick_picks"),

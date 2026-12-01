@@ -567,8 +567,12 @@ fun SuvMusicApp(
     val keepScreenOnEnabled by sessionManager.keepScreenOnEnabledFlow.collectAsStateWithLifecycle(initialValue = false)
     val artworkShape by playerViewModel.artworkShape.collectAsStateWithLifecycle()
 
+    val isWatchingVideo by remember {
+        playerViewModel.playerState.map { it.isVideoMode && (it.isPlaying || it.isLoading) }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = false)
+
     val rootView = LocalView.current
-    val shouldKeepScreenOn = keepScreenOnEnabled && isPlayerExpanded
+    val shouldKeepScreenOn = (keepScreenOnEnabled && isPlayerExpanded) || isWatchingVideo
     DisposableEffect(shouldKeepScreenOn) {
         rootView.keepScreenOn = shouldKeepScreenOn
         onDispose {

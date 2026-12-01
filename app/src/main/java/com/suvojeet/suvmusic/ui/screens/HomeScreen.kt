@@ -307,6 +307,20 @@ fun HomeScreen(
                                 }
                             }
 
+                            if (uiState.recentlyPlayed.isNotEmpty() &&
+                                uiState.homeSectionsVisibility.contains(com.suvojeet.suvmusic.data.SessionManager.HOME_SECTION_RECENTLY_PLAYED)
+                            ) {
+                                item(key = "recently_played", contentType = "recently_played") {
+                                    RecentlyPlayedTiles(
+                                        songs = uiState.recentlyPlayed,
+                                        currentSong = currentSong,
+                                        onSongClick = onSongClick,
+                                        onSongLongClick = onSongMoreClickHandler,
+                                        modifier = Modifier.animateEnter(index = 2)
+                                    )
+                                }
+                            }
+
                             // Personalized "For You" Banner — shown when logged in
                             if (uiState.isLoggedIn && uiState.homeSectionsVisibility.contains("for_you_banner")) {
                                 item(key = "for_you_banner", contentType = "for_you_banner") {
@@ -1057,6 +1071,105 @@ private fun ShuffleTile(
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
                 color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun RecentlyPlayedTiles(
+    songs: List<Song>,
+    currentSong: Song?,
+    onSongClick: (List<Song>, Int) -> Unit,
+    onSongLongClick: (Song) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier.padding(top = 4.dp, bottom = 8.dp)) {
+        Text(
+            text = "Recently played",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            letterSpacing = (-0.3).sp,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+        )
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            songs.chunked(2).forEachIndexed { rowIndex, row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEachIndexed { columnIndex, song ->
+                        val index = rowIndex * 2 + columnIndex
+                        RecentlyPlayedTile(
+                            song = song,
+                            isPlaying = song.id == currentSong?.id,
+                            onClick = { onSongClick(songs, index) },
+                            onLongClick = { onSongLongClick(song) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (row.size == 1) Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecentlyPlayedTile(
+    song: Song,
+    isPlaying: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val shape = RoundedCornerShape(10.dp)
+    val colors = MaterialTheme.colorScheme
+    val thumb = remember(song.thumbnailUrl) {
+        ImageUtils.getHighResThumbnailUrl(song.thumbnailUrl) ?: song.thumbnailUrl
+    }
+    Row(
+        modifier = modifier
+            .height(56.dp)
+            .clip(shape)
+            .background(if (isPlaying) colors.primaryContainer else colors.surfaceColorAtElevation(4.dp))
+            .bounceClick(shape = shape, onLongClick = onLongClick, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        AsyncImage(
+            model = ImageRequest.Builder(context)
+                .data(thumb)
+                .crossfade(true)
+                .size(160)
+                .build(),
+            contentDescription = song.title,
+            modifier = Modifier
+                .size(56.dp)
+                .clip(RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp)),
+            contentScale = ContentScale.Crop
+        )
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 10.dp),
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(
+                text = song.title,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = if (isPlaying) colors.onPrimaryContainer else colors.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = song.artist,
+                style = MaterialTheme.typography.labelSmall,
+                color = (if (isPlaying) colors.onPrimaryContainer else colors.onSurfaceVariant).copy(alpha = 0.8f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

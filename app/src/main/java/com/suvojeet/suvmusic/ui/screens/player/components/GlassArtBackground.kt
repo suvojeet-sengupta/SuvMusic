@@ -2,7 +2,9 @@ package com.suvojeet.suvmusic.ui.screens.player.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -45,6 +47,14 @@ fun GlassArtBackground(
                     .fillMaxSize()
                     .background(if (isDarkTheme) Color(0xFF0B0B0F) else Color(0xFFF2F2F6))
             )
+            if (isVideoMode) {
+                AmbientGlow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .fillMaxHeight(0.75f),
+                    alpha = if (isDarkTheme) 0.6f else 0.4f
+                )
+            }
         }
     }
 }

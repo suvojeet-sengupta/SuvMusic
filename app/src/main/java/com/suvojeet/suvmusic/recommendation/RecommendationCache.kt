@@ -92,6 +92,11 @@ class RecommendationCache @Inject constructor() {
     }
 
     /** Invalidate song-related caches — call after a new listen is recorded */
+    fun invalidateQuickPicks() {
+        songCaches.remove(Keys.QUICK_PICKS)
+        songCaches.remove(Keys.BASED_ON_RECENT)
+    }
+
     fun invalidateRecommendations() {
         songCaches.remove(Keys.QUICK_PICKS)
         songCaches.remove(Keys.PERSONALIZED_MIX)

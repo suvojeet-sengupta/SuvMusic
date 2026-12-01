@@ -59,6 +59,8 @@ class RecommendationEngine @Inject constructor(
         private const val TAG = "RecommendationEngine"
         /** Max concurrent YouTube API calls to prevent throttling */
         private const val MAX_CONCURRENT_API_CALLS = 5
+        private const val LISTENING_NOW_SEEDS = 3
+        private const val QUICK_PICKS_TTL_MS = 10 * 60 * 1000L
         private const val LOGGED_OUT_ARTIST_SEEDS = 4
         private const val LOGGED_OUT_LANGUAGE_SEEDS = 2
         private const val QUEUE_MIX_HISTORY_POOL = 60
@@ -611,15 +613,33 @@ class RecommendationEngine @Inject constructor(
 
         val isLoggedIn = youTubeRepository.isLoggedIn()
 
-        // --- Priority 1: YT Music's official personalized recommendations ---
-        if (isLoggedIn) {
-            try {
-                val ytRecs = youTubeRepository.getRecommendations()
-                candidates.addAll(deduplicate(ytRecs, seenIds, seenFingerprints))
-            } catch (e: Exception) {
-                Log.w(TAG, "Failed to fetch YT Music recommendations", e)
+        // The taste profile only rebuilds every few plays, so read the latest plays directly.
+        val justPlayed = runCatching { sessionManager.recentlyPlayedFlow.first().map { it.song } }
+            .getOrDefault(emptyList())
+        val justPlayedIds = justPlayed.mapTo(HashSet()) { it.id }
+
+        // --- Priority 1: songs related to what was just played, mixed with YT Music's picks ---
+        val listeningNow = coroutineScope {
+            val seeds = justPlayed.map { it.id }.distinct().take(LISTENING_NOW_SEEDS)
+            val related = seeds.map { songId ->
+                async(Dispatchers.IO) {
+                    apiSemaphore.withPermit {
+                        runCatching { youTubeRepository.getRelatedSongs(songId) }.getOrDefault(emptyList())
+                    }
+                }
             }
+            val ytRecs = if (isLoggedIn) {
+                async(Dispatchers.IO) {
+                    runCatching { youTubeRepository.getRecommendations() }
+                        .onFailure { Log.w(TAG, "Failed to fetch YT Music recommendations", it) }
+                        .getOrDefault(emptyList())
+                }
+            } else null
+            val nowShelf = interleave(related.awaitAll())
+            candidates.addAll(deduplicate(interleave(listOf(nowShelf, ytRecs?.await().orEmpty())), seenIds, seenFingerprints))
+            nowShelf
         }
+        val listeningNowIds = listeningNow.mapTo(HashSet()) { it.id }
 
         // --- Priority 2: Related songs from multiple recent plays (multi-seed) ---
         if (candidates.size < limit) {
@@ -677,12 +697,32 @@ class RecommendationEngine @Inject constructor(
             }
         }
 
-        // Score and rank using taste profile
-        val scored = scoreAndRank(candidates, profile)
+        // Songs played moments ago already sit in Recently played; keep picks fresh.
+        val unheard = candidates.filter { it.id !in justPlayedIds }
+        val pool = if (unheard.size >= limit / 2) unheard else candidates
+
+        // Score and rank using taste profile, then make sure the current listening
+        // session stays visible near the top instead of being outranked entirely.
+        val ranked = scoreAndRank(pool, profile)
+        val scored = interleave(listOf(
+            ranked.filter { it.id in listeningNowIds },
+            ranked.filter { it.id !in listeningNowIds }
+        ))
         val result = scored.take(limit)
 
-        cache.putSongs(RecommendationCache.Keys.QUICK_PICKS, scored) // Cache full ranked list
+        cache.putSongs(RecommendationCache.Keys.QUICK_PICKS, scored, QUICK_PICKS_TTL_MS)
         return result
+    }
+
+    /** Drops cached quick picks so the next request reflects the latest plays. */
+    fun refreshQuickPicks() {
+        tasteProfileBuilder.invalidateImmediate()
+        cache.invalidateQuickPicks()
+    }
+
+    private fun <T> interleave(lists: List<List<T>>): List<T> {
+        val longest = lists.maxOfOrNull { it.size } ?: 0
+        return (0 until longest).flatMap { index -> lists.mapNotNull { it.getOrNull(index) } }
     }
 
     /** Seeds from the user's favourite artists and languages, interleaved so none dominates. */

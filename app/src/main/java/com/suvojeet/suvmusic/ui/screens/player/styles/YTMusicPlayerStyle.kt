@@ -224,27 +224,14 @@ private fun YTMusicPortraitContent(
                                 .fillMaxHeight(if (isVeryShort) 0.9f else 1f)
                                 .aspectRatio(1f)
                         ) {
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxSize(currentArtworkSize.fraction / ArtworkSize.MAX_FRACTION)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(Color.Black)
-                                    .clickable { onSetFullScreen(true) },
-                                tonalElevation = 16.dp,
-                                shadowElevation = 16.dp
-                            ) {
-                                player?.let { com.suvojeet.suvmusic.ui.screens.player.components.VideoSurface(player = it, modifier = Modifier.fillMaxSize()) }
-                                
-                                Box(modifier = Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.TopEnd) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Fullscreen,
-                                        contentDescription = "Full Screen",
-                                        tint = Color.White.copy(alpha = 0.8f),
-                                        modifier = Modifier.size(28.dp).background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(6.dp)).padding(4.dp)
-                                    )
+                            player?.let {
+                                com.suvojeet.suvmusic.ui.screens.player.components.AmbientVideoCard(
+                                    player = it,
+                                    onClick = { onSetFullScreen(true) },
+                                    modifier = Modifier.fillMaxSize(currentArtworkSize.fraction / ArtworkSize.MAX_FRACTION)
+                                ) {
+                                    M3ELoadingOverlay(isLoading = combinedLoading, dominantColors = dominantColors, modifier = Modifier.fillMaxSize())
                                 }
-
-                                M3ELoadingOverlay(isLoading = combinedLoading, dominantColors = dominantColors, modifier = Modifier.fillMaxSize())
                             }
                         }
                     } else {
@@ -388,28 +375,16 @@ private fun YTMusicLandscapeContent(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier.fillMaxHeight(ArtworkSize.MAX_FRACTION).aspectRatio(1f)
                     ) {
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxHeight(currentArtworkSize.fraction / ArtworkSize.MAX_FRACTION)
-                                .aspectRatio(1f)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(Color.Black)
-                                .clickable { onSetFullScreen(true) },
-                            tonalElevation = 16.dp,
-                            shadowElevation = 16.dp
-                        ) {
-                            player?.let { com.suvojeet.suvmusic.ui.screens.player.components.VideoSurface(player = it, modifier = Modifier.fillMaxSize()) }
-                            
-                            Box(modifier = Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.TopEnd) {
-                                Icon(
-                                    imageVector = Icons.Filled.Fullscreen,
-                                    contentDescription = "Full Screen",
-                                    tint = Color.White.copy(alpha = 0.8f),
-                                    modifier = Modifier.size(28.dp).background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(6.dp)).padding(4.dp)
-                                )
+                        player?.let {
+                            com.suvojeet.suvmusic.ui.screens.player.components.AmbientVideoCard(
+                                player = it,
+                                onClick = { onSetFullScreen(true) },
+                                modifier = Modifier
+                                    .fillMaxHeight(currentArtworkSize.fraction / ArtworkSize.MAX_FRACTION)
+                                    .aspectRatio(1f)
+                            ) {
+                                M3ELoadingOverlay(isLoading = combinedLoading, dominantColors = dominantColors, modifier = Modifier.fillMaxSize())
                             }
-
-                            M3ELoadingOverlay(isLoading = combinedLoading, dominantColors = dominantColors, modifier = Modifier.fillMaxSize())
                         }
                     }
                 } else {

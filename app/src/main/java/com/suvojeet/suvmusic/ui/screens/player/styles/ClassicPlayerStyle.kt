@@ -210,16 +210,15 @@ private fun ClassicPortraitContent(
                             modifier = Modifier.aspectRatio(1f),
                             contentAlignment = Alignment.Center
                         ) {
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxSize(currentArtworkSize.fraction / ArtworkSize.MAX_FRACTION)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(Color.Black)
-                                    .clickable { onSetFullScreen(true) },
-                                tonalElevation = 16.dp, shadowElevation = 16.dp
-                            ) {
-                                player?.let { com.suvojeet.suvmusic.ui.screens.player.components.VideoSurface(player = it, modifier = Modifier.fillMaxSize()) }
-                                M3ELoadingOverlay(isLoading = combinedLoading, dominantColors = dominantColors, modifier = Modifier.fillMaxSize())
+                            player?.let {
+                                com.suvojeet.suvmusic.ui.screens.player.components.AmbientVideoCard(
+                                    player = it,
+                                    onClick = { onSetFullScreen(true) },
+                                    modifier = Modifier.fillMaxSize(currentArtworkSize.fraction / ArtworkSize.MAX_FRACTION),
+                                    showFullscreenIcon = false
+                                ) {
+                                    M3ELoadingOverlay(isLoading = combinedLoading, dominantColors = dominantColors, modifier = Modifier.fillMaxSize())
+                                }
                             }
                         }
                     } else {
