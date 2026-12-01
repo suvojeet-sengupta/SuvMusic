@@ -628,7 +628,7 @@ class RecommendationEngine @Inject constructor(
                     }
                 }
             }
-            val ytRecs = if (isLoggedIn) {
+            val ytRecs: kotlinx.coroutines.Deferred<List<Song>>? = if (isLoggedIn) {
                 async(Dispatchers.IO) {
                     runCatching { youTubeRepository.getRecommendations() }
                         .onFailure { Log.w(TAG, "Failed to fetch YT Music recommendations", it) }
