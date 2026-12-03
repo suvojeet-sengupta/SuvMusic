@@ -2,259 +2,240 @@ package com.suvojeet.suvmusic.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.suvojeet.suvmusic.core.data.local.dao.ArtistStats
-import com.suvojeet.suvmusic.core.data.local.entity.ListeningHistory
 import com.suvojeet.suvmusic.data.repository.ListeningHistoryRepository
+import com.suvojeet.suvmusic.recap.RecapGenerator
+import com.suvojeet.suvmusic.recap.RecapReport
+import com.suvojeet.suvmusic.recap.RecapSchedule
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import java.util.Calendar
-import java.util.Date
 import java.util.Locale
-import javax.inject.Inject
+
+enum class StatsPeriod(val label: String, val comparisonLabel: String?) {
+    WEEK("7 days", "the 7 days before"),
+    MONTH("30 days", "the 30 days before"),
+    YEAR("This year", "this point last year"),
+    ALL("All time", null)
+}
+
+/** One bar of the activity chart; [minutes] is null when nothing was being recorded yet. */
+data class ActivityBar(
+    val label: String,
+    val minutes: Long?,
+    val isCurrent: Boolean
+)
 
 data class ListeningStatsUiState(
-    val totalSongsPlayed: Int = 0,
-    val totalPlays: Int = 0,
-    val listeningStreakDays: Int = 0,
-    val thisWeekMs: Long = 0L,
-    val weekOverWeekChange: Int? = null,
-    val peakHour: Int? = null,
-    val timeOfDayInMinutes: Boolean = false,
-    val totalListeningTimeMs: Long = 0L,
-    val totalMonthsListened: Double = 0.0,
-    val averageDailyMs: Long = 0L,
-    val topSongs: List<ListeningHistory> = emptyList(),
-    val topArtists: List<ArtistStats> = emptyList(),
-    val topArtistThisMonth: ArtistStats? = null,
-    val timeOfDayStats: Map<TimeOfDay, Int> = emptyMap(), // Count of songs played per time of day
-    val weeklyTrends: List<DailyListening> = emptyList(), // Last 7 days listening time
-    val musicPersonality: MusicPersonality = MusicPersonality.NEWCOMER,
-    val isLoading: Boolean = true
-)
+    val isLoading: Boolean = true,
+    val period: StatsPeriod = StatsPeriod.MONTH,
+    val report: RecapReport? = null,
+    /** Minutes in the previous window of the same length; null when there is nothing to compare. */
+    val previousMinutes: Long? = null,
+    val bars: List<ActivityBar> = emptyList(),
+    val barsAreMonths: Boolean = false,
+    val daysInPeriod: Int = 0,
+    val daysListened: Int = 0,
+    val currentStreak: Int = 0,
+    val longestStreak: Int = 0,
+    val busiestDayLabel: String? = null,
+    val busiestDayMinutes: Long = 0L,
+    val recapYear: Int = RecapSchedule.availableYear()
+) {
+    val hasData: Boolean get() = report?.hasData == true
 
-enum class TimeOfDay {
-    MORNING,   // 5-11
-    AFTERNOON, // 12-16
-    EVENING,   // 17-21
-    NIGHT      // 22-4
+    val changePercent: Int?
+        get() {
+            val prev = previousMinutes ?: return null
+            val now = report?.totalMinutes ?: return null
+            if (prev <= 0L) return null
+            return (((now - prev) * 100) / prev).toInt()
+        }
 }
 
-enum class MusicPersonality(val title: String, val description: String) {
-    EARLY_BIRD("Early Bird", "You love starting your day with music."),
-    NIGHT_OWL("Night Owl", "Your best vibes come out after dark."),
-    WORKAHOLIC("Focus Master", "Music keeps you in the zone during the day."),
-    CHILL_VIBER("Chill Viber", "You enjoy relaxing evenings with tunes."),
-    BINGE_LISTENER("Binge Listener", "Once you start, you just can't stop."),
-    NEWCOMER("Newcomer", "Just getting started on your musical journey.")
-}
-
-data class DailyListening(
-    val dayName: String, // Mon, Tue...
-    val minutesListen: Long
-)
-
-@OptIn(ExperimentalCoroutinesApi::class)
-class ListeningStatsViewModel @Inject constructor(
+class ListeningStatsViewModel(
+    private val recapGenerator: RecapGenerator,
     private val listeningHistoryRepository: ListeningHistoryRepository
 ) : ViewModel() {
-    
-    private val refreshTrigger = MutableStateFlow(System.currentTimeMillis())
 
-    val uiState: StateFlow<ListeningStatsUiState> = refreshTrigger
-        .flatMapLatest {
-            combine(
-                listeningHistoryRepository.getTopSongs(10),
-                listeningHistoryRepository.getHistoryForTimePeriod(30)
-            ) { topSongs, recentHistory ->
-                val globalStats = listeningHistoryRepository.getListeningStats()
-                val topArtists = listeningHistoryRepository.getTopArtists(10)
-                val activityLog = listeningHistoryRepository.getListeningActivityLog()
+    private val _uiState = MutableStateFlow(ListeningStatsUiState())
+    val uiState: StateFlow<ListeningStatsUiState> = _uiState.asStateFlow()
 
-                val hourTotalMs = activityLog.msByHour.sum()
-                val timeOfDayInMinutes = hourTotalMs > 0L
-                val timeOfDayStats = if (timeOfDayInMinutes) {
-                    timeOfDayFromHourLog(activityLog.msByHour)
-                } else {
-                    calculateTimeOfDayStats(recentHistory)
-                }
-                val peakHour = if (timeOfDayInMinutes) {
-                    activityLog.msByHour.indices.maxByOrNull { activityLog.msByHour[it] }
-                } else null
+    private var loadJob: Job? = null
 
-                val dailyMs = dailyListeningMs(activityLog.msByDay, recentHistory, 14)
-                val weeklyTrends = dailyMs.takeLast(7).map { (dayName, ms) -> DailyListening(dayName, ms / 60_000L) }
-                val thisWeekMs = dailyMs.takeLast(7).sumOf { it.second }
-                val lastWeekMs = dailyMs.take(7).sumOf { it.second }
-                val weekOverWeekChange = if (lastWeekMs > 0L) {
-                    (((thisWeekMs - lastWeekMs) * 100) / lastWeekMs).toInt()
-                } else null
+    init {
+        load(StatsPeriod.MONTH)
+    }
 
-                val avgDaily = thisWeekMs / 7
-                
-                val personality = determinePersonality(timeOfDayStats, globalStats.totalSongsPlayed, avgDaily)
-                
-                val monthTopArtist = calculateTopArtistFromHistory(recentHistory)
-                
-                // Months since the user's FIRST ever play (firstPlayed, not lastPlayed).
-                val firstTrack = listeningHistoryRepository.getFirstEverTrack()
-                val totalMonths = firstTrack?.let {
-                    val diff = System.currentTimeMillis() - it.firstPlayed
-                    (diff.toDouble() / (1000.0 * 60 * 60 * 24 * 30.44)).coerceAtLeast(0.0)
-                } ?: 0.0
+    fun selectPeriod(period: StatsPeriod) {
+        if (period == _uiState.value.period && _uiState.value.report != null) return
+        load(period)
+    }
 
-                ListeningStatsUiState(
-                    totalSongsPlayed = globalStats.totalSongsPlayed,
-                    totalPlays = globalStats.totalPlays,
-                    listeningStreakDays = listeningStreak(activityLog.msByDay),
-                    thisWeekMs = thisWeekMs,
-                    weekOverWeekChange = weekOverWeekChange,
-                    peakHour = peakHour,
-                    timeOfDayInMinutes = timeOfDayInMinutes,
-                    totalListeningTimeMs = globalStats.totalListeningTimeMs,
-                    totalMonthsListened = totalMonths,
-                    averageDailyMs = avgDaily,
-                    topSongs = topSongs,
-                    topArtists = topArtists,
-                    topArtistThisMonth = monthTopArtist,
-                    timeOfDayStats = timeOfDayStats,
-                    weeklyTrends = weeklyTrends,
-                    musicPersonality = personality,
-                    isLoading = false
+    fun refresh() = load(_uiState.value.period)
+
+    private fun load(period: StatsPeriod) {
+        loadJob?.cancel()
+        _uiState.update { it.copy(period = period, isLoading = true) }
+        loadJob = viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val year = Calendar.getInstance().get(Calendar.YEAR)
+            val (start, end) = window(period, now)
+            val report = runCatching { recapGenerator.generateWindow(year, start, end) }.getOrNull()
+            val previous = previousWindow(period, now, start, end)?.let { (ps, pe) ->
+                runCatching { recapGenerator.generateWindow(year, ps, pe) }.getOrNull()
+                    ?.takeIf { it.hasData }?.totalMinutes
+            }
+            val msByDay = runCatching { listeningHistoryRepository.getListeningActivityLog().msByDay }
+                .getOrDefault(emptyMap())
+
+            val windowDays = dayKeysBetween(maxOf(start, firstDayStart(msByDay, start)), now)
+            val active = windowDays.filter { (msByDay[it] ?: 0L) > 0L }
+            val busiest = windowDays.maxByOrNull { msByDay[it] ?: 0L }?.takeIf { (msByDay[it] ?: 0L) > 0L }
+
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    period = period,
+                    report = report,
+                    previousMinutes = previous,
+                    bars = bars(period, msByDay, now),
+                    barsAreMonths = period == StatsPeriod.YEAR || period == StatsPeriod.ALL,
+                    daysInPeriod = windowDays.size,
+                    daysListened = active.size,
+                    currentStreak = currentStreak(msByDay),
+                    longestStreak = longestRun(windowDays, msByDay),
+                    busiestDayLabel = busiest?.let(::dayLabel),
+                    busiestDayMinutes = busiest?.let { key -> (msByDay[key] ?: 0L) / 60_000L } ?: 0L,
+                    recapYear = RecapSchedule.availableYear(now)
                 )
             }
-                // Heavy aggregation (grouping, weekly/time-of-day math) runs off the main
-                // thread so collecting the stats never janks the UI.
-                .flowOn(Dispatchers.Default)
-                .catch { _ ->
-                    emit(ListeningStatsUiState(isLoading = false))
+        }
+    }
+
+    private fun window(period: StatsPeriod, now: Long): Pair<Long, Long> {
+        val end = now + 1
+        return when (period) {
+            StatsPeriod.WEEK -> startOfDay(now, -6) to end
+            StatsPeriod.MONTH -> startOfDay(now, -29) to end
+            StatsPeriod.YEAR -> RecapSchedule.yearStart(Calendar.getInstance().apply { timeInMillis = now }.get(Calendar.YEAR)) to end
+            StatsPeriod.ALL -> 0L to end
+        }
+    }
+
+    private fun previousWindow(period: StatsPeriod, now: Long, start: Long, end: Long): Pair<Long, Long>? = when (period) {
+        StatsPeriod.WEEK, StatsPeriod.MONTH -> (start - (end - start)) to start
+        StatsPeriod.YEAR -> {
+            val lastYear = Calendar.getInstance().apply { timeInMillis = now }.get(Calendar.YEAR) - 1
+            val lastStart = RecapSchedule.yearStart(lastYear)
+            lastStart to lastStart + (end - start)
+        }
+        StatsPeriod.ALL -> null
+    }
+
+    private fun bars(period: StatsPeriod, msByDay: Map<Int, Long>, now: Long): List<ActivityBar> {
+        val firstLogged = msByDay.keys.minOrNull()
+        return when (period) {
+            StatsPeriod.WEEK, StatsPeriod.MONTH -> {
+                val days = if (period == StatsPeriod.WEEK) 7 else 30
+                (days - 1 downTo 0).map { back ->
+                    val cal = Calendar.getInstance().apply { timeInMillis = startOfDay(now, -back) }
+                    val key = dayKey(cal)
+                    ActivityBar(
+                        label = if (period == StatsPeriod.WEEK) {
+                            cal.getDisplayName(Calendar.DAY_OF_WEEK, Calendar.SHORT, Locale.getDefault()) ?: ""
+                        } else {
+                            cal.get(Calendar.DAY_OF_MONTH).toString()
+                        },
+                        minutes = if (firstLogged != null && key >= firstLogged) (msByDay[key] ?: 0L) / 60_000L else null,
+                        isCurrent = back == 0
+                    )
                 }
-        }
-        .stateIn(
-            scope = viewModelScope,
-            // Lazily (not WhileSubscribed) so leaving the screen briefly — or opening
-            // Wrapped and coming back — doesn't cancel the upstream and force a full
-            // reload + re-run of the entry animations. The flow stays warm for the
-            // ViewModel's lifetime, which matches how a one-off insights screen is used.
-            started = SharingStarted.Lazily,
-            initialValue = ListeningStatsUiState(isLoading = true)
-        )
-    
-    private fun calculateTopArtistFromHistory(history: List<ListeningHistory>): ArtistStats? {
-        if (history.isEmpty()) return null
-        return history.groupBy { it.artist }
-            .map { (artist, songs) -> 
-                ArtistStats(artist, songs.sumOf { it.playCount }) 
             }
-            .maxByOrNull { it.totalPlays }
-    }
-    
-    private fun calculateTimeOfDayStats(history: List<ListeningHistory>): Map<TimeOfDay, Int> {
-        val stats = TimeOfDay.entries.associateWith { 0 }.toMutableMap()
-        val calendar = Calendar.getInstance()
-        
-        history.forEach { item ->
-            calendar.timeInMillis = item.lastPlayed
-            val hour = calendar.get(Calendar.HOUR_OF_DAY)
-            
-            val timeOfDay = when (hour) {
-                in 5..11 -> TimeOfDay.MORNING
-                in 12..16 -> TimeOfDay.AFTERNOON
-                in 17..21 -> TimeOfDay.EVENING
-                else -> TimeOfDay.NIGHT
+            StatsPeriod.YEAR, StatsPeriod.ALL -> {
+                val cal = Calendar.getInstance().apply { timeInMillis = now }
+                val months = if (period == StatsPeriod.YEAR) cal.get(Calendar.MONTH) + 1 else 12
+                (months - 1 downTo 0).map { back ->
+                    val m = Calendar.getInstance().apply {
+                        timeInMillis = now
+                        set(Calendar.DAY_OF_MONTH, 1)
+                        add(Calendar.MONTH, -back)
+                    }
+                    val prefix = m.get(Calendar.YEAR) * 100 + (m.get(Calendar.MONTH) + 1)
+                    val lastKeyOfMonth = prefix * 100 + 31
+                    val recorded = firstLogged != null && lastKeyOfMonth >= firstLogged
+                    ActivityBar(
+                        label = m.getDisplayName(Calendar.MONTH, Calendar.SHORT, Locale.getDefault())?.take(3) ?: "",
+                        minutes = if (recorded) msByDay.filterKeys { it / 100 == prefix }.values.sum() / 60_000L else null,
+                        isCurrent = back == 0
+                    )
+                }
             }
-            stats[timeOfDay] = (stats[timeOfDay] ?: 0) + 1
-        }
-        
-        return stats
-    }
-    
-    private fun dailyListeningMs(
-        msByDay: Map<Int, Long>,
-        history: List<ListeningHistory>,
-        days: Int
-    ): List<Pair<String, Long>> {
-        val calendar = Calendar.getInstance()
-        calendar.set(Calendar.HOUR_OF_DAY, 0)
-        calendar.set(Calendar.MINUTE, 0)
-        calendar.set(Calendar.SECOND, 0)
-        calendar.set(Calendar.MILLISECOND, 0)
-        val todayStart = calendar.timeInMillis
-        val msPerDay = 24 * 60 * 60 * 1000L
-        val firstLoggedDay = msByDay.keys.minOrNull()
-
-        return (days - 1 downTo 0).map { i ->
-            val dayStart = todayStart - (i * msPerDay)
-            val dayCal = Calendar.getInstance().apply { timeInMillis = dayStart }
-            val dayKey = dayKeyOf(dayCal)
-            val dayName = dayCal.getDisplayName(Calendar.DAY_OF_WEEK, Calendar.SHORT, Locale.getDefault()) ?: "?"
-            val ms = if (firstLoggedDay != null && dayKey >= firstLoggedDay) {
-                msByDay[dayKey] ?: 0L
-            } else {
-                history.filter { it.lastPlayed in dayStart until dayStart + msPerDay }
-                    .sumOf { it.duration }
-            }
-            dayName to ms
         }
     }
 
-    private fun listeningStreak(msByDay: Map<Int, Long>): Int {
+    private fun firstDayStart(msByDay: Map<Int, Long>, fallback: Long): Long {
+        val first = msByDay.keys.minOrNull() ?: return fallback
+        return Calendar.getInstance().apply {
+            clear()
+            set(first / 10000, (first / 100) % 100 - 1, first % 100)
+        }.timeInMillis
+    }
+
+    private fun dayKeysBetween(start: Long, end: Long): List<Int> {
+        val cal = Calendar.getInstance().apply { timeInMillis = startOfDay(start, 0) }
+        val out = ArrayList<Int>()
+        while (cal.timeInMillis < end && out.size < 4000) {
+            out += dayKey(cal)
+            cal.add(Calendar.DAY_OF_MONTH, 1)
+        }
+        return out
+    }
+
+    private fun longestRun(days: List<Int>, msByDay: Map<Int, Long>): Int {
+        var best = 0
+        var run = 0
+        for (key in days) {
+            run = if ((msByDay[key] ?: 0L) > 0L) run + 1 else 0
+            best = maxOf(best, run)
+        }
+        return best
+    }
+
+    private fun currentStreak(msByDay: Map<Int, Long>): Int {
         if (msByDay.isEmpty()) return 0
-        val calendar = Calendar.getInstance()
-        if ((msByDay[dayKeyOf(calendar)] ?: 0L) <= 0L) {
-            calendar.add(Calendar.DAY_OF_MONTH, -1)
-        }
+        val cal = Calendar.getInstance()
+        if ((msByDay[dayKey(cal)] ?: 0L) <= 0L) cal.add(Calendar.DAY_OF_MONTH, -1)
         var streak = 0
-        while ((msByDay[dayKeyOf(calendar)] ?: 0L) > 0L) {
+        while ((msByDay[dayKey(cal)] ?: 0L) > 0L) {
             streak++
-            calendar.add(Calendar.DAY_OF_MONTH, -1)
+            cal.add(Calendar.DAY_OF_MONTH, -1)
         }
         return streak
     }
 
-    private fun dayKeyOf(calendar: Calendar): Int =
-        calendar.get(Calendar.YEAR) * 10000 +
-            (calendar.get(Calendar.MONTH) + 1) * 100 +
-            calendar.get(Calendar.DAY_OF_MONTH)
+    private fun startOfDay(ms: Long, offsetDays: Int): Long = Calendar.getInstance().apply {
+        timeInMillis = ms
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+        add(Calendar.DAY_OF_MONTH, offsetDays)
+    }.timeInMillis
 
-    private fun timeOfDayFromHourLog(msByHour: List<Long>): Map<TimeOfDay, Int> {
-        val stats = TimeOfDay.entries.associateWith { 0L }.toMutableMap()
-        msByHour.forEachIndexed { hour, ms ->
-            val timeOfDay = when (hour) {
-                in 5..11 -> TimeOfDay.MORNING
-                in 12..16 -> TimeOfDay.AFTERNOON
-                in 17..21 -> TimeOfDay.EVENING
-                else -> TimeOfDay.NIGHT
-            }
-            stats[timeOfDay] = (stats[timeOfDay] ?: 0L) + ms
+    private fun dayKey(cal: Calendar): Int =
+        cal.get(Calendar.YEAR) * 10000 + (cal.get(Calendar.MONTH) + 1) * 100 + cal.get(Calendar.DAY_OF_MONTH)
+
+    private fun dayLabel(key: Int): String {
+        val cal = Calendar.getInstance().apply {
+            clear()
+            set(key / 10000, (key / 100) % 100 - 1, key % 100)
         }
-        return stats.mapValues { (it.value / 60_000L).toInt() }
-    }
-    
-    private fun determinePersonality(timeStats: Map<TimeOfDay, Int>, totalSongs: Int, avgDailyMs: Long): MusicPersonality {
-        if (totalSongs < 10) return MusicPersonality.NEWCOMER
-        
-        // If average daily listening is more than 2 hours
-        if (avgDailyMs > 2 * 60 * 60 * 1000L) return MusicPersonality.BINGE_LISTENER
-        
-        val topTime = timeStats.maxByOrNull { it.value }?.key ?: return MusicPersonality.NEWCOMER
-        
-        return when (topTime) {
-            TimeOfDay.MORNING -> MusicPersonality.EARLY_BIRD
-            TimeOfDay.AFTERNOON -> MusicPersonality.WORKAHOLIC
-            TimeOfDay.EVENING -> MusicPersonality.CHILL_VIBER
-            TimeOfDay.NIGHT -> MusicPersonality.NIGHT_OWL
-        }
-    }
-    
-    fun refresh() {
-        refreshTrigger.value = System.currentTimeMillis()
+        val weekday = cal.getDisplayName(Calendar.DAY_OF_WEEK, Calendar.SHORT, Locale.getDefault()) ?: ""
+        val month = cal.getDisplayName(Calendar.MONTH, Calendar.SHORT, Locale.getDefault()) ?: ""
+        return "$weekday, ${key % 100} $month"
     }
 }

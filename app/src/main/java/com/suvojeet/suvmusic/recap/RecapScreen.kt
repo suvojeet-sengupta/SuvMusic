@@ -81,7 +81,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -109,7 +108,6 @@ import com.suvojeet.suvmusic.data.repository.YouTubeRepository
 import com.suvojeet.suvmusic.di.Q_DOWNLOAD_DATA_SOURCE
 import com.suvojeet.suvmusic.di.Q_PLAYER_DATA_SOURCE
 import com.suvojeet.suvmusic.player.MusicPlayer
-import com.suvojeet.suvmusic.util.ImageUtils
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
@@ -1390,34 +1388,7 @@ private fun RankRow(rank: Int, imageUrl: String?, title: String, subtitle: Strin
 
 @Composable
 private fun Artwork(url: String?, modifier: Modifier) {
-    Box(modifier.background(Color.White.copy(alpha = 0.12f))) {
-        if (!url.isNullOrBlank()) {
-            val candidates = remember(url) { artworkCandidates(url) }
-            var attempt by remember(url) { mutableIntStateOf(0) }
-            AsyncImage(
-                model = candidates[attempt.coerceAtMost(candidates.lastIndex)],
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                filterQuality = FilterQuality.High,
-                onError = { if (attempt < candidates.lastIndex) attempt++ },
-                modifier = Modifier.fillMaxSize()
-            )
-        }
-    }
-}
-
-/** Sharpest artwork first, then progressively safer fallbacks for thumbnails that have no large version. */
-private fun artworkCandidates(url: String): List<String> =
-    listOfNotNull(largeArtwork(url), ImageUtils.getHighResThumbnailUrl(url, 544), url).distinct()
-
-private fun largeArtwork(url: String): String = when {
-    url.contains("ytimg.com") -> url
-        .replace(Regex("(hqdefault|mqdefault|sddefault|maxresdefault)"), "maxresdefault")
-        .replace("/default.", "/maxresdefault.")
-    url.contains("googleusercontent.com") || url.contains("ggpht.com") ->
-        url.replace(Regex("=w\\d+-h\\d+(-[a-zA-Z0-9-]+)?$"), "=w1200-h1200")
-            .replace(Regex("=s\\d+(-[a-zA-Z0-9-]+)?$"), "=s1200")
-    else -> url.replace(Regex("w\\d+-h\\d+"), "w1200-h1200")
+    com.suvojeet.suvmusic.ui.components.SharpArtwork(url, modifier, placeholder = Color.White.copy(alpha = 0.12f))
 }
 
 // endregion

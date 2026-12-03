@@ -846,6 +846,13 @@ fun SuvMusicApp(
                 scope.launch {
                     sessionManager.setWhatsNewSeenVersion(com.suvojeet.suvmusic.BuildConfig.VERSION_CODE)
                 }
+            },
+            onSeeListening = {
+                showWhatsNew = false
+                scope.launch {
+                    sessionManager.setWhatsNewSeenVersion(com.suvojeet.suvmusic.BuildConfig.VERSION_CODE)
+                }
+                navController.navigate(Destination.ListeningStats)
             }
         )
     }

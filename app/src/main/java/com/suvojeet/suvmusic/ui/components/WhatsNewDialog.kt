@@ -1,64 +1,92 @@
 package com.suvojeet.suvmusic.ui.components
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.*
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.delay
+
+private data class ReleaseNote(val title: String, val body: String)
+
+private val notes = listOf(
+    ReleaseNote(
+        "Recap",
+        "Every year on 3 December you get your year in music as a story: top songs, artists, and the hours you listen most. Your songs play as you go, and you can save the whole thing as a video."
+    ),
+    ReleaseNote(
+        "Your listening, rebuilt",
+        "Stats now cover 7 days, 30 days, this year or all time, and compare each with the period before. Streaks, skips and your listening hours are in there too, and the artwork is sharp now."
+    ),
+    ReleaseNote(
+        "AutoMix",
+        "The end of one song now overlaps the start of the next instead of fading out and back in. It's on by default and you can change it in Playback."
+    ),
+    ReleaseNote(
+        "Glass navigation",
+        "A floating glass bar and mini player on Android 13 and newer. Prefer the classic bar? Switch it off in Customize."
+    ),
+    ReleaseNote(
+        "Recently played on Home",
+        "Your last few songs sit right under the mood chips, and quick picks now follow what you just played."
+    ),
+    ReleaseNote(
+        "Videos that fit",
+        "Videos keep their real shape with a soft glow taken from the picture, and the screen stays on while one plays."
+    ),
+    ReleaseNote(
+        "Data saver for Home",
+        "On mobile data, Home can load just the main feed and quick picks. It's off by default and lives in Playback settings."
+    ),
+    ReleaseNote(
+        "Downloads get the right song",
+        "HQ downloads now use the same strict matching as playback, so you no longer end up with a different version."
+    )
+)
 
 /**
- * A concise, professional "What's new" screen shown once after the app updates
- * to a build with notable user-facing changes. Version-gated by the host via
- * [com.suvojeet.suvmusic.data.SessionManager.getWhatsNewSeenVersion]; the host
- * records the current version code on dismiss so it appears at most once per
- * release. Intentionally editorial and monochrome — a short list of real
- * improvements rather than a decorative splash.
+ * Release notes shown once after an update. Laid out like printed liner notes: the version
+ * number set large, then each change numbered with a plain one-paragraph explanation.
  */
 @Composable
 fun WhatsNewDialog(
     versionLabel: String,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onSeeListening: (() -> Unit)? = null
 ) {
-    val items = remember {
-        listOf(
-            WhatsNewEntry(
-                icon = Icons.Rounded.Speed,
-                title = "Smoother across the board",
-                description = "Scrolling, navigation and screen transitions are faster and lighter on every device."
-            ),
-            WhatsNewEntry(
-                icon = Icons.Rounded.GraphicEq,
-                title = "A snappier now-playing",
-                description = "The player responds instantly and uses less battery during playback."
-            ),
-            WhatsNewEntry(
-                icon = Icons.Rounded.Tune,
-                title = "Refined visuals",
-                description = "Backgrounds and glass effects were rebuilt to render clean without dropping frames."
-            ),
-            WhatsNewEntry(
-                icon = Icons.Rounded.Search,
-                title = "Quicker search & artwork",
-                description = "Results and album art load more responsively as you browse."
-            )
-        )
+    val version = remember(versionLabel) {
+        Regex("""(\d+)\.(\d+)""").find(versionLabel)?.let { "${it.groupValues[1]}.${it.groupValues[2]}" } ?: versionLabel
     }
 
     Dialog(
@@ -66,112 +94,160 @@ fun WhatsNewDialog(
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             dismissOnBackPress = true,
-            dismissOnClickOutside = false
+            dismissOnClickOutside = false,
+            decorFitsSystemWindows = false
         )
     ) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.background
-        ) {
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(
-                modifier = Modifier
+                Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 28.dp)
-                    .padding(top = 40.dp, bottom = 28.dp)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
             ) {
-                Text(
-                    text = "What's new",
-                    style = MaterialTheme.typography.displaySmall.copy(
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = (-1).sp
-                    ),
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = versionLabel,
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 0.5.sp
-                    ),
-                    color = MaterialTheme.colorScheme.primary
-                )
-
-                Spacer(modifier = Modifier.height(36.dp))
-
                 Column(
-                    modifier = Modifier
+                    Modifier
                         .weight(1f)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(28.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 28.dp)
                 ) {
-                    items.forEach { entry ->
-                        WhatsNewRow(entry)
+                    Spacer(Modifier.height(28.dp))
+                    Row {
+                        Text(
+                            "SUVMUSIC",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            letterSpacing = 2.sp,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            "RELEASE NOTES",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            letterSpacing = 2.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
+                    Spacer(Modifier.height(10.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.onBackground, thickness = 1.dp)
+
+                    FadeIn(0) {
+                        Text(
+                            version,
+                            fontFamily = FontFamily.Serif,
+                            fontSize = 128.sp,
+                            lineHeight = 128.sp,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.padding(top = 20.dp)
+                        )
+                    }
+                    FadeIn(120) {
+                        Column {
+                            Text(
+                                "Our biggest update yet.",
+                                fontFamily = FontFamily.Serif,
+                                fontSize = 26.sp,
+                                lineHeight = 32.sp,
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                "This one took a while. Here is everything that changed, in plain words.",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                versionLabel,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(28.dp))
+                    notes.forEachIndexed { i, note ->
+                        FadeIn(220 + i * 70) {
+                            Column {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                Row(Modifier.padding(vertical = 18.dp)) {
+                                    Text(
+                                        (i + 1).toString().padStart(2, '0'),
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 13.sp,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.width(40.dp).padding(top = 5.dp)
+                                    )
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            note.title,
+                                            fontFamily = FontFamily.Serif,
+                                            fontSize = 21.sp,
+                                            lineHeight = 26.sp,
+                                            color = MaterialTheme.colorScheme.onBackground
+                                        )
+                                        Spacer(Modifier.height(6.dp))
+                                        Text(
+                                            note.body,
+                                            style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 21.sp),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Text(
+                        "Thanks for listening with us.",
+                        fontFamily = FontFamily.Serif,
+                        fontSize = 17.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 24.dp)
+                    )
                 }
 
-                Spacer(modifier = Modifier.height(24.dp))
-
-                Button(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp),
-                    shape = RoundedCornerShape(percent = 50),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    )
-                ) {
-                    Text(
-                        "Got it",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                    )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                Column(Modifier.padding(horizontal = 28.dp, vertical = 16.dp)) {
+                    Button(
+                        onClick = onDismiss,
+                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.onBackground,
+                            contentColor = MaterialTheme.colorScheme.background
+                        )
+                    ) {
+                        Text("Start listening", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                    }
+                    if (onSeeListening != null) {
+                        TextButton(onClick = onSeeListening, modifier = Modifier.fillMaxWidth()) {
+                            Text("See your listening stats", color = MaterialTheme.colorScheme.onBackground)
+                        }
+                    }
                 }
             }
         }
     }
 }
 
-private data class WhatsNewEntry(
-    val icon: ImageVector,
-    val title: String,
-    val description: String
-)
-
 @Composable
-private fun WhatsNewRow(entry: WhatsNewEntry) {
-    Row(modifier = Modifier.fillMaxWidth()) {
-        // Neutral, monochrome mark — deliberately not a colored gradient circle.
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = entry.icon,
-                contentDescription = null,
-                modifier = Modifier.size(22.dp),
-                tint = MaterialTheme.colorScheme.onSurface
-            )
+private fun FadeIn(delayMs: Int, content: @Composable () -> Unit) {
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(delayMs.toLong())
+        shown = true
+    }
+    val alpha by animateFloatAsState(if (shown) 1f else 0f, tween(500), label = "noteAlpha")
+    val shift by animateFloatAsState(if (shown) 0f else 16f, tween(500), label = "noteShift")
+    Column(
+        Modifier.graphicsLayer {
+            this.alpha = alpha
+            translationY = shift * density
         }
-
-        Spacer(modifier = Modifier.width(18.dp))
-
-        Column(modifier = Modifier.align(Alignment.CenterVertically)) {
-            Text(
-                text = entry.title,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onBackground
-            )
-            Spacer(modifier = Modifier.height(3.dp))
-            Text(
-                text = entry.description,
-                style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.62f)
-            )
-        }
+    ) {
+        content()
     }
 }

@@ -33,7 +33,9 @@ data class RecapReport(
     val topArtistShare: Float,
     val personality: RecapPersonality,
     /** True when part of the year predates per-play tracking and counts were estimated. */
-    val isEstimated: Boolean
+    val isEstimated: Boolean,
+    /** Skipped plays as a share of all plays. */
+    val skipRate: Float = 0f
 ) {
     val hasData: Boolean get() = totalPlays > 0 && topSongs.isNotEmpty()
     val topMonth: Int? get() = monthlyMinutes?.withIndex()?.maxByOrNull { it.value }?.takeIf { it.value > 0 }?.index

@@ -35,6 +35,9 @@ class RecapHistoryRow(
 
 class RecapInputs(
     val year: Int,
+    /** Window to summarise; defaults to the calendar [year]. */
+    val start: Long = RecapSchedule.yearStart(year),
+    val end: Long = RecapSchedule.yearEnd(year),
     /** Play events whose timestamps fall inside [year]. */
     val plays: List<RecapPlay>,
     /** Earliest play event ever recorded; earlier listening only exists as lifetime totals. */
@@ -61,8 +64,8 @@ object RecapAggregator {
 
     fun build(input: RecapInputs, now: Long = System.currentTimeMillis()): RecapReport {
         val year = input.year
-        val start = RecapSchedule.yearStart(year)
-        val end = RecapSchedule.yearEnd(year)
+        val start = input.start
+        val end = input.end
         val hasGap = min(input.firstEventTime ?: end, end) > start
 
         val yearPlays = input.plays.filter { it.playedAt in start until end }.sortedBy { it.playedAt }
@@ -134,7 +137,9 @@ object RecapAggregator {
 
         // Days and months
         val perDay = HashMap<Int, Long>()
-        input.msByDay.forEach { (key, ms) -> if (key / 10000 == year && ms > 0) perDay[key] = ms }
+        val firstDayKey = dayKey(max(start, 0L))
+        val lastDayKey = dayKey(end - 1)
+        input.msByDay.forEach { (key, ms) -> if (key in firstDayKey..lastDayKey && ms > 0) perDay[key] = ms }
         val eventDays = HashMap<Int, Long>()
         yearPlays.forEach { p -> eventDays[dayKey(p.playedAt)] = (eventDays[dayKey(p.playedAt)] ?: 0L) + p.listenedMs }
         eventDays.forEach { (key, ms) -> perDay[key] = max(perDay[key] ?: 0L, ms) }
@@ -269,7 +274,8 @@ object RecapAggregator {
             playlistsAdded = input.playlistsAdded,
             topArtistShare = topArtistShare,
             personality = personality,
-            isEstimated = usedEstimate
+            isEstimated = usedEstimate,
+            skipRate = songs.sumOf { it.skips }.toFloat() / totalPlays
         )
     }
 

@@ -1,5 +1,20 @@
 # Changelog
 
+## [2.7.0.0] - 2026-12-03
+
+### Changed
+- **Recap**: Every year on 3 December you get your year in music as a story: top songs, artists, genres and the hours you listen most. Your songs play as you go, and you can save it as a video or share a card.
+- **Listening Stats**: Rebuilt from scratch. Pick 7 days, 30 days, this year or all time and see how it compares with the period before, plus streaks, skip rate, your busiest day and a 24-hour listening clock. Artwork is now sharp.
+- **Exact Play Counts**: Every play is now saved on its own, so stats and Recap count each period exactly. Older plays are estimated from your history.
+- **AutoMix**: Songs now overlap at the end instead of fading out and back in. On by default.
+- **Glass Navigation**: A floating liquid glass bar and matching mini player, on by default on Android 13 and newer. You can switch back in Customize.
+- **Recently Played**: Your last songs show under the mood chips on Home, and quick picks follow what you just played.
+- **Video**: Videos keep their real shape with an ambient glow, and the screen stays on while a video plays.
+- **Home Data Saver**: On mobile data, Home can load only the main feed and quick picks. Off by default, in Playback settings.
+- **HQ Downloads**: Downloads use the same strict matching as playback, and there is a switch to download in HQ audio.
+- **Playback Fixes**: HQ audio no longer replays a wrong match from cache, and playing from a big downloads list no longer stalls.
+- **Notifications and Links**: Links and notifications now open the right screen even when the app is already open.
+
 ## [2.6.9.0] - 2026-11-04
 
 ### Changed

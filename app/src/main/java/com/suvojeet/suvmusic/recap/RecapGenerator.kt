@@ -21,9 +21,11 @@ class RecapGenerator @Inject constructor(
     private val sessionManager: SessionManager
 ) {
 
-    suspend fun generate(year: Int = RecapSchedule.availableYear()): RecapReport = withContext(Dispatchers.IO) {
-        val start = RecapSchedule.yearStart(year)
-        val end = RecapSchedule.yearEnd(year)
+    suspend fun generate(year: Int = RecapSchedule.availableYear()): RecapReport =
+        generateWindow(year, RecapSchedule.yearStart(year), RecapSchedule.yearEnd(year))
+
+    /** Same aggregation over any [start, end) window, labelled with [year]. */
+    suspend fun generateWindow(year: Int, start: Long, end: Long): RecapReport = withContext(Dispatchers.IO) {
 
         val plays = playEventDao.getEventsBetween(start, end).map {
             RecapPlay(
@@ -62,6 +64,8 @@ class RecapGenerator @Inject constructor(
         RecapAggregator.build(
             RecapInputs(
                 year = year,
+                start = start,
+                end = end,
                 plays = plays,
                 firstEventTime = playEventDao.getFirstEventTime(),
                 history = history,
