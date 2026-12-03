@@ -7,7 +7,7 @@ import com.suvojeet.suvmusic.core.db.SuvMusicDatabase
 import com.suvojeet.suvmusic.core.db.buildDatabase
 import com.suvojeet.suvmusic.core.domain.repository.LibraryRepository
 import com.suvojeet.suvmusic.ui.screens.viewmodel.RecentsViewModel
-import com.suvojeet.suvmusic.ui.screens.wrapped.WrappedViewModel
+import com.suvojeet.suvmusic.recap.RecapViewModel
 import com.suvojeet.suvmusic.ui.viewmodel.AboutViewModel
 import com.suvojeet.suvmusic.ui.viewmodel.MainViewModel
 import com.suvojeet.suvmusic.ui.viewmodel.PlayerViewModel
@@ -112,7 +112,7 @@ private val hiltBridgedModule: Module = module {
     single { bridge(androidContext()).lastFmRepository() }
     single { bridge(androidContext()).audioARManager() }
     single { bridge(androidContext()).aiEqualizerService() }
-    single { bridge(androidContext()).wrappedGenerator() }
+    single { bridge(androidContext()).recapGenerator() }
     single { bridge(androidContext()).backupManager() }
 
     // chunk 1c.4 — PlayerViewModel + UpdateViewModel transitive @Inject classes
@@ -192,7 +192,7 @@ private val viewModelsModule: Module = module {
     viewModelOf(::PlaylistViewModel)
     viewModelOf(::AIEqualizerViewModel)
     viewModelOf(::RecentsViewModel)
-    viewModelOf(::WrappedViewModel)
+    viewModelOf(::RecapViewModel)
     viewModelOf(::BackupViewModel)
     // chunk 1c.4 — last 3 VMs; after this, no @HiltViewModel remains
     viewModelOf(::PlayerViewModel)

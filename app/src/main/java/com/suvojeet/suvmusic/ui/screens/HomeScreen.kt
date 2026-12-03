@@ -112,6 +112,7 @@ fun HomeScreen(
     onCreateMixClick: () -> Unit = {},
     onArtistClick: (String) -> Unit = {},
     onSongInfoClick: (Song) -> Unit = {},
+    onRecapClick: (() -> Unit)? = null,
     currentSong: Song? = null,
     viewModel: HomeViewModel = koinViewModel(),
     playlistViewModel: PlaylistManagementViewModel = koinViewModel()
@@ -137,6 +138,7 @@ fun HomeScreen(
     val isAlbumArtDynamicColorsEnabled by sessionManager.albumArtDynamicColorsEnabledFlow.collectAsStateWithLifecycle(initialValue = true)
     
     val lazyListState = rememberLazyListState()
+    val recapBanner = com.suvojeet.suvmusic.recap.rememberRecapBannerState()
 
     // Handle Events — collected lifecycle-aware so UI actions (sheets, scroll)
     // aren't dispatched against a paused/destroyed screen.
@@ -292,6 +294,19 @@ fun HomeScreen(
                                             onListenTogetherClick = onListenTogetherClick
                                         )
                                     }
+                                }
+                            }
+
+                            if (onRecapClick != null && recapBanner.visible) {
+                                item(key = "recap_banner", contentType = "recap_banner") {
+                                    com.suvojeet.suvmusic.recap.RecapHomeBanner(
+                                        year = recapBanner.year,
+                                        onClick = onRecapClick,
+                                        onDismiss = recapBanner::dismiss,
+                                        modifier = Modifier
+                                            .padding(horizontal = 16.dp)
+                                            .animateEnter(index = 1)
+                                    )
                                 }
                             }
 

@@ -2,6 +2,8 @@ package com.suvojeet.suvmusic.data.repository
 
 import com.suvojeet.suvmusic.core.data.local.dao.ListeningHistoryDao
 import com.suvojeet.suvmusic.core.data.local.dao.ArtistStats
+import com.suvojeet.suvmusic.core.data.local.dao.PlayEventDao
+import com.suvojeet.suvmusic.core.data.local.entity.PlayEvent
 import com.suvojeet.suvmusic.core.data.local.entity.ListeningHistory
 import com.suvojeet.suvmusic.core.model.Song
 import kotlinx.coroutines.flow.Flow
@@ -14,6 +16,7 @@ import javax.inject.Singleton
 @Singleton
 class ListeningHistoryRepository @Inject constructor(
     private val listeningHistoryDao: ListeningHistoryDao,
+    private val playEventDao: PlayEventDao,
     val sessionManager: com.suvojeet.suvmusic.data.SessionManager
 ) {
     
@@ -92,6 +95,19 @@ class ListeningHistoryRepository @Inject constructor(
         }
         
         listeningHistoryDao.upsert(updated)
+        playEventDao.insert(
+            PlayEvent(
+                songId = song.id,
+                songTitle = song.title,
+                artist = song.artist,
+                album = song.album,
+                thumbnailUrl = song.thumbnailUrl,
+                source = updated.source,
+                playedAt = System.currentTimeMillis(),
+                listenedMs = durationListenedMs,
+                skipped = wasSkipped
+            )
+        )
         sessionManager.recordListeningActivity(System.currentTimeMillis(), durationListenedMs)
     }
     
@@ -213,6 +229,7 @@ class ListeningHistoryRepository @Inject constructor(
      */
     suspend fun clearHistory() {
         listeningHistoryDao.clearAll()
+        playEventDao.clearAll()
         sessionManager.clearListeningActivityLog()
     }
     

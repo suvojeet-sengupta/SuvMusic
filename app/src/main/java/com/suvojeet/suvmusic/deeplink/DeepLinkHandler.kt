@@ -10,6 +10,7 @@ import android.net.Uri
  *   suvmusic://playlist/{playlistId}
  *   suvmusic://artist/{channelId}
  *   suvmusic://search?q={query}
+ *   suvmusic://recap
  *
  * Returns null when the URI does not match any known target.
  */
@@ -49,6 +50,8 @@ object DeepLinkHandler {
                 ?.takeIf { it.isNotBlank() }
                 ?.let { DeepLinkTarget.Search(it) }
 
+            "recap" -> DeepLinkTarget.Recap
+
             else -> null
         }
     }
@@ -59,6 +62,7 @@ object DeepLinkHandler {
         is DeepLinkTarget.Playlist -> Uri.parse("$SCHEME://playlist/${target.id}")
         is DeepLinkTarget.Artist -> Uri.parse("$SCHEME://artist/${target.id}")
         is DeepLinkTarget.Search -> Uri.parse("$SCHEME://search?q=${Uri.encode(target.query)}")
+        DeepLinkTarget.Recap -> Uri.parse("$SCHEME://recap")
     }
 }
 
@@ -68,4 +72,5 @@ sealed class DeepLinkTarget {
     data class Playlist(val id: String) : DeepLinkTarget()
     data class Artist(val id: String) : DeepLinkTarget()
     data class Search(val query: String) : DeepLinkTarget()
+    data object Recap : DeepLinkTarget()
 }

@@ -175,7 +175,7 @@ fun ListeningStatsScreen(
                 actions = {
                     if (onWrappedClick != null) {
                         IconButton(onClick = onWrappedClick) {
-                            Icon(Icons.Default.AutoAwesome, "Your Wrapped")
+                            Icon(Icons.Default.AutoAwesome, "Your Recap")
                         }
                     }
                     IconButton(onClick = shareStats) {

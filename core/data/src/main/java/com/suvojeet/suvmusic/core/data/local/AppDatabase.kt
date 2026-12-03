@@ -9,6 +9,7 @@ import com.suvojeet.suvmusic.core.data.local.dao.LibraryDao
 import com.suvojeet.suvmusic.core.data.local.dao.DislikedItemDao
 import com.suvojeet.suvmusic.core.data.local.dao.LyricsDao
 import com.suvojeet.suvmusic.core.data.local.dao.SongGenreDao
+import com.suvojeet.suvmusic.core.data.local.dao.PlayEventDao
 import com.suvojeet.suvmusic.core.data.local.entity.ListeningHistory
 import com.suvojeet.suvmusic.core.data.local.entity.LibraryEntity
 import com.suvojeet.suvmusic.core.data.local.entity.LyricsEntity
@@ -16,6 +17,7 @@ import com.suvojeet.suvmusic.core.data.local.entity.PlaylistSongEntity
 import com.suvojeet.suvmusic.core.data.local.entity.DislikedSong
 import com.suvojeet.suvmusic.core.data.local.entity.DislikedArtist
 import com.suvojeet.suvmusic.core.data.local.entity.SongGenre
+import com.suvojeet.suvmusic.core.data.local.entity.PlayEvent
 
 /**
  * Main Room database for the app.
@@ -28,9 +30,10 @@ import com.suvojeet.suvmusic.core.data.local.entity.SongGenre
         DislikedSong::class,
         DislikedArtist::class,
         SongGenre::class,
-        LyricsEntity::class
+        LyricsEntity::class,
+        PlayEvent::class
     ],
-    version = 13,
+    version = 14,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -39,6 +42,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun dislikedItemDao(): DislikedItemDao
     abstract fun songGenreDao(): SongGenreDao
     abstract fun lyricsDao(): LyricsDao
+    abstract fun playEventDao(): PlayEventDao
 
     companion object {
         /**
@@ -118,6 +122,30 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE `playlist_songs_new` RENAME TO `playlist_songs`")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_playlist_songs_playlistId` ON `playlist_songs` (`playlistId`)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_playlist_songs_playlistId_songId` ON `playlist_songs` (`playlistId`, `songId`)")
+            }
+        }
+
+        /** v13 → v14: per-play log used by the yearly Recap. */
+        val MIGRATION_13_14: Migration = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `play_events` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `songId` TEXT NOT NULL,
+                        `songTitle` TEXT NOT NULL,
+                        `artist` TEXT NOT NULL,
+                        `album` TEXT NOT NULL,
+                        `thumbnailUrl` TEXT,
+                        `source` TEXT NOT NULL,
+                        `playedAt` INTEGER NOT NULL,
+                        `listenedMs` INTEGER NOT NULL,
+                        `skipped` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_play_events_playedAt` ON `play_events` (`playedAt`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_play_events_songId` ON `play_events` (`songId`)")
             }
         }
     }

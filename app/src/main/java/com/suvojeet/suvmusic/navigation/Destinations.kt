@@ -155,5 +155,5 @@ sealed class Destination {
     data object PickMusic : Destination()
 
     @Serializable
-    data object Wrapped : Destination()
+    data object Recap : Destination()
 }

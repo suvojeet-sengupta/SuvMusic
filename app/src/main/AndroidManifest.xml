@@ -148,7 +148,8 @@
                    album      → suvmusic://album/{browseId}
                    playlist   → suvmusic://playlist/{playlistId}
                    artist     → suvmusic://artist/{channelId}
-                   search     → suvmusic://search?q={query} -->
+                   search     → suvmusic://search?q={query}
+                   recap      → suvmusic://recap -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -159,6 +160,7 @@
                 <data android:scheme="suvmusic" android:host="playlist" />
                 <data android:scheme="suvmusic" android:host="artist" />
                 <data android:scheme="suvmusic" android:host="search" />
+                <data android:scheme="suvmusic" android:host="recap" />
             </intent-filter>
 
             <!-- Last.fm Authentication Callback (suvmusic://lastfm-auth) -->

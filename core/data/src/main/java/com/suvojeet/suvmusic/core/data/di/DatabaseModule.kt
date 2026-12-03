@@ -8,6 +8,7 @@ import com.suvojeet.suvmusic.core.data.local.dao.ListeningHistoryDao
 import com.suvojeet.suvmusic.core.data.local.dao.DislikedItemDao
 import com.suvojeet.suvmusic.core.data.local.dao.LyricsDao
 import com.suvojeet.suvmusic.core.data.local.dao.SongGenreDao
+import com.suvojeet.suvmusic.core.data.local.dao.PlayEventDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -29,7 +30,8 @@ object DatabaseModule {
         )
         .addMigrations(
             AppDatabase.MIGRATION_11_12,
-            AppDatabase.MIGRATION_12_13
+            AppDatabase.MIGRATION_12_13,
+            AppDatabase.MIGRATION_13_14
         )
         // No fallbackToDestructiveMigration(): a schema mismatch must fail loudly
         // (IllegalStateException at open) rather than silently wiping the user's
@@ -61,5 +63,10 @@ object DatabaseModule {
     @Provides
     fun provideLyricsDao(database: AppDatabase): LyricsDao {
         return database.lyricsDao()
+    }
+
+    @Provides
+    fun providePlayEventDao(database: AppDatabase): PlayEventDao {
+        return database.playEventDao()
     }
 }

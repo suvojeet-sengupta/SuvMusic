@@ -155,6 +155,7 @@ class MainActivity : ComponentActivity() {
     
     // Flow to emit volume key events to the UI
     private val _volumeKeyEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    private var latestIntent by mutableStateOf<Intent?>(null)
     
     private val requestPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -306,7 +307,7 @@ class MainActivity : ComponentActivity() {
                     LocalDeviceFormFactor provides formFactor
                 ) {
                     SuvMusicApp(
-                        intent = intent,
+                        intent = latestIntent ?: intent,
                         networkMonitor = networkMonitor,
                         audioManager = audioManager,
                         volumeKeyEvents = _volumeKeyEvents,
@@ -374,6 +375,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        latestIntent = intent
     }
     
     private fun requestPermissions() {
@@ -649,6 +651,9 @@ fun SuvMusicApp(
                 is com.suvojeet.suvmusic.ui.viewmodel.MainEvent.NavigateToSearch -> {
                     navController.navigate(com.suvojeet.suvmusic.navigation.Destination.Search)
                     // TODO: pre-fill search with event.query once Search screen exposes a seed param.
+                }
+                com.suvojeet.suvmusic.ui.viewmodel.MainEvent.NavigateToRecap -> {
+                    navController.navigate(com.suvojeet.suvmusic.navigation.Destination.Recap)
                 }
                 is com.suvojeet.suvmusic.ui.viewmodel.MainEvent.ShowToast -> {
                     com.suvojeet.suvmusic.util.SnackbarUtil.showMessage(event.message)

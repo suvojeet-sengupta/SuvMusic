@@ -251,5 +251,15 @@ class SuvMusicApplication : Application(), SingletonImageLoader.Factory, android
             androidx.work.ExistingPeriodicWorkPolicy.KEEP,
             updateRequest
         )
+
+        val recapRequest = androidx.work.PeriodicWorkRequestBuilder<com.suvojeet.suvmusic.workers.RecapRevealWorker>(
+            24, java.util.concurrent.TimeUnit.HOURS
+        ).build()
+
+        androidx.work.WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+            com.suvojeet.suvmusic.workers.RecapRevealWorker.WORK_NAME,
+            androidx.work.ExistingPeriodicWorkPolicy.KEEP,
+            recapRequest
+        )
     }
 }

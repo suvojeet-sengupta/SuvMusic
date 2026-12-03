@@ -238,6 +238,7 @@ fun NavGraph(
                             onOpenSongInfo(song)
                             navController.navigate(Destination.SongInfo(song.id))
                         },
+                        onRecapClick = { navController.navigate(Destination.Recap) },
                         currentSong = playbackInfo.currentSong
                     )
                 }
@@ -612,12 +613,12 @@ fun NavGraph(
         composable<Destination.ListeningStats> {
             com.suvojeet.suvmusic.ui.screens.ListeningStatsScreen(
                 onBackClick = { navController.popBackStack() },
-                onWrappedClick = { navController.navigate(Destination.Wrapped) }
+                onWrappedClick = { navController.navigate(Destination.Recap) }
             )
         }
 
-        composable<Destination.Wrapped> {
-            com.suvojeet.suvmusic.ui.screens.wrapped.WrappedScreen(
+        composable<Destination.Recap> {
+            com.suvojeet.suvmusic.recap.RecapScreen(
                 onBack = { navController.popBackStack() }
             )
         }

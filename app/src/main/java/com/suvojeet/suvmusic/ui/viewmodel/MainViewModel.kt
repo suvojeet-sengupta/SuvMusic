@@ -29,6 +29,7 @@ sealed class MainEvent {
     data class NavigateToPlaylist(val playlistId: String) : MainEvent()
     data class NavigateToArtist(val channelId: String) : MainEvent()
     data class NavigateToSearch(val query: String) : MainEvent()
+    data object NavigateToRecap : MainEvent()
 }
 
 data class MainUiState(
@@ -123,6 +124,8 @@ class MainViewModel @Inject constructor(
                             _events.emit(MainEvent.NavigateToArtist(target.id))
                         is com.suvojeet.suvmusic.deeplink.DeepLinkTarget.Search ->
                             _events.emit(MainEvent.NavigateToSearch(target.query))
+                        com.suvojeet.suvmusic.deeplink.DeepLinkTarget.Recap ->
+                            _events.emit(MainEvent.NavigateToRecap)
                         null -> Unit // unknown suvmusic:// URI — ignore
                     }
                 }

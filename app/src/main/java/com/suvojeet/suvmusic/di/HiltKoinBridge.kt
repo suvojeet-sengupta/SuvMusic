@@ -35,7 +35,7 @@ import com.suvojeet.suvmusic.player.SleepTimerManager
 import com.suvojeet.suvmusic.player.SpatialAudioProcessor
 import com.suvojeet.suvmusic.recommendation.RecommendationEngine
 import com.suvojeet.suvmusic.recommendation.SmartQueueManager
-import com.suvojeet.suvmusic.recommendation.WrappedGenerator
+import com.suvojeet.suvmusic.recap.RecapGenerator
 import com.suvojeet.suvmusic.updater.UpdateDownloader
 import com.suvojeet.suvmusic.shareplay.ListenTogetherClient
 import com.suvojeet.suvmusic.shareplay.ListenTogetherManager
@@ -129,7 +129,7 @@ interface HiltKoinBridgeEntryPoint {
     fun lastFmRepository(): LastFmRepository
     fun audioARManager(): AudioARManager
     fun aiEqualizerService(): AIEqualizerService
-    fun wrappedGenerator(): WrappedGenerator
+    fun recapGenerator(): RecapGenerator
     fun backupManager(): BackupManager
 
     // chunk 1c.4 — PlayerViewModel + UpdateViewModel transitive @Inject classes

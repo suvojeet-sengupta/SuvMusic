@@ -267,7 +267,7 @@ class SessionManager @Inject constructor(
         private val SHOW_CODEC_INFO_KEY = booleanPreferencesKey("show_codec_info")
         private val LISTENING_DAY_LOG_KEY = stringPreferencesKey("listening_day_log")
         private val LISTENING_HOUR_LOG_KEY = stringPreferencesKey("listening_hour_log")
-        private const val LISTENING_DAY_LOG_RETENTION = 60
+        private const val LISTENING_DAY_LOG_RETENTION = 400
         private val MINI_PLAYER_GLASS_BLUR_KEY = floatPreferencesKey("mini_player_glass_blur")
         private val CROSSFADE_MS_KEY = intPreferencesKey("crossfade_ms")
         private val DOWNLOAD_LOCATION_KEY = stringPreferencesKey("download_location")
