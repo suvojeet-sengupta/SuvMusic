@@ -34,7 +34,8 @@ class RecapGenerator @Inject constructor(
                 thumbnailUrl = it.thumbnailUrl,
                 playedAt = it.playedAt,
                 listenedMs = it.listenedMs,
-                skipped = it.skipped
+                skipped = it.skipped,
+                source = it.source
             )
         }
         val history = listeningHistoryDao.getAllHistory().map {
@@ -49,7 +50,9 @@ class RecapGenerator @Inject constructor(
                 firstPlayed = it.firstPlayed,
                 lastPlayed = it.lastPlayed,
                 skipCount = it.skipCount,
-                isLiked = it.isLiked
+                isLiked = it.isLiked,
+                source = it.source,
+                localUri = it.localUri
             )
         }
         val cachedGenres = songGenreDao.getAllGenres().associate { it.songId to it.toFloatArray() }

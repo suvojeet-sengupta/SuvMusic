@@ -1,15 +1,21 @@
 package com.suvojeet.suvmusic.recap
 
 import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -38,16 +44,24 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -67,6 +81,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -80,10 +95,23 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import androidx.media3.datasource.DataSource
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import com.suvojeet.suvmusic.data.repository.RemoteAudioRepository
+import com.suvojeet.suvmusic.data.repository.YouTubeRepository
+import com.suvojeet.suvmusic.di.Q_DOWNLOAD_DATA_SOURCE
+import com.suvojeet.suvmusic.di.Q_PLAYER_DATA_SOURCE
+import com.suvojeet.suvmusic.player.MusicPlayer
+import com.suvojeet.suvmusic.util.ImageUtils
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -91,7 +119,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
+import org.koin.core.qualifier.named
+import java.io.File
 import java.text.DateFormatSymbols
 import java.text.NumberFormat
 import kotlin.math.cos
@@ -108,7 +139,13 @@ class RecapViewModel(
     }
 }
 
-private const val PAGE_SECONDS = 7f
+private const val PAGE_SECONDS = 10f
+
+/** Multiplier for every reveal delay and duration, so each page unfolds slowly. */
+private const val SLOW = 1.6f
+
+/** True while pages are being captured for the video: everything renders in its final state at once. */
+private val LocalRecapInstant = compositionLocalOf { false }
 
 @Composable
 fun RecapScreen(
@@ -196,12 +233,74 @@ private fun buildPages(r: RecapReport): List<RecapPage> = buildList {
     add(RecapPage.Summary)
 }
 
+private fun soundtrackFor(page: RecapPage, r: RecapReport): RecapSong? = when (page) {
+    RecapPage.Intro, RecapPage.Personality, RecapPage.Summary -> r.topSongs.firstOrNull()
+    is RecapPage.TopSong -> page.song
+    is RecapPage.FirstSong -> page.song
+    is RecapPage.OldFavourite -> page.song
+    RecapPage.Songs -> r.topSongs.getOrNull(1)
+    RecapPage.Genres -> r.topSongs.getOrNull(2)
+    RecapPage.Discovery -> r.topSongs.getOrNull(3)
+    else -> null
+}
+
+private sealed interface ExportState {
+    data object Idle : ExportState
+    data class Working(val label: String, val progress: Float) : ExportState
+    data class Done(val video: File, val savedUri: Uri?) : ExportState
+    data class Failed(val message: String) : ExportState
+}
+
 @Composable
 private fun RecapStory(report: RecapReport, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val pages = remember(report) { buildPages(report) }
     var index by rememberSaveable { mutableIntStateOf(0) }
     var paused by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
+    var muted by rememberSaveable { mutableStateOf(false) }
+    var export by remember { mutableStateOf<ExportState>(ExportState.Idle) }
+    var exportJob by remember { mutableStateOf<Job?>(null) }
+    val exporting = export is ExportState.Working
+    val pageLayer = rememberGraphicsLayer()
+
+    val youTubeRepository = koinInject<YouTubeRepository>()
+    val remoteAudioRepository = koinInject<RemoteAudioRepository>()
+    val playerDataSource = koinInject<DataSource.Factory>(named(Q_PLAYER_DATA_SOURCE))
+    val downloadDataSource = koinInject<DataSource.Factory>(named(Q_DOWNLOAD_DATA_SOURCE))
+    val musicPlayer = koinInject<MusicPlayer>()
+    val soundtrack = remember {
+        RecapSoundtrack(context, playerDataSource, youTubeRepository, remoteAudioRepository)
+    }
+
+    DisposableEffect(Unit) {
+        if (musicPlayer.playerState.value.isPlaying) musicPlayer.pause()
+        onDispose { soundtrack.release() }
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> soundtrack.hold()
+                Lifecycle.Event.ON_START -> if (export !is ExportState.Working) soundtrack.resume()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    var activeSong by remember { mutableStateOf(report.topSongs.firstOrNull()) }
+    val pageSong = soundtrackFor(pages[index], report)
+    LaunchedEffect(pageSong?.id) {
+        if (pageSong != null && !exporting) activeSong = pageSong
+    }
+    LaunchedEffect(activeSong?.id) {
+        activeSong?.let { soundtrack.play(it) }
+    }
+    LaunchedEffect(muted) { soundtrack.muted = muted }
 
     fun go(to: Int) {
         val target = to.coerceIn(0, pages.lastIndex)
@@ -211,8 +310,8 @@ private fun RecapStory(report: RecapReport, onClose: () -> Unit) {
         }
     }
 
-    LaunchedEffect(index, paused) {
-        if (paused) return@LaunchedEffect
+    LaunchedEffect(index, paused, exporting) {
+        if (paused || exporting) return@LaunchedEffect
         if (index >= pages.lastIndex) {
             progress = 1f
             return@LaunchedEffect
@@ -224,6 +323,54 @@ private fun RecapStory(report: RecapReport, onClose: () -> Unit) {
             last = now
         }
         go(index + 1)
+    }
+
+    fun startExport() {
+        if (exportJob?.isActive == true) return
+        exportJob = scope.launch {
+            val returnTo = index
+            val slides = ArrayList<Bitmap>()
+            var audio: File? = null
+            soundtrack.hold()
+            try {
+                export = ExportState.Working("Capturing your Recap…", 0f)
+                for (i in pages.indices) {
+                    index = i
+                    progress = 0f
+                    delay(if (pages[i].imageUrl != null) 1_200L else 600L)
+                    val shot = pageLayer.toImageBitmap().asAndroidBitmap()
+                    slides += withContext(Dispatchers.Default) { RecapVideoExporter.toSlide(shot) }
+                    export = ExportState.Working("Capturing your Recap…", 0.3f * (i + 1) / pages.size)
+                }
+                index = returnTo
+                export = ExportState.Working("Adding ${report.topSongs.firstOrNull()?.title ?: "your soundtrack"}…", 0.32f)
+                val durationMs = RecapVideoExporter.durationMs(slides.size)
+                audio = report.topSongs.firstOrNull()?.let { song ->
+                    runCatching { soundtrack.resolve(song) }.getOrNull()?.let { uri ->
+                        RecapVideoExporter.prepareAudio(context, uri, song.id, durationMs, downloadDataSource)
+                    }
+                }
+                val out = File(File(context.cacheDir, "recap").apply { mkdirs() }, "SuvMusic_Recap_${report.year}.mp4")
+                export = ExportState.Working("Rendering video…", 0.4f)
+                RecapVideoExporter.encode(slides, audio, out) { p ->
+                    export = ExportState.Working("Rendering video…", 0.4f + 0.55f * p)
+                }
+                export = ExportState.Working("Saving to your gallery…", 0.97f)
+                val saved = RecapVideoExporter.saveToGallery(context, out, report.year)
+                export = ExportState.Done(out, saved)
+            } catch (e: CancellationException) {
+                export = ExportState.Idle
+                index = returnTo
+                throw e
+            } catch (e: Exception) {
+                export = ExportState.Failed(e.message ?: "Something went wrong while making the video.")
+                index = returnTo
+            } finally {
+                audio?.delete()
+                slides.forEach { it.recycle() }
+                soundtrack.resume()
+            }
+        }
     }
 
     Box(
@@ -242,26 +389,45 @@ private fun RecapStory(report: RecapReport, onClose: () -> Unit) {
                 )
             }
     ) {
-        Crossfade(targetState = index, animationSpec = tween(600), label = "recapBackdrop") { i ->
-            RecapBackdrop(pages[i].palette, pages[i].imageUrl)
-        }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .drawWithContent {
+                    pageLayer.record { this@drawWithContent.drawContent() }
+                    drawLayer(pageLayer)
+                }
+        ) {
+            CompositionLocalProvider(LocalRecapInstant provides exporting) {
+                Crossfade(
+                    targetState = index,
+                    animationSpec = if (exporting) snap() else tween(900),
+                    label = "recapBackdrop"
+                ) { i ->
+                    RecapBackdrop(pages[i].palette, pages[i].imageUrl)
+                }
 
-        AnimatedContent(
-            targetState = index,
-            transitionSpec = {
-                (fadeIn(tween(450, delayMillis = 120)) + scaleIn(tween(500), initialScale = 0.94f))
-                    .togetherWith(fadeOut(tween(220)))
-            },
-            label = "recapPage"
-        ) { i ->
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .padding(top = 64.dp, bottom = 24.dp, start = 28.dp, end = 28.dp)
-            ) {
-                RecapPageContent(pages[i], report, onReplay = { go(0) })
+                AnimatedContent(
+                    targetState = index,
+                    transitionSpec = {
+                        if (exporting) {
+                            EnterTransition.None.togetherWith(ExitTransition.None)
+                        } else {
+                            (fadeIn(tween(800, delayMillis = 200)) + scaleIn(tween(1000), initialScale = 0.94f))
+                                .togetherWith(fadeOut(tween(400)))
+                        }
+                    },
+                    label = "recapPage"
+                ) { i ->
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding()
+                            .navigationBarsPadding()
+                            .padding(top = 64.dp, bottom = 24.dp, start = 28.dp, end = 28.dp)
+                    ) {
+                        RecapPageContent(pages[i], report, onReplay = { go(0) }, onDownload = ::startExport)
+                    }
+                }
             }
         }
 
@@ -296,8 +462,79 @@ private fun RecapStory(report: RecapReport, onClose: () -> Unit) {
                     letterSpacing = 1.sp,
                     modifier = Modifier.weight(1f).padding(start = 4.dp)
                 )
+                IconButton(onClick = { muted = !muted }) {
+                    Icon(
+                        if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                        contentDescription = if (muted) "Unmute" else "Mute",
+                        tint = Color.White
+                    )
+                }
+                IconButton(onClick = ::startExport) {
+                    Icon(Icons.Default.Download, contentDescription = "Download video", tint = Color.White)
+                }
                 IconButton(onClick = onClose) {
                     Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White)
+                }
+            }
+        }
+
+        when (val state = export) {
+            ExportState.Idle -> Unit
+            is ExportState.Working -> ExportOverlay {
+                CircularProgressIndicator(
+                    progress = { state.progress },
+                    color = Color.White,
+                    trackColor = Color.White.copy(alpha = 0.2f),
+                    strokeWidth = 6.dp,
+                    modifier = Modifier.size(84.dp)
+                )
+                Spacer(Modifier.height(24.dp))
+                Text(state.label, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(6.dp))
+                Text("${(state.progress * 100).toInt()}%", color = Color.White.copy(alpha = 0.7f), fontSize = 15.sp)
+                Spacer(Modifier.height(28.dp))
+                TextButton(onClick = { exportJob?.cancel() }) {
+                    Text("Cancel", color = Color.White)
+                }
+            }
+            is ExportState.Done -> ExportOverlay {
+                Text("Your Recap video is ready", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(10.dp))
+                Body(
+                    if (state.savedUri != null) "Saved to Movies/SuvMusic in your gallery." else "Couldn't save it to the gallery, but you can still share it.",
+                    center = true
+                )
+                Spacer(Modifier.height(28.dp))
+                Button(
+                    onClick = {
+                        val uri = RecapVideoExporter.shareUri(context, state.video)
+                        val intent = Intent(Intent.ACTION_SEND).apply {
+                            type = "video/mp4"
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            putExtra(Intent.EXTRA_TEXT, "My ${report.year} SuvMusic Recap #SuvMusicRecap")
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        context.startActivity(Intent.createChooser(intent, "Share your Recap video"))
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
+                    shape = RoundedCornerShape(50)
+                ) {
+                    Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Share video", fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.height(8.dp))
+                TextButton(onClick = { export = ExportState.Idle }) {
+                    Text("Done", color = Color.White)
+                }
+            }
+            is ExportState.Failed -> ExportOverlay {
+                Text("Couldn't make the video", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(10.dp))
+                Body(state.message, center = true)
+                Spacer(Modifier.height(24.dp))
+                OutlinedButton(onClick = { export = ExportState.Idle }) {
+                    Text("Close", color = Color.White)
                 }
             }
         }
@@ -305,7 +542,25 @@ private fun RecapStory(report: RecapReport, onClose: () -> Unit) {
 }
 
 @Composable
-private fun RecapPageContent(page: RecapPage, r: RecapReport, onReplay: () -> Unit) {
+private fun ExportOverlay(content: @Composable () -> Unit) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.85f))
+            .pointerInput(Unit) { detectTapGestures { } },
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            Modifier.padding(32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun RecapPageContent(page: RecapPage, r: RecapReport, onReplay: () -> Unit, onDownload: () -> Unit) {
     when (page) {
         RecapPage.Intro -> IntroPage(r)
         RecapPage.Minutes -> MinutesPage(r)
@@ -341,7 +596,7 @@ private fun RecapPageContent(page: RecapPage, r: RecapReport, onReplay: () -> Un
             footer = "Skipped again and again, yet it never left your queue."
         )
         RecapPage.Personality -> PersonalityPage(r)
-        RecapPage.Summary -> SummaryPage(r, onReplay)
+        RecapPage.Summary -> SummaryPage(r, onReplay, onDownload)
     }
 }
 
@@ -630,11 +885,7 @@ private fun MonthsPage(r: RecapReport) {
     val months = r.monthlyMinutes ?: return
     val top = r.topMonth ?: return
     val max = (months.maxOrNull() ?: 1L).coerceAtLeast(1L)
-    val grow = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        delay(400)
-        grow.animateTo(1f, tween(1200, easing = FastOutSlowInEasing))
-    }
+    val grow = animatedGrow(1f, 400, 1200)
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
         Reveal(0) { Label("Your year, month by month") }
         Reveal(150) { Headline("${monthLong(top)} was your month") }
@@ -646,7 +897,7 @@ private fun MonthsPage(r: RecapReport) {
         ) {
             months.forEachIndexed { i, m ->
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    val h = (m.toFloat() / max) * grow.value
+                    val h = (m.toFloat() / max) * grow
                     Box(
                         Modifier
                             .fillMaxWidth()
@@ -670,11 +921,7 @@ private fun MonthsPage(r: RecapReport) {
 @Composable
 private fun ClockPage(r: RecapReport) {
     val peak = r.peakHour ?: return
-    val grow = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        delay(500)
-        grow.animateTo(1f, tween(1100, easing = FastOutSlowInEasing))
-    }
+    val grow = animatedGrow(1f, 500, 1100)
     val maxShare = (r.hourlyShare.maxOrNull() ?: 1f).coerceAtLeast(0.0001f)
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
         Reveal(0) { Label("Your music peaked around") }
@@ -700,7 +947,7 @@ private fun ClockPage(r: RecapReport) {
                 Box(
                     Modifier
                         .weight(1f)
-                        .height((110f * (share / maxShare) * grow.value).coerceAtLeast(3f).dp)
+                        .height((110f * (share / maxShare) * grow).coerceAtLeast(3f).dp)
                         .clip(RoundedCornerShape(3.dp))
                         .background(if (h == peak) Color(0xFF00E5FF) else Color.White.copy(alpha = 0.35f))
                 )
@@ -781,7 +1028,7 @@ private fun PersonalityPage(r: RecapReport) {
 }
 
 @Composable
-private fun SummaryPage(r: RecapReport, onReplay: () -> Unit) {
+private fun SummaryPage(r: RecapReport, onReplay: () -> Unit, onDownload: () -> Unit) {
     val context = LocalContext.current
     val layer = rememberGraphicsLayer()
     val scope = rememberCoroutineScope()
@@ -801,6 +1048,7 @@ private fun SummaryPage(r: RecapReport, onReplay: () -> Unit) {
                 }
             )
         }
+        if (LocalRecapInstant.current) return@Column
         Spacer(Modifier.height(20.dp))
         Reveal(400) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -845,6 +1093,14 @@ private fun SummaryPage(r: RecapReport, onReplay: () -> Unit) {
                     Spacer(Modifier.width(6.dp))
                     Text("Replay", color = Color.White)
                 }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Reveal(700) {
+            OutlinedButton(onClick = onDownload, shape = RoundedCornerShape(50)) {
+                Icon(Icons.Default.Download, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Download video", color = Color.White, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -942,12 +1198,18 @@ internal fun RecapBackdrop(palette: List<Color>, imageUrl: String?) {
     )
     Box(Modifier.fillMaxSize().background(palette[0])) {
         if (!imageUrl.isNullOrBlank()) {
+            val context = LocalContext.current
+            val request = remember(imageUrl) {
+                ImageRequest.Builder(context).data(imageUrl).size(96).build()
+            }
             AsyncImage(
-                model = imageUrl,
+                model = request,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                alpha = 0.5f,
-                modifier = Modifier.fillMaxSize().blur(70.dp)
+                alpha = 0.6f,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(36.dp) else Modifier)
             )
         }
         Canvas(Modifier.fillMaxSize()) {
@@ -977,14 +1239,18 @@ internal fun RecapBackdrop(palette: List<Color>, imageUrl: String?) {
 
 @Composable
 private fun Reveal(delayMs: Int, content: @Composable () -> Unit) {
+    if (LocalRecapInstant.current) {
+        content()
+        return
+    }
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        delay(delayMs.toLong())
+        delay((delayMs * SLOW).toLong())
         visible = true
     }
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(500)) + slideInVertically(tween(600, easing = FastOutSlowInEasing)) { it / 3 }
+        enter = fadeIn(tween(900)) + slideInVertically(tween(1100, easing = FastOutSlowInEasing)) { it / 4 }
     ) {
         content()
     }
@@ -992,9 +1258,11 @@ private fun Reveal(delayMs: Int, content: @Composable () -> Unit) {
 
 @Composable
 private fun CountUpText(target: Long, fontSize: TextUnit) {
-    val anim = remember { Animatable(0f) }
-    LaunchedEffect(target) {
-        anim.animateTo(target.toFloat(), tween(1700, easing = FastOutSlowInEasing))
+    val instant = LocalRecapInstant.current
+    val anim = remember { Animatable(if (instant) target.toFloat() else 0f) }
+    LaunchedEffect(target, instant) {
+        if (instant) anim.snapTo(target.toFloat())
+        else anim.animateTo(target.toFloat(), tween(2800, easing = FastOutSlowInEasing))
     }
     Text(
         formatNumber(anim.value.toLong()),
@@ -1003,6 +1271,22 @@ private fun CountUpText(target: Long, fontSize: TextUnit) {
         fontWeight = FontWeight.Black,
         lineHeight = fontSize
     )
+}
+
+/** Animates from 0 to [target] after [delayMs]; jumps straight to [target] while capturing the video. */
+@Composable
+private fun animatedGrow(target: Float, delayMs: Int, durationMs: Int): Float {
+    val instant = LocalRecapInstant.current
+    val anim = remember { Animatable(if (instant) target else 0f) }
+    LaunchedEffect(target, instant) {
+        if (instant) {
+            anim.snapTo(target)
+        } else {
+            delay((delayMs * SLOW).toLong())
+            anim.animateTo(target, tween((durationMs * SLOW).toInt(), easing = FastOutSlowInEasing))
+        }
+    }
+    return anim.value
 }
 
 @Composable
@@ -1056,11 +1340,7 @@ private fun FactRow(label: String, value: String) {
 
 @Composable
 private fun GenreBar(name: String, share: Float, highlight: Boolean, delayMs: Int) {
-    val grow = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        delay(delayMs.toLong() + 200)
-        grow.animateTo(share.coerceIn(0.04f, 1f), tween(900, easing = FastOutSlowInEasing))
-    }
+    val grow = animatedGrow(share.coerceIn(0.04f, 1f), delayMs + 200, 900)
     Column {
         Row(Modifier.fillMaxWidth()) {
             Text(name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -1077,7 +1357,7 @@ private fun GenreBar(name: String, share: Float, highlight: Boolean, delayMs: In
             Box(
                 Modifier
                     .fillMaxHeight()
-                    .fillMaxWidth(grow.value)
+                    .fillMaxWidth(grow)
                     .clip(RoundedCornerShape(6.dp))
                     .background(
                         if (highlight) Brush.horizontalGradient(listOf(Color(0xFFFF4081), Color(0xFFFFEA00)))
@@ -1112,14 +1392,32 @@ private fun RankRow(rank: Int, imageUrl: String?, title: String, subtitle: Strin
 private fun Artwork(url: String?, modifier: Modifier) {
     Box(modifier.background(Color.White.copy(alpha = 0.12f))) {
         if (!url.isNullOrBlank()) {
+            val candidates = remember(url) { artworkCandidates(url) }
+            var attempt by remember(url) { mutableIntStateOf(0) }
             AsyncImage(
-                model = url,
+                model = candidates[attempt.coerceAtMost(candidates.lastIndex)],
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
+                filterQuality = FilterQuality.High,
+                onError = { if (attempt < candidates.lastIndex) attempt++ },
                 modifier = Modifier.fillMaxSize()
             )
         }
     }
+}
+
+/** Sharpest artwork first, then progressively safer fallbacks for thumbnails that have no large version. */
+private fun artworkCandidates(url: String): List<String> =
+    listOfNotNull(largeArtwork(url), ImageUtils.getHighResThumbnailUrl(url, 544), url).distinct()
+
+private fun largeArtwork(url: String): String = when {
+    url.contains("ytimg.com") -> url
+        .replace(Regex("(hqdefault|mqdefault|sddefault|maxresdefault)"), "maxresdefault")
+        .replace("/default.", "/maxresdefault.")
+    url.contains("googleusercontent.com") || url.contains("ggpht.com") ->
+        url.replace(Regex("=w\\d+-h\\d+(-[a-zA-Z0-9-]+)?$"), "=w1200-h1200")
+            .replace(Regex("=s\\d+(-[a-zA-Z0-9-]+)?$"), "=s1200")
+    else -> url.replace(Regex("w\\d+-h\\d+"), "w1200-h1200")
 }
 
 // endregion

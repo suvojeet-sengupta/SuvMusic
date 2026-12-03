@@ -13,7 +13,8 @@ class RecapPlay(
     val thumbnailUrl: String?,
     val playedAt: Long,
     val listenedMs: Long,
-    val skipped: Boolean
+    val skipped: Boolean,
+    val source: String
 )
 
 class RecapHistoryRow(
@@ -27,7 +28,9 @@ class RecapHistoryRow(
     val firstPlayed: Long,
     val lastPlayed: Long,
     val skipCount: Int,
-    val isLiked: Boolean
+    val isLiked: Boolean,
+    val source: String,
+    val localUri: String?
 )
 
 class RecapInputs(
@@ -68,6 +71,7 @@ object RecapAggregator {
         for (p in yearPlays) {
             val a = accs.getOrPut(p.songId) { SongAcc(p.songId) }
             a.fill(p.title, p.artist, p.album, p.thumbnailUrl)
+            a.source = p.source
             a.eventPlays++
             a.eventMs += p.listenedMs
             if (p.skipped) a.eventSkips++
@@ -80,12 +84,12 @@ object RecapAggregator {
             if (h.isLiked && (fraction > 0.0 || h.firstPlayed in start until end)) likedSongs++
             if (h.playCount <= 0) continue
             if (fraction <= 0.0) {
-                accs[h.songId]?.let { it.fill(h.title, h.artist, h.album, h.thumbnailUrl); it.firstPlayed = h.firstPlayed }
+                accs[h.songId]?.let { it.fill(h.title, h.artist, h.album, h.thumbnailUrl); it.fillHistory(h) }
                 continue
             }
             val a = accs.getOrPut(h.songId) { SongAcc(h.songId) }
             a.fill(h.title, h.artist, h.album, h.thumbnailUrl)
-            a.firstPlayed = h.firstPlayed
+            a.fillHistory(h)
             if (hasGap) {
                 a.estPlays = max(1, (h.playCount * fraction).roundToInt())
                 a.estMs = (h.totalDurationMs * fraction).toLong()
@@ -328,7 +332,9 @@ object RecapAggregator {
                     plays = dupes.sumOf { it.plays },
                     ms = dupes.sumOf { it.ms },
                     skips = dupes.sumOf { it.skips },
-                    firstPlayed = dupes.mapNotNull { it.firstPlayed }.minOrNull()
+                    firstPlayed = dupes.mapNotNull { it.firstPlayed }.minOrNull(),
+                    source = best.source,
+                    localUri = best.localUri ?: dupes.firstNotNullOfOrNull { it.localUri }
                 )
             }
 
@@ -339,7 +345,9 @@ object RecapAggregator {
         thumbnailUrl = thumbnailUrl,
         plays = plays,
         minutes = ms / 60_000L,
-        firstHeardYear = firstPlayed?.takeIf { it > 0 }?.let { yearOf(it) }
+        firstHeardYear = firstPlayed?.takeIf { it > 0 }?.let { yearOf(it) },
+        source = source,
+        localUri = localUri
     )
 
     private class SongAcc(val id: String) {
@@ -354,6 +362,8 @@ object RecapAggregator {
         var estMs = 0L
         var estSkips = 0
         var firstPlayed: Long? = null
+        var source = "YOUTUBE"
+        var localUri: String? = null
 
         val plays get() = max(eventPlays, estPlays)
         val ms get() = max(eventMs, estMs)
@@ -364,6 +374,12 @@ object RecapAggregator {
             if (artist.isNotBlank()) this.artist = artist
             if (album.isNotBlank() && this.album.isBlank()) this.album = album
             if (this.thumb.isNullOrBlank() && !thumb.isNullOrBlank()) this.thumb = thumb
+        }
+
+        fun fillHistory(h: RecapHistoryRow) {
+            firstPlayed = h.firstPlayed
+            source = h.source
+            if (!h.localUri.isNullOrBlank()) localUri = h.localUri
         }
     }
 
@@ -376,6 +392,8 @@ object RecapAggregator {
         val plays: Int,
         val ms: Long,
         val skips: Int,
-        val firstPlayed: Long?
+        val firstPlayed: Long?,
+        val source: String,
+        val localUri: String?
     )
 }

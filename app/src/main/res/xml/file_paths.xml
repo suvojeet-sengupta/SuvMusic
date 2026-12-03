@@ -4,6 +4,8 @@
     <cache-path name="updates" path="updates/" />
     <!-- Cache directory for shared images -->
     <cache-path name="images" path="images/" />
+    <!-- Cache directory for exported Recap videos -->
+    <cache-path name="recap" path="recap/" />
     <!-- Cache directory for crash logs -->
     <cache-path name="crash_logs" path="crash_logs/" />
     <!-- Cache directory for temporary HQ diagnostics logs -->
