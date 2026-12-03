@@ -204,20 +204,12 @@ private fun YTMusicPortraitContent(
             // to shrink the art far below the requested fraction of the screen width.
             Spacer(modifier = Modifier.weight(if (isVeryShort) 0.2f else 0.18f))
 
-            // Adaptive Artwork Box. A video is wide, so in video mode the box drops from a
-            // square to 16:10 instead of leaving empty bands above and below it.
-            val showsInlineVideo = playerState.isVideoMode && player != null && !isFullScreen
+            // Adaptive Artwork Box
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(if (isVeryShort) 1.5f else 8f, fill = false)
-                    .then(
-                        when {
-                            isVeryShort -> Modifier
-                            showsInlineVideo -> Modifier.aspectRatio(1.6f)
-                            else -> Modifier.aspectRatio(1f)
-                        }
-                    ),
+                    .then(if (!isVeryShort) Modifier.aspectRatio(1f) else Modifier),
                 contentAlignment = Alignment.Center
             ) {
                 AnimatedContent(
