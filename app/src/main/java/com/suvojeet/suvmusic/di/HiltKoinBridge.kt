@@ -131,6 +131,7 @@ interface HiltKoinBridgeEntryPoint {
     fun aiEqualizerService(): AIEqualizerService
     fun recapGenerator(): RecapGenerator
     fun backupManager(): BackupManager
+    fun foreignBackupImporter(): com.suvojeet.suvmusic.data.ForeignBackupImporter
 
     // chunk 1c.4 — PlayerViewModel + UpdateViewModel transitive @Inject classes
     fun sleepTimerManager(): SleepTimerManager

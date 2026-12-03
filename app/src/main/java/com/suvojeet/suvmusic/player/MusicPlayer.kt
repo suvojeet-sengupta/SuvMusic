@@ -105,6 +105,8 @@ class MusicPlayer @Inject constructor(
     val playerState: StateFlow<PlayerState> = _playerState.asStateFlow()
     
     private val scope = CoroutineScope(
+    /** Volume before a sleep-timer fade started; restored when the timer ends or is cancelled. */
+    @Volatile private var sleepFadeBaseVolume: Float? = null
         Dispatchers.Main + SupervisorJob() + CoroutineExceptionHandler { _, throwable ->
             android.util.Log.e("MusicPlayer", "Uncaught coroutine exception", throwable)
         }
@@ -445,12 +447,24 @@ class MusicPlayer @Inject constructor(
         // Setup sleep timer callback
         sleepTimerManager.setOnTimerFinished {
             pause()
+            // Put the volume back once paused so the next play is not silent.
+            scope.launch {
+                delay(300)
+                val restore = sleepFadeBaseVolume ?: return@launch
+                sleepFadeBaseVolume = null
+                mediaController?.volume = restore
+            }
         }
-        sleepTimerManager.setOnFadeStep {
+        sleepTimerManager.setOnFadeStep { level ->
             scope.launch {
                 val controller = mediaController ?: return@launch
-                val nextVolume = (controller.volume - 0.05f).coerceIn(0f, 1f)
-                controller.volume = nextVolume
+                if (level >= 1f) {
+                    sleepFadeBaseVolume?.let { controller.volume = it }
+                    sleepFadeBaseVolume = null
+                    return@launch
+                }
+                val base = sleepFadeBaseVolume ?: controller.volume.also { sleepFadeBaseVolume = it }
+                controller.volume = (base * level).coerceIn(0f, 1f)
             }
         }
 

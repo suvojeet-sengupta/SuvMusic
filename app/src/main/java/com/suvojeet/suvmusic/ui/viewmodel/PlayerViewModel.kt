@@ -114,6 +114,9 @@ class PlayerViewModel @Inject constructor(
     
     private val _lyricsState = MutableStateFlow<Lyrics?>(null)
     val lyricsState: StateFlow<Lyrics?> = _lyricsState.asStateFlow()
+    /** Lyrics as fetched, before the optional romanized line is added. */
+    private var rawLyrics: Lyrics? = null
+    private var romanizeLyrics = false
     
     private val _isFetchingLyrics = MutableStateFlow(false)
     val isFetchingLyrics: StateFlow<Boolean> = _isFetchingLyrics.asStateFlow()
@@ -284,6 +287,14 @@ class PlayerViewModel @Inject constructor(
             sessionManager.automixEnabledFlow.collect { automixEnabled = it }
         }
         
+        viewModelScope.launch {
+            sessionManager.lyricsRomanizeFlow.collect { enabled ->
+                romanizeLyrics = enabled
+                val raw = rawLyrics
+                if (raw != null && _lyricsState.value != null) _lyricsState.value = presentLyrics(raw)
+            }
+        }
+
         // Observe history sync setting
         viewModelScope.launch {
             sessionManager.youtubeHistorySyncEnabledFlow.collect { enabled ->
@@ -1307,6 +1318,9 @@ class PlayerViewModel @Inject constructor(
     }    
 
     
+    private suspend fun presentLyrics(lyrics: Lyrics): Lyrics =
+        if (romanizeLyrics) withContext(Dispatchers.Default) { com.suvojeet.suvmusic.util.LyricsUtils.romanize(lyrics) } else lyrics
+
     private fun fetchLyrics(videoId: String, provider: LyricsProviderType = LyricsProviderType.AUTO) {
         viewModelScope.launch {
             _isFetchingLyrics.value = true
@@ -1318,7 +1332,8 @@ class PlayerViewModel @Inject constructor(
                     val lyrics = lyricsRepository.getLyrics(currentSong, provider)
                     // Check if song is still the same after fetch
                     if (playerState.value.currentSong?.id == videoId) {
-                        _lyricsState.value = lyrics
+                        rawLyrics = lyrics
+                        _lyricsState.value = lyrics?.let { presentLyrics(it) }
                     }
                 } catch (e: Exception) {
                     Log.e("PlayerViewModel", "Error fetching lyrics", e)

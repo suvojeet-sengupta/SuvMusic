@@ -148,17 +148,6 @@ fun LastFmSettingsScreen(
                                 checked = uiState.lastFmUseNowPlaying,
                                 onCheckedChange = { viewModel.setLastFmUseNowPlaying(it) }
                             )
-
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
-
-                            SettingsSwitchRow(
-                                style = SettingsRowStyle.Plain,
-                                icon = Icons.Default.Favorite,
-                                title = "Send Likes",
-                                subtitle = "Mark songs as loved on Last.fm",
-                                checked = uiState.lastFmSendLikes,
-                                onCheckedChange = { viewModel.setLastFmSendLikes(it) }
-                            )
                         }
                     }
 

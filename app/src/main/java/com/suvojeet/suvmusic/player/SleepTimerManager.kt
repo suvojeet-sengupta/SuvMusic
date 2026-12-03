@@ -34,7 +34,13 @@ class SleepTimerManager @Inject constructor() {
     companion object {
         private const val FADE_STEP_PERCENT = 0.05f
         private const val FADE_STEP_COUNT = 20
+        /** Every timed stop lowers the volume over its last 30 seconds instead of cutting off. */
+        private const val FINAL_FADE_MS = 30_000L
+        private const val TICK_MS = 250L
     }
+
+    /** True once a fade has lowered the volume, so cancelling can put it back. */
+    private var fading = false
     
     private var countDownTimer: CountDownTimer? = null
     
@@ -49,6 +55,7 @@ class SleepTimerManager @Inject constructor() {
     
     // Callback when timer finishes
     private var onTimerFinished: (() -> Unit)? = null
+    /** Receives the volume level to play at: 1 is unchanged, 0 is silent. */
     private var onFadeStep: ((Float) -> Unit)? = null
     
     // Flag for "End of Song" mode
@@ -105,15 +112,20 @@ class SleepTimerManager @Inject constructor() {
         // Safety check
         if (durationMs <= 0) return
         
-        countDownTimer = object : CountDownTimer(durationMs, 1000) {
+        countDownTimer = object : CountDownTimer(durationMs, TICK_MS) {
             override fun onTick(millisUntilFinished: Long) {
                 _remainingTimeMs.value = millisUntilFinished
+                if (millisUntilFinished <= FINAL_FADE_MS && durationMs > FINAL_FADE_MS) {
+                    fading = true
+                    onFadeStep?.invoke(millisUntilFinished.toFloat() / FINAL_FADE_MS)
+                }
             }
             
             override fun onFinish() {
                 _remainingTimeMs.value = 0
                 _isActive.value = false
                 _currentOption.value = SleepTimerOption.OFF
+                fading = false
                 onTimerFinished?.invoke()
             }
         }
@@ -129,14 +141,16 @@ class SleepTimerManager @Inject constructor() {
             override fun onTick(millisUntilFinished: Long) {
                 accumulatedPercent = (accumulatedPercent + FADE_STEP_PERCENT).coerceAtMost(1f)
                 _remainingTimeMs.value = millisUntilFinished
-                onFadeStep?.invoke(accumulatedPercent)
+                fading = true
+                onFadeStep?.invoke(1f - accumulatedPercent)
             }
 
             override fun onFinish() {
                 _remainingTimeMs.value = 0
                 _isActive.value = false
                 _currentOption.value = SleepTimerOption.OFF
-                onFadeStep?.invoke(1f)
+                onFadeStep?.invoke(0f)
+                fading = false
                 onTimerFinished?.invoke()
             }
         }
@@ -151,6 +165,10 @@ class SleepTimerManager @Inject constructor() {
     fun cancelTimer() {
         countDownTimer?.cancel()
         countDownTimer = null
+        if (fading) {
+            fading = false
+            onFadeStep?.invoke(1f)
+        }
         _remainingTimeMs.value = null
         _isActive.value = false
         _currentOption.value = SleepTimerOption.OFF

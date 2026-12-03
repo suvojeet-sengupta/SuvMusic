@@ -114,6 +114,7 @@ private val hiltBridgedModule: Module = module {
     single { bridge(androidContext()).aiEqualizerService() }
     single { bridge(androidContext()).recapGenerator() }
     single { bridge(androidContext()).backupManager() }
+    single { bridge(androidContext()).foreignBackupImporter() }
 
     // chunk 1c.4 — PlayerViewModel + UpdateViewModel transitive @Inject classes
     single { bridge(androidContext()).sleepTimerManager() }

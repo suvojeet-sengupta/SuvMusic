@@ -168,6 +168,7 @@ class SessionManager @Inject constructor(
         private val LYRICS_LINE_SPACING_KEY = floatPreferencesKey("lyrics_line_spacing")
         private val LYRICS_FONT_SIZE_KEY = floatPreferencesKey("lyrics_font_size")
         private val LYRICS_BLUR_KEY = floatPreferencesKey("lyrics_blur")
+        private val LYRICS_ROMANIZE_KEY = booleanPreferencesKey("lyrics_romanize")
 
         private val PLAYER_CACHE_LIMIT_KEY = longPreferencesKey("player_cache_limit")
         private val PLAYER_CACHE_AUTO_CLEAR_INTERVAL_KEY = intPreferencesKey("player_cache_auto_clear_interval")
@@ -209,7 +210,6 @@ class SessionManager @Inject constructor(
         private val LAST_FM_SCROBBLING_ENABLED_KEY = booleanPreferencesKey("last_fm_scrobbling_enabled")
         private val LAST_FM_RECOMMENDATIONS_ENABLED_KEY = booleanPreferencesKey("last_fm_recommendations_enabled")
         private val LAST_FM_USE_NOW_PLAYING_KEY = booleanPreferencesKey("last_fm_use_now_playing")
-        private val LAST_FM_SEND_LIKES_KEY = booleanPreferencesKey("last_fm_send_likes")
         
         private val SCROBBLE_DELAY_PERCENT_KEY = floatPreferencesKey("scrobble_delay_percent")
         private val SCROBBLE_MIN_DURATION_KEY = intPreferencesKey("scrobble_min_duration")
@@ -678,18 +678,6 @@ class SessionManager @Inject constructor(
         }
     }
 
-    suspend fun isLastFmSendLikesEnabled(): Boolean = 
-        context.dataStore.data.first()[LAST_FM_SEND_LIKES_KEY] ?: false
-        
-    val lastFmSendLikesFlow: Flow<Boolean> = context.dataStore.data.map { preferences ->
-        preferences[LAST_FM_SEND_LIKES_KEY] ?: false
-    }
-
-    suspend fun setLastFmSendLikes(enabled: Boolean) {
-        context.dataStore.edit { preferences ->
-            preferences[LAST_FM_SEND_LIKES_KEY] = enabled
-        }
-    }
 
     suspend fun getScrobbleDelayPercent(): Float = 
         context.dataStore.data.first()[SCROBBLE_DELAY_PERCENT_KEY] ?: 0.5f
@@ -1212,6 +1200,12 @@ class SessionManager @Inject constructor(
         context.dataStore.edit { preferences ->
             preferences[LYRICS_BLUR_KEY] = blur
         }
+    }
+
+    val lyricsRomanizeFlow: Flow<Boolean> = context.dataStore.data.map { it[LYRICS_ROMANIZE_KEY] ?: false }
+
+    suspend fun setLyricsRomanize(enabled: Boolean) {
+        context.dataStore.edit { it[LYRICS_ROMANIZE_KEY] = enabled }
     }
 
     fun getPlayerCacheLimit(): Long {

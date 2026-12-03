@@ -137,7 +137,10 @@ class LyricsRepository @Inject constructor(
         runCatching { lyricsDao.deleteForSong(song.id) }
     }
 
-    suspend fun getLyrics(song: Song, providerType: LyricsProviderType = LyricsProviderType.AUTO): Lyrics? = withContext(Dispatchers.IO) {
+    suspend fun getLyrics(song: Song, providerType: LyricsProviderType = LyricsProviderType.AUTO): Lyrics? =
+        loadLyrics(song, providerType)?.let(LyricsUtils::sanitize)
+
+    private suspend fun loadLyrics(song: Song, providerType: LyricsProviderType): Lyrics? = withContext(Dispatchers.IO) {
         val cacheKey = getCacheKey(song.id, providerType)
 
         // Check in-memory cache first

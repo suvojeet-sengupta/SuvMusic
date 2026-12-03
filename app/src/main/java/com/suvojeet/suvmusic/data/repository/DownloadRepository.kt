@@ -47,6 +47,7 @@ class DownloadRepository @Inject constructor(
     @param:com.suvojeet.suvmusic.di.DownloadDataSource private val dataSourceFactory: androidx.media3.datasource.DataSource.Factory
 ) {
     companion object {
+        private val OTHER_CACHE_DIRS = listOf("updates", "recap", "crash_logs", "diag", "playlists")
         private const val TAG = "DownloadRepository"
         private const val SUVMUSIC_FOLDER = "SuvMusic"
         // Dedicated logcat tag for end-to-end download tracing.
@@ -1606,6 +1607,8 @@ class DownloadRepository @Inject constructor(
         val cacheBytes: Long = 0L,
         val progressiveCacheBytes: Long = 0L,
         val imageCacheBytes: Long = 0L,
+        /** Leftover update APKs, exported Recap videos, logs and share files. */
+        val otherBytes: Long = 0L,
         val totalBytes: Long = 0L
     ) {
         fun formatSize(bytes: Long): String {
@@ -1660,13 +1663,18 @@ class DownloadRepository @Inject constructor(
             }
         }
         
-        return StorageInfo(downloadedSongsBytes = downloadedSongsBytes, downloadedSongsCount = _downloadedSongs.value.size, thumbnailsBytes = thumbnailsBytes, cacheBytes = progressiveCacheBytes + imageCacheBytes, progressiveCacheBytes = progressiveCacheBytes, imageCacheBytes = imageCacheBytes, totalBytes = downloadedSongsBytes + thumbnailsBytes + progressiveCacheBytes + imageCacheBytes)
+        val otherBytes = OTHER_CACHE_DIRS.sumOf { name ->
+            File(context.cacheDir, name).takeIf { it.exists() }?.walkTopDown()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L
+        }
+
+        return StorageInfo(downloadedSongsBytes = downloadedSongsBytes, downloadedSongsCount = _downloadedSongs.value.size, thumbnailsBytes = thumbnailsBytes, cacheBytes = progressiveCacheBytes + imageCacheBytes, progressiveCacheBytes = progressiveCacheBytes, imageCacheBytes = imageCacheBytes, otherBytes = otherBytes, totalBytes = downloadedSongsBytes + thumbnailsBytes + progressiveCacheBytes + imageCacheBytes + otherBytes)
     }
     
     fun clearCache() { clearThumbnails(); clearProgressiveCache(); clearImageCache() }
     fun clearProgressiveCache() { val d = File(context.cacheDir, "progressive_downloads"); if (d.exists()) d.deleteRecursively() }
     fun clearImageCache() { context.cacheDir.listFiles()?.forEach { if (it.isDirectory && (it.name.contains("coil") || it.name.contains("image"))) it.deleteRecursively() } }
     fun clearThumbnails() { val d = File(context.filesDir, "thumbnails"); if (d.exists()) { d.deleteRecursively(); d.mkdirs() } }
+    fun clearOtherFiles() { OTHER_CACHE_DIRS.forEach { File(context.cacheDir, it).deleteRecursively() } }
 
     fun getNextFromQueue(): Song? = downloadQueue.peek()
     fun popFromQueue(): Song? { val s = downloadQueue.poll(); _queueState.value = downloadQueue.toList(); return s }

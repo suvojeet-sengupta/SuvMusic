@@ -214,6 +214,76 @@ class ListeningHistoryRepository @Inject constructor(
         )
     }
     
+    fun observePlayEventsSince(since: Long): Flow<List<PlayEvent>> = playEventDao.observeSince(since)
+
+    fun observeFirstPlayEventTime(): Flow<Long?> = playEventDao.observeFirstEventTime()
+
+    /**
+     * Songs played most this week, then this month, topped up from listening history for
+     * the time before per-play logging. Songs skipped more often than finished are left out.
+     */
+    suspend fun replayMix(limit: Int = 50): List<Song> {
+        val now = System.currentTimeMillis()
+        val day = 24L * 60 * 60 * 1000
+        val history = listeningHistoryDao.getAllHistory().associateBy { it.songId }
+        val out = LinkedHashMap<String, Song>()
+
+        fun skippedTooOften(id: String): Boolean {
+            val row = history[id] ?: return false
+            return row.playCount >= 4 && row.skipCount * 2 > row.playCount
+        }
+
+        listOf(7L, 30L).forEach { days ->
+            playEventDao.topSongsSince(now - days * day, limit).forEach { pc ->
+                if (out.size < limit && pc.songId !in out && !skippedTooOften(pc.songId)) {
+                    val row = history[pc.songId]
+                    out[pc.songId] = Song(
+                        id = pc.songId,
+                        title = pc.songTitle,
+                        artist = pc.artist,
+                        album = pc.album.ifBlank { row?.album.orEmpty() },
+                        duration = row?.duration ?: 0L,
+                        thumbnailUrl = pc.thumbnailUrl ?: row?.thumbnailUrl,
+                        source = sourceOf(pc.source),
+                        localUri = row?.localUri,
+                        artistId = row?.artistId
+                    )
+                }
+            }
+        }
+
+        if (out.size < limit) {
+            history.values
+                .filter { it.playCount > 1 && it.lastPlayed >= now - 30 * day && it.songId !in out && !skippedTooOften(it.songId) }
+                .sortedByDescending { it.playCount }
+                .take(limit - out.size)
+                .forEach { row ->
+                    out[row.songId] = Song(
+                        id = row.songId,
+                        title = row.songTitle,
+                        artist = row.artist,
+                        album = row.album,
+                        duration = row.duration,
+                        thumbnailUrl = row.thumbnailUrl,
+                        source = sourceOf(row.source),
+                        localUri = row.localUri,
+                        artistId = row.artistId
+                    )
+                }
+        }
+        return out.values.toList()
+    }
+
+    private fun sourceOf(name: String): com.suvojeet.suvmusic.core.model.SongSource =
+        runCatching { com.suvojeet.suvmusic.core.model.SongSource.valueOf(name) }
+            .getOrDefault(com.suvojeet.suvmusic.core.model.SongSource.YOUTUBE)
+
+    suspend fun removeFromHistory(songIds: List<String>) {
+        if (songIds.isEmpty()) return
+        playEventDao.deleteForSongs(songIds)
+        listeningHistoryDao.hideFromHistory(songIds)
+    }
+
     /**
      * Get the first ever track played.
      */

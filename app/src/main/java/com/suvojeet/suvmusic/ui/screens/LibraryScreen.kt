@@ -193,6 +193,9 @@ fun LibraryScreen(
                                     SmartPlaylistType.CACHED -> {
                                         onPlaylistClick(PlaylistDisplayItem(id = "CACHED_ALL", name = "Cached Songs", url = "", uploaderName = "", thumbnailUrl = null, songCount = 0))
                                     }
+                                    SmartPlaylistType.REPLAY_MIX -> {
+                                        onPlaylistClick(PlaylistDisplayItem(id = com.suvojeet.suvmusic.ui.viewmodel.REPLAY_MIX_ID, name = "Replay Mix", url = "", uploaderName = "", thumbnailUrl = null, songCount = 0))
+                                    }
                                 }
                             },
                             onMoreClick = { playlist ->
@@ -253,6 +256,9 @@ fun LibraryScreen(
                                     }
                                     SmartPlaylistType.CACHED -> {
                                         onPlaylistClick(PlaylistDisplayItem(id = "CACHED_ALL", name = "Cached Songs", url = "", uploaderName = "", thumbnailUrl = null, songCount = 0))
+                                    }
+                                    SmartPlaylistType.REPLAY_MIX -> {
+                                        onPlaylistClick(PlaylistDisplayItem(id = com.suvojeet.suvmusic.ui.viewmodel.REPLAY_MIX_ID, name = "Replay Mix", url = "", uploaderName = "", thumbnailUrl = null, songCount = 0))
                                     }
                                 }
                             },
@@ -654,7 +660,7 @@ fun LibraryControlBar(
 }
 
 enum class SmartPlaylistType {
-    LIKED, DOWNLOADED, TOP_50, CACHED, DEVICE_SONGS
+    LIKED, DOWNLOADED, TOP_50, CACHED, DEVICE_SONGS, REPLAY_MIX
 }
 
 @Composable
@@ -693,6 +699,14 @@ fun PlaylistsGrid(
         }
 
         // 1. Smart Playlists (Fixed)
+        item {
+            SmartPlaylistCard(
+                title = "Replay Mix",
+                icon = Icons.Default.History,
+                count = "Your most played lately",
+                onClick = { onSmartPlaylistClick(SmartPlaylistType.REPLAY_MIX) }
+            )
+        }
         item {
             SmartPlaylistCard(
                 title = "Liked",
@@ -915,6 +929,14 @@ fun PlaylistsList(
          item { Box(modifier = Modifier.padding(bottom = 8.dp)) { controlBar() } }
          
          // Smart Playlists
+         item {
+             SmartPlaylistListItem(
+                 title = "Replay Mix",
+                 icon = Icons.Default.History,
+                 count = "Your most played lately",
+                 onClick = { onSmartPlaylistClick(SmartPlaylistType.REPLAY_MIX) }
+             )
+         }
          item {
              SmartPlaylistListItem(
                  title = "Liked",

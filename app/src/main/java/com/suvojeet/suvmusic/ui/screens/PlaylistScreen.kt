@@ -501,7 +501,7 @@ fun PlaylistScreen(
                     onExport = { showExportDialog = true },
                     onRename = { showRenameDialog = true },
                     onDelete = { showDeleteDialog = true },
-                    showShare = playlist.id != "CACHED_ALL" && playlist.id != "DEVICE_SONGS"
+                    showShare = playlist.id != "CACHED_ALL" && playlist.id != "DEVICE_SONGS" && playlist.id != com.suvojeet.suvmusic.ui.viewmodel.REPLAY_MIX_ID
                 )
             }
             } // End PullToRefreshBox
@@ -576,7 +576,7 @@ fun PlaylistScreen(
                         }
                     }
                 } else null,
-                showShare = playlist?.id != "CACHED_ALL" && playlist?.id != "DEVICE_SONGS"
+                showShare = playlist?.id != "CACHED_ALL" && playlist?.id != "DEVICE_SONGS" && playlist?.id != com.suvojeet.suvmusic.ui.viewmodel.REPLAY_MIX_ID
             )
         }
 
@@ -1043,7 +1043,7 @@ private fun PlaylistHeader(
             }
             
             // Share Button
-            if (playlist.id != "CACHED_ALL" && playlist.id != "DEVICE_SONGS") {
+            if (playlist.id != "CACHED_ALL" && playlist.id != "DEVICE_SONGS" && playlist.id != com.suvojeet.suvmusic.ui.viewmodel.REPLAY_MIX_ID) {
                 ActionButton(
                     icon = Icons.Default.Share,
                     label = "Share",

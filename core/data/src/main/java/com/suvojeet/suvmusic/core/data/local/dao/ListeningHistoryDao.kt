@@ -15,6 +15,9 @@ interface ListeningHistoryDao {
      */
     @Upsert
     suspend fun upsert(history: ListeningHistory)
+
+    @Upsert
+    suspend fun upsertAll(history: List<ListeningHistory>)
     
     /**
      * Get listening history for a specific song.
@@ -87,6 +90,10 @@ interface ListeningHistoryDao {
      */
     @Query("DELETE FROM listening_history")
     suspend fun clearAll()
+
+    /** Hides songs from history while keeping their likes and totals. */
+    @Query("UPDATE listening_history SET lastPlayed = 0 WHERE songId IN (:songIds)")
+    suspend fun hideFromHistory(songIds: List<String>)
     
     /**
      * Delete old entries (older than N days).

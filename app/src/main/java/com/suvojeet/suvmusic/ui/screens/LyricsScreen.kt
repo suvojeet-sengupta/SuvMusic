@@ -1,5 +1,11 @@
 package com.suvojeet.suvmusic.ui.screens
 
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.animation.core.CubicBezierEasing
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -1066,6 +1072,8 @@ private fun SettingsSlider(
     }
 }
 
+private val LyricsGlideEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun LyricsList(
@@ -1148,38 +1156,43 @@ fun LyricsList(
         }
     }
 
-    LaunchedEffect(currentTime, lyrics) {
-        if (lyrics.isSynced && !isSelectionMode) {
-            // Find the current line
-            val index = lyrics.lines.indexOfLast { it.startTimeMs <= currentTime }
-            if (index != activeLineIndex && index >= 0) {
+    val latestTimeProvider by rememberUpdatedState(currentTimeProvider)
+
+    // Moves the line to a third of the way down with one eased glide. When the target is
+    // already laid out this scrolls by the exact pixel distance, so it never jumps.
+    suspend fun glideTo(index: Int) {
+        val info = listState.layoutInfo
+        val anchor = info.viewportSize.height / 3
+        val target = info.visibleItemsInfo.firstOrNull { it.index == index }
+        isAutoScrolling = true
+        try {
+            if (target != null) {
+                val delta = (target.offset - anchor).toFloat()
+                if (kotlin.math.abs(delta) > 1f) {
+                    listState.animateScrollBy(delta, tween(durationMillis = 720, easing = LyricsGlideEasing))
+                }
+            } else {
+                listState.animateScrollToItem(index = index, scrollOffset = -anchor)
+            }
+        } finally {
+            isAutoScrolling = false
+        }
+    }
+
+    // Driven by the active line, not by every position tick: a new line cancels the
+    // previous glide and continues from wherever the list currently is.
+    LaunchedEffect(lyrics, isSelectionMode) {
+        if (!lyrics.isSynced || isSelectionMode) return@LaunchedEffect
+        snapshotFlow { lyrics.lines.indexOfLast { it.startTimeMs <= latestTimeProvider() } }
+            .distinctUntilChanged()
+            .collectLatest { index ->
+                if (index < 0) return@collectLatest
                 activeLineIndex = index
-                
-                // Check if we should auto-scroll
-                val timeSinceInteraction = System.currentTimeMillis() - lastUserInteractionTime
-                // Comfortable read-ahead window: let the user browse for a few seconds before
-                // snapping back. The "Resume" pill gives instant control in the meantime.
-                val shouldAutoScroll = timeSinceInteraction > 4000
-                
-                if (shouldAutoScroll) {
-                    try {
-                        isAutoScrolling = true
-                        
-                        // Calculate offset to position item at 1/3 of the viewport
-                        val viewportHeight = listState.layoutInfo.viewportSize.height
-                        val topOffset = viewportHeight / 3 
-                        
-                        listState.animateScrollToItem(
-                            index = index,
-                            scrollOffset = -topOffset
-                        )
-                        isAutoScrolling = false
-                    } catch (e: Exception) {
-                        isAutoScrolling = false
-                    }
+                val sinceTouch = System.currentTimeMillis() - lastUserInteractionTime
+                if (sinceTouch > 4000) {
+                    runCatching { glideTo(index) }
                 }
             }
-        }
     }
 
     // Whether the currently-playing line is on screen. Drives the "Resume" pill so the user
@@ -1223,18 +1236,22 @@ fun LyricsList(
                 val targetAlpha = if (isSelectionMode) {
                     if (isSelected) 1f else 0.3f
                 } else {
-                    if (isActive) 1f else 0.25f
+                    when {
+                        isActive -> 1f
+                        lyrics.isSynced && activeLineIndex >= 0 && index < activeLineIndex -> 0.5f
+                        else -> 0.3f
+                    }
                 }
                 
                 val alpha by animateFloatAsState(
                     targetValue = targetAlpha,
-                    animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow), 
+                    animationSpec = tween(durationMillis = 420, easing = LyricsGlideEasing),
                     label = "alpha"
                 )
                 
                 val scale by animateFloatAsState(
-                    targetValue = if (isActive && lyrics.isSynced && !isSelectionMode) 1.08f else 1f,
-                    animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMedium),
+                    targetValue = if (isActive && lyrics.isSynced && !isSelectionMode) 1.03f else 1f,
+                    animationSpec = tween(durationMillis = 420, easing = LyricsGlideEasing),
                     label = "scale"
                 )
 
@@ -1414,17 +1431,10 @@ fun LyricsList(
                     .clickable {
                         coroutineScope.launch {
                             try {
-                                isAutoScrolling = true
-                                val viewportHeight = listState.layoutInfo.viewportSize.height
-                                val topOffset = viewportHeight / 3
-                                listState.animateScrollToItem(
-                                    index = activeLineIndex.coerceAtLeast(0),
-                                    scrollOffset = -topOffset
-                                )
+                                glideTo(activeLineIndex.coerceAtLeast(0))
                             } catch (e: Exception) {
                                 // Ignore transient layout races
                             } finally {
-                                isAutoScrolling = false
                                 lastUserInteractionTime = 0L // resume normal auto-scroll
                             }
                         }

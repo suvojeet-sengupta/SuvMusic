@@ -16,13 +16,15 @@ import javax.inject.Inject
 data class BackupUiState(
     val isBackingUp: Boolean = false,
     val isRestoring: Boolean = false,
+    val isImporting: Boolean = false,
     val lastError: String? = null,
     val successMessage: String? = null
 )
 
 class BackupViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val backupManager: BackupManager
+    private val backupManager: BackupManager,
+    private val foreignBackupImporter: com.suvojeet.suvmusic.data.ForeignBackupImporter
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(BackupUiState())
@@ -67,6 +69,17 @@ class BackupViewModel @Inject constructor(
             } catch (e: Exception) {
                 _uiState.update { it.copy(isRestoring = false, lastError = e.message ?: "Unknown error") }
             }
+        }
+    }
+
+    /** Imports likes, playlists and play history from another music app's backup. */
+    fun importFromOtherApp(uri: Uri) {
+        if (_uiState.value.isImporting) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isImporting = true, lastError = null, successMessage = null) }
+            foreignBackupImporter.import(uri)
+                .onSuccess { summary -> _uiState.update { it.copy(isImporting = false, successMessage = summary.message) } }
+                .onFailure { e -> _uiState.update { it.copy(isImporting = false, lastError = e.message ?: "Import failed") } }
         }
     }
 

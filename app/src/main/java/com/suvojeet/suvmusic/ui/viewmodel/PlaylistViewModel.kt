@@ -66,6 +66,7 @@ class PlaylistViewModel @Inject constructor(
     private val libraryRepository: LibraryRepository,
     private val cache: androidx.media3.datasource.cache.Cache,
     private val listeningHistoryDao: com.suvojeet.suvmusic.core.data.local.dao.ListeningHistoryDao,
+    private val listeningHistoryRepository: com.suvojeet.suvmusic.data.repository.ListeningHistoryRepository,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
@@ -192,7 +193,7 @@ class PlaylistViewModel @Inject constructor(
 
     private suspend fun loadPlaylistInternal() {
         // Fast Load Strategy: Show local version from database first (if it exists)
-        val localVersion = if (playlistId != "CACHED_ALL" && playlistId != "DEVICE_SONGS" && playlistId != "TOP_50") {
+        val localVersion = if (playlistId != "CACHED_ALL" && playlistId != "DEVICE_SONGS" && playlistId != "TOP_50" && playlistId != REPLAY_MIX_ID) {
              try {
                  val item = libraryRepository.getPlaylistById(playlistId)
                  val songs = libraryRepository.getCachedPlaylistSongs(playlistId)
@@ -247,6 +248,15 @@ class PlaylistViewModel @Inject constructor(
                     title = "Cached Songs",
                     author = "Local Device",
                     thumbnailUrl = initialThumbnail ?: songs.firstOrNull()?.thumbnailUrl,
+                    songs = songs
+                )
+            } else if (playlistId == REPLAY_MIX_ID) {
+                val songs = listeningHistoryRepository.replayMix()
+                Playlist(
+                    id = REPLAY_MIX_ID,
+                    title = "Replay Mix",
+                    author = "SuvMusic",
+                    thumbnailUrl = songs.firstOrNull()?.thumbnailUrl,
                     songs = songs
                 )
             } else if (playlistId == "TOP_50") {
@@ -396,6 +406,7 @@ class PlaylistViewModel @Inject constructor(
 
 
     private fun checkEditable() {
+        if (playlistId == REPLAY_MIX_ID) return
         viewModelScope.launch {
             try {
                 val isLocal = libraryRepository.getPlaylistById(playlistId) != null
@@ -943,3 +954,4 @@ class PlaylistViewModel @Inject constructor(
     }
 }
 
+const val REPLAY_MIX_ID = "REPLAY_MIX"

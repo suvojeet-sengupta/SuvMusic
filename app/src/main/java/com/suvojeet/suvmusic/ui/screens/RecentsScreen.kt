@@ -24,16 +24,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.koin.compose.viewmodel.koinViewModel
-import coil3.compose.AsyncImage
 import com.suvojeet.suvmusic.core.model.Song
-import com.suvojeet.suvmusic.core.model.RecentlyPlayed
+import com.suvojeet.suvmusic.ui.components.SharpArtwork
+import com.suvojeet.suvmusic.ui.screens.viewmodel.HistoryEntry
+import androidx.compose.ui.graphics.graphicsLayer
 import com.suvojeet.suvmusic.ui.components.AddToPlaylistSheet
 import com.suvojeet.suvmusic.ui.components.CreatePlaylistDialog
 import com.suvojeet.suvmusic.ui.screens.viewmodel.RecentsViewModel
@@ -42,7 +42,6 @@ import java.text.SimpleDateFormat
 import java.util.*
 
 import com.suvojeet.suvmusic.ui.components.SongMenuBottomSheet
-import android.text.format.DateUtils
 
 /**
  * Recents screen showing listening history with YT Music-inspired UI.
@@ -56,7 +55,7 @@ fun RecentsScreen(
     viewModel: RecentsViewModel = koinViewModel(),
     playlistViewModel: PlaylistManagementViewModel = koinViewModel()
 ) {
-    val recentlyPlayed by viewModel.recentSongs.collectAsState()
+    val groups by viewModel.history.collectAsState()
     val selectedSongIds by viewModel.selectedSongs.collectAsState()
     val incognitoModeEnabled by viewModel.incognitoModeEnabled.collectAsState()
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -71,13 +70,22 @@ fun RecentsScreen(
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     val haptic = LocalHapticFeedback.current
     
-    val filteredHistory = remember(recentlyPlayed, searchQuery) {
-        if (searchQuery.isEmpty()) recentlyPlayed
-        else recentlyPlayed.filter { 
-            it.song.title.contains(searchQuery, ignoreCase = true) || 
-            it.song.artist.contains(searchQuery, ignoreCase = true) 
+    val allGroups = groups.orEmpty()
+    val filteredGroups = remember(allGroups, searchQuery) {
+        if (searchQuery.isBlank()) allGroups
+        else allGroups.mapNotNull { group ->
+            val hits = group.entries.filter {
+                it.song.title.contains(searchQuery, ignoreCase = true) ||
+                    it.song.artist.contains(searchQuery, ignoreCase = true)
+            }
+            if (hits.isEmpty()) null else group.copy(entries = hits)
         }
     }
+    // Queue for playback: every song in the visible history, newest first, each once.
+    val queue = remember(filteredGroups) {
+        filteredGroups.flatMap { g -> g.entries.map { it.song } }.distinctBy { it.id }
+    }
+    val queueIndex = remember(queue) { queue.withIndex().associate { (i, song) -> song.id to i } }
 
     val isSelectionMode = selectedSongIds.isNotEmpty()
 
@@ -109,12 +117,13 @@ fun RecentsScreen(
                     },
                     actions = {
                         IconButton(onClick = {
-                            val selectedSongs = recentlyPlayed
-                                .filter { selectedSongIds.contains(it.song.id) }
-                                .map { it.song }
+                            val selectedSongs = queue.filter { selectedSongIds.contains(it.id) }
                             playlistViewModel.showAddToPlaylistSheet(selectedSongs)
                         }) {
                             Icon(Icons.Default.PlaylistAdd, "Add to Playlist")
+                        }
+                        IconButton(onClick = { viewModel.removeFromHistory(selectedSongIds) }) {
+                            Icon(Icons.Default.DeleteOutline, "Remove from history")
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -139,7 +148,7 @@ fun RecentsScreen(
                             )
                         }
                         
-                        if (recentlyPlayed.isNotEmpty()) {
+                        if (allGroups.isNotEmpty()) {
                             IconButton(onClick = { showClearConfirmDialog = true }) {
                                 Icon(Icons.Default.DeleteOutline, "Clear")
                             }
@@ -199,53 +208,73 @@ fun RecentsScreen(
                 )
             )
 
-            if (filteredHistory.isEmpty()) {
+            if (groups == null) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Icon(imageVector = Icons.Default.History, contentDescription = null, modifier = Modifier.size(80.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
-                        Text(text = if (searchQuery.isEmpty()) "No history yet" else "No results found", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(28.dp))
+                }
+            } else if (filteredGroups.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(imageVector = Icons.Default.History, contentDescription = null, modifier = Modifier.size(56.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
+                        Text(
+                            text = if (searchQuery.isEmpty()) "Nothing played yet" else "No songs match \"$searchQuery\"",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        if (searchQuery.isEmpty()) {
+                            Text(
+                                text = "Songs you play show up here for 90 days.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             } else {
-                val groupedByDate = remember(filteredHistory) {
-                    filteredHistory.groupBy { getDateLabel(it.playedAt) }
-                }
-                
                 LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 120.dp)) {
-                    groupedByDate.forEach { (dateLabel, items) ->
-                        stickyHeader {
+                    filteredGroups.forEach { group ->
+                        stickyHeader(key = "header_${group.label}") {
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
                                 color = MaterialTheme.colorScheme.background
                             ) {
-                                Text(
-                                    text = dateLabel,
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp),
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
-                                )
+                                Row(
+                                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
+                                    verticalAlignment = Alignment.Bottom
+                                ) {
+                                    Text(
+                                        text = group.label,
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    val count = group.entries.size
+                                    Text(
+                                        text = if (count == 1) "1 song" else "$count songs",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
-                        
-                        items(items, key = { "${it.song.id}_${it.playedAt}" }) { recent ->
-                            val isSelected = selectedSongIds.contains(recent.song.id)
-                            val allSongsInHistory = recentlyPlayed.map { it.song }
-                            val indexInAll = allSongsInHistory.indexOf(recent.song)
-                            
-                            RecentSongItem(
-                                recent = recent,
+
+                        items(group.entries, key = { "${group.label}_${it.song.id}" }) { entry ->
+                            val isSelected = selectedSongIds.contains(entry.song.id)
+                            HistoryRow(
+                                entry = entry,
+                                timeLabel = timeLabel(entry.lastPlayedAt, group.label),
                                 isSelected = isSelected,
                                 isSelectionMode = isSelectionMode,
-                                onClick = { 
-                                    if (isSelectionMode) viewModel.toggleSelection(recent.song.id)
-                                    else onSongClick(allSongsInHistory, indexInAll)
+                                onClick = {
+                                    if (isSelectionMode) viewModel.toggleSelection(entry.song.id)
+                                    else onSongClick(queue, queueIndex[entry.song.id] ?: 0)
                                 },
                                 onLongClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    viewModel.toggleSelection(recent.song.id)
+                                    viewModel.toggleSelection(entry.song.id)
                                 },
                                 onMoreClick = {
-                                    selectedSong = recent.song
+                                    selectedSong = entry.song
                                     showSongMenu = true
                                 }
                             )
@@ -306,8 +335,9 @@ fun RecentsScreen(
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun RecentSongItem(
-    recent: RecentlyPlayed,
+private fun HistoryRow(
+    entry: HistoryEntry,
+    timeLabel: String,
     isSelected: Boolean,
     isSelectionMode: Boolean,
     onClick: () -> Unit,
@@ -319,52 +349,60 @@ private fun RecentSongItem(
             .fillMaxWidth()
             .background(if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f) else Color.Transparent)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Box(contentAlignment = Alignment.Center) {
-            AsyncImage(
-                model = recent.song.thumbnailUrl,
-                contentDescription = null,
-                modifier = Modifier.size(52.dp).clip(RoundedCornerShape(4.dp)),
-                contentScale = ContentScale.Crop,
-                alpha = if (isSelected) 0.5f else 1f
+            SharpArtwork(
+                url = entry.song.thumbnailUrl,
+                large = false,
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .graphicsLayer { alpha = if (isSelected) 0.45f else 1f }
             )
             if (isSelected) {
                 Icon(Icons.Default.CheckCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
             }
         }
-        
+
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(text = recent.song.title, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface)
-            Text(text = "${recent.song.artist} • ${getTimeLabel(recent.playedAt)}", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                text = entry.song.title,
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            val meta = buildString {
+                append(entry.song.artist)
+                append(" \u2022 ")
+                append(timeLabel)
+                if (entry.plays > 1) append(" \u2022 ${entry.plays} plays")
+            }
+            Text(
+                text = meta,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
-        
+
         if (!isSelectionMode) {
             IconButton(onClick = onMoreClick) {
-                Icon(imageVector = Icons.Default.MoreVert, contentDescription = "More options", tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f), modifier = Modifier.size(20.dp))
+                Icon(imageVector = Icons.Default.MoreVert, contentDescription = "More options", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
 }
 
-private fun getDateLabel(timestamp: Long): String {
-    val calendar = Calendar.getInstance()
-    val today = calendar.get(Calendar.DAY_OF_YEAR)
-    val year = calendar.get(Calendar.YEAR)
-    val playedCalendar = Calendar.getInstance().apply { timeInMillis = timestamp }
-    val playedDay = playedCalendar.get(Calendar.DAY_OF_YEAR)
-    val playedYear = playedCalendar.get(Calendar.YEAR)
-    return when {
-        DateUtils.isToday(timestamp) -> "Today"
-        DateUtils.isToday(timestamp + DateUtils.DAY_IN_MILLIS) -> "Yesterday"
-        year == playedYear -> SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(Date(timestamp))
-        else -> SimpleDateFormat("d MMMM yyyy", Locale.getDefault()).format(Date(timestamp))
+private fun timeLabel(timestamp: Long, group: String): String {
+    val pattern = when (group) {
+        "Today", "Yesterday" -> "h:mm a"
+        "This week" -> "EEE, h:mm a"
+        else -> "d MMM"
     }
-}
-
-
-private fun getTimeLabel(timestamp: Long): String {
-    return SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(timestamp))
+    return SimpleDateFormat(pattern, Locale.getDefault()).format(Date(timestamp))
 }

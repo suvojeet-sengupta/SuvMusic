@@ -109,6 +109,12 @@ fun MiscScreen(
         uri?.let { backupViewModel.restoreBackup(it) }
     }
 
+    val importOtherAppLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent(),
+    ) { uri ->
+        uri?.let { backupViewModel.importFromOtherApp(it) }
+    }
+
     LaunchedEffect(backupState.successMessage) {
         backupState.successMessage?.let {
             snackbarHostState.showSnackbar(it)
@@ -353,6 +359,19 @@ fun MiscScreen(
                         onClick = { 
                             if (!backupState.isRestoring) {
                                 restoreBackupLauncher.launch("*/*")
+                            }
+                        }
+                    )
+
+                    HorizontalDivider()
+
+                    MiscNavigationItem(
+                        icon = Icons.Default.Restore,
+                        title = "Import from another app",
+                        subtitle = if (backupState.isImporting) "Importing..." else "Bring your likes, playlists and history from your old music app",
+                        onClick = {
+                            if (!backupState.isImporting) {
+                                importOtherAppLauncher.launch("*/*")
                             }
                         }
                     )

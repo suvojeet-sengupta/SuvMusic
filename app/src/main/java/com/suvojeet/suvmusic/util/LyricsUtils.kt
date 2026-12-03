@@ -1,5 +1,6 @@
 package com.suvojeet.suvmusic.util
 
+import com.suvojeet.suvmusic.providers.lyrics.Lyrics
 import com.suvojeet.suvmusic.providers.lyrics.LyricsLine
 import com.suvojeet.suvmusic.providers.lyrics.LyricsWord
 import java.util.regex.Pattern
@@ -16,6 +17,77 @@ import java.util.regex.Pattern
  *  - Plain (unsynced) lyrics
  */
 object LyricsUtils {
+
+    private val BREAK_TAG = Regex("(?i)<\\s*br\\s*/?\\s*>|<\\s*/\\s*p\\s*>")
+    private val HTML_TAG = Regex("(?i)</?(?:p|div|span|i|b|em|strong|u|font)(?:\\s[^<>]*)?>")
+    private val NUMERIC_ENTITY = Regex("&#(x?[0-9a-fA-F]+);")
+    private val NAMED_ENTITIES = mapOf(
+        "&amp;" to "&", "&quot;" to "\"", "&#39;" to "'", "&apos;" to "'",
+        "&lt;" to "<", "&gt;" to ">", "&nbsp;" to " ", "&rsquo;" to "\u2019", "&lsquo;" to "\u2018",
+        "&ldquo;" to "\u201C", "&rdquo;" to "\u201D", "&hellip;" to "\u2026"
+    )
+
+    /** Turns HTML line breaks into newlines and removes markup and entities some sources send. */
+    fun cleanText(raw: String): String {
+        if (raw.indexOf('<') < 0 && raw.indexOf('&') < 0) return raw
+        var text = raw.replace(BREAK_TAG, "\n").replace(HTML_TAG, "")
+        NAMED_ENTITIES.forEach { (entity, value) -> text = text.replace(entity, value, ignoreCase = true) }
+        return text.replace(NUMERIC_ENTITY) { match ->
+            val code = match.groupValues[1]
+            val value = if (code.startsWith("x") || code.startsWith("X")) code.drop(1).toIntOrNull(16) else code.toIntOrNull()
+            value?.let { String(Character.toChars(it)) } ?: match.value
+        }
+    }
+
+    private val latinTransliterator by lazy {
+        runCatching { android.icu.text.Transliterator.getInstance("Any-Latin; Latin-ASCII") }.getOrNull()
+    }
+
+    private fun hasNonLatinLetters(text: String): Boolean = text.any { ch ->
+        Character.isLetter(ch) && Character.UnicodeScript.of(ch.code) != Character.UnicodeScript.LATIN
+    }
+
+    /**
+     * Adds a Latin-letter reading under every line written in another script. Lines that
+     * already carry a translation keep it.
+     */
+    fun romanize(lyrics: Lyrics): Lyrics {
+        val transliterator = latinTransliterator ?: return lyrics
+        if (lyrics.lines.none { hasNonLatinLetters(it.text) }) return lyrics
+        return lyrics.copy(lines = lyrics.lines.map { line ->
+            if (line.translation.isNullOrBlank() && hasNonLatinLetters(line.text)) {
+                val latin = runCatching { transliterator.transliterate(line.text) }.getOrNull()?.trim()
+                if (!latin.isNullOrBlank() && latin != line.text) line.copy(translation = latin) else line
+            } else line
+        })
+    }
+
+    /** Cleans every line; unsynced lines that contained breaks become separate lines. */
+    fun sanitize(lyrics: Lyrics): Lyrics {
+        val out = ArrayList<LyricsLine>(lyrics.lines.size)
+        for (line in lyrics.lines) {
+            val cleaned = cleanText(line.text).replace("\r", "")
+            val words = line.words?.map { it.copy(text = cleanText(it.text)) }
+            val translation = line.translation?.let { cleanText(it).replace('\n', ' ').trim() }
+            if (cleaned.indexOf('\n') < 0) {
+                out += line.copy(text = cleaned.trim(), words = words, translation = translation)
+            } else if (line.startTimeMs > 0L || !line.words.isNullOrEmpty()) {
+                out += line.copy(text = cleaned.split('\n').joinToString(" ") { it.trim() }.trim(), words = words, translation = translation)
+            } else {
+                cleaned.split('\n').forEach { part -> out += line.copy(text = part.trim(), words = null, translation = null) }
+            }
+        }
+        val collapsed = ArrayList<LyricsLine>(out.size)
+        for (line in out) {
+            val blank = line.text.isBlank() && line.words.isNullOrEmpty() && line.startTimeMs == 0L
+            if (blank && (collapsed.isEmpty() || collapsed.last().text.isBlank())) continue
+            collapsed += line
+        }
+        while (collapsed.isNotEmpty() && collapsed.last().text.isBlank() && collapsed.last().words.isNullOrEmpty() && collapsed.last().startTimeMs == 0L) {
+            collapsed.removeAt(collapsed.lastIndex)
+        }
+        return lyrics.copy(lines = collapsed)
+    }
 
     // [mm:ss], [mm:ss.xx], [mm:ss.xxx], [mm:ss:xx]  — allow optional fractional part with . or : separator
     private val LINE_TIME_PATTERN: Pattern = Pattern.compile(

@@ -24,11 +24,13 @@ fun SharpArtwork(
     url: String?,
     modifier: Modifier = Modifier,
     placeholder: Color = Color.Gray.copy(alpha = 0.18f),
-    contentDescription: String? = null
+    contentDescription: String? = null,
+    /** False for list rows: loads a ~300px version instead of the full-size art. */
+    large: Boolean = true
 ) {
     Box(modifier.background(placeholder)) {
         if (!url.isNullOrBlank()) {
-            val candidates = remember(url) { artworkCandidates(url) }
+            val candidates = remember(url, large) { if (large) artworkCandidates(url) else thumbnailCandidates(url) }
             var attempt by remember(url) { mutableIntStateOf(0) }
             AsyncImage(
                 model = candidates[attempt.coerceAtMost(candidates.lastIndex)],
@@ -44,6 +46,20 @@ fun SharpArtwork(
 
 fun artworkCandidates(url: String): List<String> =
     listOfNotNull(largeArtwork(url), ImageUtils.getHighResThumbnailUrl(url, 544), url).distinct()
+
+fun thumbnailCandidates(url: String): List<String> =
+    listOfNotNull(smallArtwork(url), ImageUtils.getHighResThumbnailUrl(url, 300), url).distinct()
+
+/** ytimg mqdefault is 16:9 without letterbox bars, so it crops to a clean square. */
+private fun smallArtwork(url: String): String = when {
+    url.contains("ytimg.com") -> url
+        .replace(Regex("(hqdefault|sddefault|maxresdefault)"), "mqdefault")
+        .replace("/default.", "/mqdefault.")
+    url.contains("googleusercontent.com") || url.contains("ggpht.com") ->
+        url.replace(Regex("=w\\d+-h\\d+(-[a-zA-Z0-9-]+)?$"), "=w300-h300")
+            .replace(Regex("=s\\d+(-[a-zA-Z0-9-]+)?$"), "=s300")
+    else -> url.replace(Regex("w\\d+-h\\d+"), "w300-h300")
+}
 
 private fun largeArtwork(url: String): String = when {
     url.contains("ytimg.com") -> url

@@ -86,6 +86,7 @@ data class SettingsUiState(
     val lyricsLineSpacing: Float = 1.5f,
     val lyricsFontSize: Float = 26f,
     val lyricsBlur: Float = 2.5f,
+    val lyricsRomanize: Boolean = false,
     // Audio Offload
     val audioOffloadEnabled: Boolean = false,
     // Volume Boost
@@ -98,7 +99,6 @@ data class SettingsUiState(
     val lastFmScrobblingEnabled: Boolean = false,
     val lastFmRecommendationsEnabled: Boolean = true,
     val lastFmUseNowPlaying: Boolean = true,
-    val lastFmSendLikes: Boolean = false,
     val scrobbleDelayPercent: Float = 0.5f,
     val scrobbleMinDuration: Int = 30, // seconds
     val scrobbleDelaySeconds: Int = 180, // seconds
@@ -453,6 +453,12 @@ class SettingsViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
+            sessionManager.lyricsRomanizeFlow.collect { enabled ->
+                _uiState.update { it.copy(lyricsRomanize = enabled) }
+            }
+        }
+
+        viewModelScope.launch {
             sessionManager.audioOffloadEnabledFlow.collect { enabled ->
                 _uiState.update { it.copy(audioOffloadEnabled = enabled) }
             }
@@ -759,7 +765,6 @@ class SettingsViewModel @Inject constructor(
             val lastFmScrobblingEnabled = sessionManager.isLastFmScrobblingEnabled()
             val lastFmRecommendationsEnabled = sessionManager.isLastFmRecommendationsEnabled()
             val lastFmUseNowPlaying = sessionManager.isLastFmUseNowPlayingEnabled()
-            val lastFmSendLikes = sessionManager.isLastFmSendLikesEnabled()
             val scrobbleDelayPercent = sessionManager.getScrobbleDelayPercent()
             val scrobbleMinDuration = sessionManager.getScrobbleMinDuration()
             val scrobbleDelaySeconds = sessionManager.getScrobbleDelaySeconds()
@@ -857,7 +862,6 @@ class SettingsViewModel @Inject constructor(
                     lastFmScrobblingEnabled = lastFmScrobblingEnabled,
                     lastFmRecommendationsEnabled = lastFmRecommendationsEnabled,
                     lastFmUseNowPlaying = lastFmUseNowPlaying,
-                    lastFmSendLikes = lastFmSendLikes,
                     scrobbleDelayPercent = scrobbleDelayPercent,
                     scrobbleMinDuration = scrobbleMinDuration,
                     scrobbleDelaySeconds = scrobbleDelaySeconds,
@@ -998,12 +1002,6 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun setLastFmSendLikes(enabled: Boolean) {
-        viewModelScope.launch {
-            sessionManager.setLastFmSendLikes(enabled)
-            _uiState.update { it.copy(lastFmSendLikes = enabled) }
-        }
-    }
 
     fun setScrobbleDelayPercent(percent: Float) {
         viewModelScope.launch {
@@ -1185,6 +1183,10 @@ class SettingsViewModel @Inject constructor(
             sessionManager.setLyricsBlur(blur)
             _uiState.update { it.copy(lyricsBlur = blur) }
         }
+    }
+
+    fun setLyricsRomanize(enabled: Boolean) {
+        viewModelScope.launch { sessionManager.setLyricsRomanize(enabled) }
     }
     
     fun calibrateAudioAr() {

@@ -238,6 +238,7 @@ fun PlayerScreen(
     val sessionManager = remember { SessionManager(context) }
     val playerStyle by sessionManager.playerStyleFlow.collectAsStateWithLifecycle(initialValue = com.suvojeet.suvmusic.core.model.PlayerStyle.YT_MUSIC)
     val animatedBackgroundEnabled by sessionManager.playerAnimatedBackgroundFlow.collectAsStateWithLifecycle(initialValue = true)
+    val doubleTapSeekSeconds = sessionManager.doubleTapSeekSecondsFlow.collectAsStateWithLifecycle(initialValue = 10)
     val currentArtworkShapeName by sessionManager.artworkShapeFlow.collectAsStateWithLifecycle(initialValue = ArtworkShape.ROUNDED_SQUARE.name)
     val currentArtworkSizeName by sessionManager.artworkSizeFlow.collectAsStateWithLifecycle(initialValue = ArtworkSize.FULL.name)
     val currentSeekbarStyleName by sessionManager.seekbarStyleFlow.collectAsStateWithLifecycle(initialValue = SeekbarStyle.M3E_WAVY.name)
@@ -395,7 +396,7 @@ fun PlayerScreen(
             val currentPos = liveStateHolder.value.currentPosition
             val duration = liveStateHolder.value.duration
             val current = pendingSeekPosition ?: currentPos
-            val seekAmount = 10000L // default
+            val seekAmount = doubleTapSeekSeconds.value.coerceAtLeast(1) * 1000L
             val newPos = if (forward) (current + seekAmount).coerceAtMost(duration) else (current - seekAmount).coerceAtLeast(0)
             pendingSeekPosition = newPos
             seekDebounceJob?.cancel()

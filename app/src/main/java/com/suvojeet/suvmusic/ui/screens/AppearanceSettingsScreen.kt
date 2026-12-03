@@ -103,6 +103,8 @@ fun AppearanceSettingsScreen(
             onLyricsTextPositionChange = viewModel::setLyricsTextPosition,
             onLyricsAnimationTypeChange = viewModel::setLyricsAnimationType,
             onLyricsBlurChange = viewModel::setLyricsBlur,
+            lyricsRomanize = uiState.lyricsRomanize,
+            onLyricsRomanizeChange = viewModel::setLyricsRomanize,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues),

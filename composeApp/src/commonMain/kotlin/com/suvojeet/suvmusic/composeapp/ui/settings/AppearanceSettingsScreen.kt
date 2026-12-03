@@ -25,6 +25,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.BlurOn
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.FormatAlignLeft
@@ -120,6 +121,8 @@ fun AppearanceSettingsScreen(
     onLyricsTextPositionChange: (LyricsTextPosition) -> Unit,
     onLyricsAnimationTypeChange: (LyricsAnimationType) -> Unit,
     onLyricsBlurChange: (Float) -> Unit,
+    lyricsRomanize: Boolean = false,
+    onLyricsRomanizeChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(bottom = 20.dp),
     /**
@@ -294,6 +297,14 @@ fun AppearanceSettingsScreen(
                     value = lyricsBlur,
                     onValueChange = onLyricsBlurChange,
                     valueRange = 0f..12f,
+                )
+                ThinDivider()
+                SwitchRow(
+                    icon = Icons.Default.Translate,
+                    title = "Romanized Lyrics",
+                    subtitle = "Show Hindi, Bangla, Korean and other scripts in English letters under each line",
+                    checked = lyricsRomanize,
+                    onCheckedChange = onLyricsRomanizeChange,
                 )
             }
             Spacer(modifier = Modifier.height(24.dp))
