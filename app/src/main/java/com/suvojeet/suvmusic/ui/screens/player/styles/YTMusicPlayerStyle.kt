@@ -204,12 +204,20 @@ private fun YTMusicPortraitContent(
             // to shrink the art far below the requested fraction of the screen width.
             Spacer(modifier = Modifier.weight(if (isVeryShort) 0.2f else 0.18f))
 
-            // Adaptive Artwork Box
+            // Adaptive Artwork Box. A video is wide, so in video mode the box drops from a
+            // square to 16:10 instead of leaving empty bands above and below it.
+            val showsInlineVideo = playerState.isVideoMode && player != null && !isFullScreen
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(if (isVeryShort) 1.5f else 8f, fill = false)
-                    .then(if (!isVeryShort) Modifier.aspectRatio(1f) else Modifier),
+                    .then(
+                        when {
+                            isVeryShort -> Modifier
+                            showsInlineVideo -> Modifier.aspectRatio(1.6f)
+                            else -> Modifier.aspectRatio(1f)
+                        }
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 AnimatedContent(
@@ -221,14 +229,14 @@ private fun YTMusicPortraitContent(
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
+                                .fillMaxWidth()
                                 .fillMaxHeight(if (isVeryShort) 0.9f else 1f)
-                                .aspectRatio(1f)
                         ) {
                             player?.let {
                                 com.suvojeet.suvmusic.ui.screens.player.components.AmbientVideoCard(
                                     player = it,
                                     onClick = { onSetFullScreen(true) },
-                                    modifier = Modifier.fillMaxSize(currentArtworkSize.fraction / ArtworkSize.MAX_FRACTION)
+                                    modifier = Modifier.fillMaxSize()
                                 ) {
                                     M3ELoadingOverlay(isLoading = combinedLoading, dominantColors = dominantColors, modifier = Modifier.fillMaxSize())
                                 }
@@ -379,9 +387,7 @@ private fun YTMusicLandscapeContent(
                             com.suvojeet.suvmusic.ui.screens.player.components.AmbientVideoCard(
                                 player = it,
                                 onClick = { onSetFullScreen(true) },
-                                modifier = Modifier
-                                    .fillMaxHeight(currentArtworkSize.fraction / ArtworkSize.MAX_FRACTION)
-                                    .aspectRatio(1f)
+                                modifier = Modifier.fillMaxSize()
                             ) {
                                 M3ELoadingOverlay(isLoading = combinedLoading, dominantColors = dominantColors, modifier = Modifier.fillMaxSize())
                             }

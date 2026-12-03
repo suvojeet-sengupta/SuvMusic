@@ -214,7 +214,7 @@ private fun ClassicPortraitContent(
                                 com.suvojeet.suvmusic.ui.screens.player.components.AmbientVideoCard(
                                     player = it,
                                     onClick = { onSetFullScreen(true) },
-                                    modifier = Modifier.fillMaxSize(currentArtworkSize.fraction / ArtworkSize.MAX_FRACTION),
+                                    modifier = Modifier.fillMaxSize(),
                                     showFullscreenIcon = false
                                 ) {
                                     M3ELoadingOverlay(isLoading = combinedLoading, dominantColors = dominantColors, modifier = Modifier.fillMaxSize())

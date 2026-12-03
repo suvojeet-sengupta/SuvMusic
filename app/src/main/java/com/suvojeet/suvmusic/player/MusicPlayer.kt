@@ -132,6 +132,11 @@ class MusicPlayer @Inject constructor(
     
     // Track wall-clock time when current song started playing (for gapless guard)
     private var songPlayStartWallTime: Long = 0L
+
+    /** Set just before the player itself (gapless, crossfade, AutoMix, error skip) moves to the next song. */
+    private var pendingAutoSeek = false
+    /** Automatic moves in a row that came after less than [SKIP_STORM_PLAY_MS] of playback. */
+    private var shortAutoTransitions = 0
     
     // Track manually selected device ID to persist selection across refreshes
     private var manualSelectedDeviceId: String? = null
@@ -939,6 +944,7 @@ class MusicPlayer @Inject constructor(
                 hasTriedLowQualityForCurrent = false
                 hasTriedStuckRebuildForCurrent = false
                 bufferingStartWallTime = 0L
+                guardAgainstSkipStorm(reason)
             }
 
             // Reset crossfade guard + restore volume for the incoming track.
@@ -946,7 +952,7 @@ class MusicPlayer @Inject constructor(
             // overwrite the ramp and the new track jumps to full volume instantly.
             crossfadeTriggered = false
             outroDetector.reset()
-            if (!crossfadeController.isFadingIn) {
+            if (!crossfadeController.isFadingIn && sleepFadeBaseVolume == null) {
                 mediaController?.let { c -> if (c.volume < 1f) c.volume = 1f }
             }
 
@@ -1333,6 +1339,7 @@ class MusicPlayer @Inject constructor(
                             mediaController?.pause()
                         } else {
                             _playerState.update { it.copy(error = "Skipping unplayable song", isLoading = false) }
+                            pendingAutoSeek = true
                             seekToNext()
                         }
                         return
@@ -1889,6 +1896,8 @@ class MusicPlayer @Inject constructor(
         val outro = outroDetector.onTick(levelMeter.current(now), currentPos, duration, tickMs)
 
         if (crossfadeTriggered || !controller.isPlaying || !controller.hasNextMediaItem()) return
+        // A stale position or duration right after a change must never start a mix seconds into a song.
+        if (System.currentTimeMillis() - songPlayStartWallTime < MIN_PLAY_BEFORE_MIX_MS) return
         val state = _playerState.value
         if (state.repeatMode == RepeatMode.ONE || state.isVideoMode) return
         val mixMs = if (crossfadeMs > 0) crossfadeMs else CrossfadeController.DEFAULT_MIX_MS
@@ -1905,7 +1914,7 @@ class MusicPlayer @Inject constructor(
             !item.requestMetadata.extras?.getString("audioStreamUrl").isNullOrEmpty()
         ) {
             crossfadeTriggered = true
-            crossfadeController.crossfadeTo(controller, fadeMs) { mediaController?.seekToNextMediaItem() }
+            crossfadeController.crossfadeTo(controller, fadeMs) { pendingAutoSeek = true; mediaController?.seekToNextMediaItem() }
             return
         }
 
@@ -1919,7 +1928,7 @@ class MusicPlayer @Inject constructor(
             tail = MixTailPlayer(context, dataSourceFactory),
             durationMs = fadeMs,
             tailGain = tailGain
-        ) { mediaController?.seekToNextMediaItem() }
+        ) { pendingAutoSeek = true; mediaController?.seekToNextMediaItem() }
     }
 
     /**
@@ -2302,6 +2311,9 @@ class MusicPlayer @Inject constructor(
     // automatic skip used to hand the problem to the next song — the queue raced
     // past on its own. Past this many back-to-back automatic skips, stop instead.
     private val MAX_CONSECUTIVE_AUTO_SKIPS = 3
+    private val SKIP_STORM_PLAY_MS = 8_000L
+    private val SKIP_STORM_LIMIT = 3
+    private val MIN_PLAY_BEFORE_MIX_MS = 15_000L
     private var consecutiveAutoSkips = 0
 
     private fun allowAutoSkip(): Boolean {
@@ -2415,6 +2427,7 @@ class MusicPlayer @Inject constructor(
                                 bufferingStartWallTime = 0L
                                 if (controller.hasNextMediaItem() && allowAutoSkip()) {
                                     _playerState.update { it.copy(error = "Track unavailable — skipped to next song") }
+                                    pendingAutoSeek = true
                                     controller.seekToNextMediaItem()
                                 } else {
                                     _playerState.update { it.copy(error = "Track unavailable right now. Try again later.", isLoading = false) }
@@ -2477,6 +2490,7 @@ class MusicPlayer @Inject constructor(
                                     if (nextMediaId == preloadedNextSongId) {
                                         val nextUri = controller.getMediaItemAt(nextIndex).localConfiguration?.uri?.toString()
                                         if (!nextUri.isNullOrBlank() && !nextUri.contains("placeholder.invalid")) {
+                                            pendingAutoSeek = true
                                             controller.seekToNextMediaItem()
                                         }
                                     }
@@ -2498,6 +2512,7 @@ class MusicPlayer @Inject constructor(
                         ) {
                             crossfadeTriggered = true
                             crossfadeController.crossfadeTo(controller, crossfadeMs) {
+                                pendingAutoSeek = true
                                 mediaController?.seekToNextMediaItem()
                             }
                         }
@@ -2618,6 +2633,28 @@ class MusicPlayer @Inject constructor(
             }
         } catch (e: Exception) {
             false
+        }
+    }
+
+    /**
+     * Pauses when the player keeps moving on by itself after only a few seconds per song,
+     * instead of racing through the queue. User skips never count.
+     */
+    private fun guardAgainstSkipStorm(reason: Int) {
+        val automatic = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || pendingAutoSeek
+        pendingAutoSeek = false
+        val playedMs = System.currentTimeMillis() - songPlayStartWallTime
+        shortAutoTransitions = if (automatic && songPlayStartWallTime > 0L && playedMs < SKIP_STORM_PLAY_MS) {
+            shortAutoTransitions + 1
+        } else 0
+        songPlayStartWallTime = System.currentTimeMillis()
+        if (shortAutoTransitions >= SKIP_STORM_LIMIT) {
+            android.util.Log.w("MusicPlayer", "Skip storm: $shortAutoTransitions songs ended on their own within seconds — pausing")
+            shortAutoTransitions = 0
+            mediaController?.pause()
+            _playerState.update {
+                it.copy(error = "Songs kept skipping on their own, so playback is paused. Tap play to continue.", isLoading = false)
+            }
         }
     }
 
@@ -3304,6 +3341,9 @@ class MusicPlayer @Inject constructor(
                     val newShuffleState = !controller.shuffleModeEnabled
                     // Do NOT seek — shuffle toggle should preserve current playback position.
                     controller.shuffleModeEnabled = newShuffleState
+                    // The song after this one changes with the shuffle order, so a preload
+                    // made for the old order would be applied to the wrong track.
+                    invalidatePreload()
                     _playerState.update { it.copy(shuffleEnabled = newShuffleState) }
                 }
             }

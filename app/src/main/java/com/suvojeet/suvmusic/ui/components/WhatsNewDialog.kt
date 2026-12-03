@@ -50,6 +50,22 @@ private val notes = listOf(
         "Stats now cover 7 days, 30 days, this year or all time, and compare each with the period before. Streaks, skips and your listening hours are in there too, and the artwork is sharp now."
     ),
     ReleaseNote(
+        "Replay Mix",
+        "A playlist in Library with what you played most this week, then this month."
+    ),
+    ReleaseNote(
+        "History that counts every play",
+        "Grouped into today, yesterday, this week and by month, with play counts. Remove songs you don't want there."
+    ),
+    ReleaseNote(
+        "Bring your old library",
+        "Import likes, playlists and play history from your old music app's backup, from Misc settings."
+    ),
+    ReleaseNote(
+        "Smoother lyrics",
+        "Lyrics glide line by line like YouTube Music, stray HTML is gone, and you can read other scripts in English letters."
+    ),
+    ReleaseNote(
         "AutoMix",
         "The end of one song now overlaps the start of the next instead of fading out and back in. It's on by default and you can change it in Playback."
     ),

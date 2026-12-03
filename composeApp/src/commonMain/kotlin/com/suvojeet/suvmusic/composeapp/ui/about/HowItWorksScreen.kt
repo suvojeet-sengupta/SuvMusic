@@ -1,353 +1,224 @@
 package com.suvojeet.suvmusic.composeapp.ui.about
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Cloud
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Lyrics
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Radio
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material.icons.outlined.Block
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/**
- * "How It Works" explainer — ported from
- * `app/.../ui/screens/HowItWorksScreen.kt` to commonMain.
- *
- * Stateless, no Scaffold/TopAppBar (host owns chrome). Pure static content
- * with no Android framework dependencies — straight lift.
- */
+private data class Step(val title: String, val body: String)
+
+private val steps = listOf(
+    Step(
+        "You search",
+        "SuvMusic asks YouTube Music for songs, albums, artists and playlists. It is the same catalogue the official app shows."
+    ),
+    Step(
+        "The app finds the audio",
+        "When you press play, SuvMusic asks YouTube for that song's audio stream. With HQ audio on, it also looks for the exact same song on a higher-quality source and plays that when it finds a match."
+    ),
+    Step(
+        "Your phone plays it",
+        "Playback, the equalizer, crossfade and AutoMix all run on your phone. Recently played songs stay in a cache, so replays start straight away."
+    ),
+    Step(
+        "Lyrics arrive",
+        "Lyrics come from several lyrics services. Synced lyrics follow the song line by line, and you get plain text when that is all there is."
+    ),
+    Step(
+        "It learns what you like",
+        "Plays, skips and likes are saved on your phone. Quick picks, Replay Mix, your listening stats and Recap are all built from them."
+    )
+)
+
+private val withoutAccount = listOf(
+    "Search and play anything",
+    "Downloads",
+    "Likes and playlists on this phone",
+    "Picks based on what you play"
+)
+
+private val withAccount = listOf(
+    "Your YouTube Music library",
+    "Likes and playlists synced both ways",
+    "History sent to YouTube (you can turn it off)",
+    "YouTube Music's own mixes"
+)
+
+private val staysOnPhone = listOf(
+    "Your play history, stats and Recap",
+    "Downloads and the song cache",
+    "Saved lyrics",
+    "Settings and local playlists"
+)
+
+private val leavesPhone = listOf(
+    "Searches and stream requests to YouTube Music",
+    "Song lookups on the HQ audio source, when it is on",
+    "Lyrics lookups",
+    "Listen Together rooms, while you are in one",
+    "Last.fm and Discord, only if you connect them"
+)
+
 @Composable
 fun HowItWorksScreen(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
 ) {
-    val colorScheme = MaterialTheme.colorScheme
-    val primaryColor = colorScheme.primary
-    val surfaceContainerColor = colorScheme.surfaceContainer
-    val onSurfaceColor = colorScheme.onSurface
-    val onSurfaceVariant = colorScheme.onSurfaceVariant
+    val ink = MaterialTheme.colorScheme.onBackground
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val rule = MaterialTheme.colorScheme.outlineVariant
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(contentPadding)
-            .verticalScroll(rememberScrollState()),
-        horizontalAlignment = Alignment.CenterHorizontally,
+    LazyColumn(
+        modifier = modifier,
+        contentPadding = PaddingValues(
+            top = contentPadding.calculateTopPadding(),
+            bottom = contentPadding.calculateBottomPadding() + 48.dp
+        )
     ) {
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(100.dp)
-                .background(
-                    brush = Brush.radialGradient(
-                        colors = listOf(primaryColor.copy(alpha = 0.2f), Color.Transparent),
-                    ),
-                    shape = CircleShape,
-                ),
-        ) {
-            Icon(
-                imageVector = Icons.Default.MusicNote,
-                contentDescription = null,
-                modifier = Modifier.size(48.dp),
-                tint = primaryColor,
-            )
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Text(
-            text = "Powered by YouTube Music",
-            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-            color = onSurfaceColor,
-            textAlign = TextAlign.Center,
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Text(
-            text = "SuvMusic gives you a premium music experience using YouTube Music's vast library",
-            style = MaterialTheme.typography.bodyMedium,
-            color = onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 32.dp),
-        )
-
-        Spacer(modifier = Modifier.height(32.dp))
-
-        StepCard(
-            stepNumber = 1,
-            icon = Icons.Default.Search,
-            title = "Search Any Song",
-            description = "Search millions of songs, albums, artists and playlists from YouTube Music's vast library. Find exactly what you want to listen to.",
-            primaryColor = primaryColor,
-            surfaceContainerColor = surfaceContainerColor,
-            onSurfaceColor = onSurfaceColor,
-            onSurfaceVariant = onSurfaceVariant,
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-
-        StepCard(
-            stepNumber = 2,
-            icon = Icons.Default.Cloud,
-            title = "Stream in High Quality",
-            description = "SuvMusic fetches the audio stream directly from YouTube Music servers. Get up to 320kbps audio quality for the best listening experience.",
-            primaryColor = primaryColor,
-            surfaceContainerColor = surfaceContainerColor,
-            onSurfaceColor = onSurfaceColor,
-            onSurfaceVariant = onSurfaceVariant,
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-
-        StepCard(
-            stepNumber = 3,
-            icon = Icons.Default.Person,
-            title = "Login for Personalization",
-            description = "Sign in with your YouTube account to get personalized recommendations, your playlists, liked songs, and listening history synced across devices.",
-            primaryColor = primaryColor,
-            surfaceContainerColor = surfaceContainerColor,
-            onSurfaceColor = onSurfaceColor,
-            onSurfaceVariant = onSurfaceVariant,
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-
-        StepCard(
-            stepNumber = 4,
-            icon = Icons.Default.Download,
-            title = "Download for Offline",
-            description = "Download any song to your device for offline listening. Take your music with you anywhere, no internet required.",
-            primaryColor = primaryColor,
-            surfaceContainerColor = surfaceContainerColor,
-            onSurfaceColor = onSurfaceColor,
-            onSurfaceVariant = onSurfaceVariant,
-        )
-
-        Spacer(modifier = Modifier.height(32.dp))
-
-        SectionTitle("Key Features", primaryColor)
-
-        Card(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = surfaceContainerColor),
-        ) {
-            Column {
-                FeatureItem(Icons.Outlined.Block, "No Ads", "Enjoy uninterrupted music without any advertisements", primaryColor)
-                FeatureItem(Icons.Default.Lyrics, "Live Lyrics", "Sing along with synced lyrics for most songs", primaryColor)
-                FeatureItem(Icons.Default.Radio, "Radio Mode", "Endless similar songs based on what you're listening to", primaryColor)
-                FeatureItem(Icons.Default.Speed, "Playback Speed", "Adjust speed from 0.5x to 2x for any song", primaryColor)
-                FeatureItem(Icons.Default.Timer, "Sleep Timer", "Fall asleep to your music with automatic stop", primaryColor, showDivider = false)
+        item(key = "masthead") {
+            Column(Modifier.padding(horizontal = 24.dp)) {
+                Text("HOW IT WORKS", fontFamily = FontFamily.Monospace, fontSize = 11.sp, letterSpacing = 2.sp, color = muted)
+                Spacer(Modifier.height(10.dp))
+                HorizontalDivider(color = ink, thickness = 1.dp)
+                Spacer(Modifier.height(20.dp))
+                Text(
+                    "What happens when you press play.",
+                    fontFamily = FontFamily.Serif,
+                    fontSize = 34.sp,
+                    lineHeight = 40.sp,
+                    color = ink
+                )
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "SuvMusic is a player for YouTube Music. It doesn't host any music itself; it finds songs on YouTube Music and plays them on your phone.",
+                    style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 25.sp),
+                    color = muted
+                )
             }
         }
 
-        Spacer(modifier = Modifier.height(32.dp))
+        item(key = "steps_title") { SectionTitle("Five steps") }
+        steps.forEachIndexed { i, step ->
+            item(key = "step$i") { StepRow(i + 1, step, isLast = i == steps.lastIndex) }
+        }
 
-        Card(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = primaryColor.copy(alpha = 0.1f)),
-        ) {
-            Row(
-                modifier = Modifier.padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Security,
-                    contentDescription = null,
-                    tint = primaryColor,
-                    modifier = Modifier.size(24.dp),
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Your Privacy Matters",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = onSurfaceColor,
-                    )
-                    Text(
-                        text = "SuvMusic doesn't collect or store your personal data. All playback happens directly from YouTube Music.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = onSurfaceVariant,
-                    )
-                }
+        item(key = "account") {
+            SectionTitle("With or without an account")
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(horizontal = 24.dp)) {
+                ListColumn("Without", withoutAccount, Modifier.weight(1f))
+                VerticalDivider(color = rule)
+                ListColumn("Signed in", withAccount, Modifier.weight(1f).padding(start = 16.dp))
             }
         }
 
-        Spacer(modifier = Modifier.height(48.dp))
-    }
-}
-
-@Composable
-private fun StepCard(
-    stepNumber: Int,
-    icon: ImageVector,
-    title: String,
-    description: String,
-    primaryColor: Color,
-    surfaceContainerColor: Color,
-    onSurfaceColor: Color,
-    onSurfaceVariant: Color,
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = surfaceContainerColor),
-    ) {
-        Row(modifier = Modifier.padding(20.dp), verticalAlignment = Alignment.Top) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .background(color = primaryColor.copy(alpha = 0.1f), shape = CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
+        item(key = "privacy") {
+            SectionTitle("Your data")
+            Column(Modifier.padding(horizontal = 24.dp)) {
+                ListColumn("Stays on your phone", staysOnPhone, Modifier.fillMaxWidth())
+                HorizontalDivider(color = rule, modifier = Modifier.padding(vertical = 16.dp))
+                ListColumn("Leaves your phone", leavesPhone, Modifier.fillMaxWidth())
+                Spacer(Modifier.height(16.dp))
                 Text(
-                    text = stepNumber.toString(),
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                    color = primaryColor,
-                )
-            }
-
-            Spacer(modifier = Modifier.width(16.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = primaryColor,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = onSurfaceColor,
-                    )
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = description,
-                    style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
-                    color = onSurfaceVariant,
+                    "SuvMusic has no account of its own. Your listening history is only shared if you turn on YouTube history sync or connect Last.fm.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = ink
                 )
             }
         }
-    }
-}
 
-@Composable
-private fun SectionTitle(title: String, accentColor: Color) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp)
-            .padding(bottom = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(width = 4.dp, height = 16.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(accentColor),
-        )
-        Spacer(modifier = Modifier.width(10.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-    }
-}
-
-@Composable
-private fun FeatureItem(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    primaryColor: Color,
-    showDivider: Boolean = true,
-) {
-    Column {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(primaryColor.copy(alpha = 0.1f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = primaryColor,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-
-            Spacer(modifier = Modifier.width(14.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
+        item(key = "footnote") {
+            Column(Modifier.padding(horizontal = 24.dp).padding(top = 32.dp)) {
+                HorizontalDivider(color = ink, thickness = 1.dp)
+                Spacer(Modifier.height(12.dp))
                 Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = subtitle,
+                    "SuvMusic is an independent app and is not affiliated with YouTube or Google.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = muted
                 )
             }
         }
-        if (showDivider) {
-            HorizontalDivider(
-                modifier = Modifier.padding(start = 70.dp, end = 16.dp),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+    }
+}
+
+@Composable
+private fun SectionTitle(title: String) {
+    Column(Modifier.padding(horizontal = 24.dp).padding(top = 36.dp, bottom = 16.dp)) {
+        Text(
+            title.uppercase(),
+            style = MaterialTheme.typography.labelMedium,
+            letterSpacing = 1.6.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+        Spacer(Modifier.height(8.dp))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    }
+}
+
+@Composable
+private fun StepRow(number: Int, step: Step, isLast: Boolean) {
+    val line = MaterialTheme.colorScheme.outlineVariant
+    val accent = MaterialTheme.colorScheme.primary
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(horizontal = 24.dp)) {
+        Box(Modifier.width(36.dp).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
+            Canvas(Modifier.fillMaxSize()) {
+                val x = size.width / 2
+                if (!isLast) {
+                    drawLine(line, Offset(x, 30.dp.toPx()), Offset(x, size.height), strokeWidth = 1.5.dp.toPx())
+                }
+            }
+            Text(
+                number.toString().padStart(2, '0'),
+                fontFamily = FontFamily.Monospace,
+                fontSize = 13.sp,
+                color = accent,
+                modifier = Modifier.padding(top = 4.dp)
             )
+        }
+        Column(Modifier.weight(1f).padding(start = 12.dp, bottom = 26.dp)) {
+            Text(step.title, fontFamily = FontFamily.Serif, fontSize = 21.sp, lineHeight = 26.sp, color = MaterialTheme.colorScheme.onBackground)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                step.body,
+                style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun ListColumn(title: String, items: List<String>, modifier: Modifier) {
+    Column(modifier) {
+        Text(title, fontFamily = FontFamily.Serif, fontSize = 19.sp, color = MaterialTheme.colorScheme.onBackground)
+        Spacer(Modifier.height(8.dp))
+        items.forEach {
+            Row(Modifier.padding(vertical = 4.dp)) {
+                Text("—", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(18.dp))
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }

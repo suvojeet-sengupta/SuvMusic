@@ -31,7 +31,7 @@ import android.view.SurfaceView
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
 
-private const val AMBIENT_SAMPLE_MS = 500L
+private const val AMBIENT_SAMPLE_MS = 250L
 
 /**
  * Video surface that behaves like YouTube on a track change: the next video's

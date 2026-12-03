@@ -6,8 +6,6 @@ import android.os.Handler
 import android.os.Looper
 import android.view.PixelCopy
 import android.view.SurfaceView
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
@@ -61,6 +59,11 @@ object VideoAmbience {
     private const val SAMPLE_WIDTH = 16
     private const val SAMPLE_HEIGHT = 9
 
+    /** Share of each new sample mixed into the glow, so colours drift instead of jumping. */
+    private const val BLEND = 0.22f
+
+    private var blended: FloatArray? = null
+
     /** Copies the current video frame from [surfaceView]; returns false if no frame was available. */
     suspend fun sample(surfaceView: SurfaceView): Boolean {
         if (!surfaceView.holder.surface.isValid || surfaceView.width == 0 || surfaceView.height == 0) return false
@@ -77,8 +80,33 @@ object VideoAmbience {
                 if (cont.isActive) cont.resume(false)
             }
         }
-        if (copied) frame = bitmap.asImageBitmap()
+        if (copied) frame = blend(bitmap).asImageBitmap()
         return copied
+    }
+
+    /** Moves the running glow a step towards [sample]; the first sample is taken as is. */
+    private fun blend(sample: Bitmap): Bitmap {
+        val pixels = IntArray(SAMPLE_WIDTH * SAMPLE_HEIGHT)
+        sample.getPixels(pixels, 0, SAMPLE_WIDTH, 0, 0, SAMPLE_WIDTH, SAMPLE_HEIGHT)
+        val previous = blended
+        val next = FloatArray(pixels.size * 3)
+        for (i in pixels.indices) {
+            val c = pixels[i]
+            val r = ((c shr 16) and 0xFF).toFloat()
+            val g = ((c shr 8) and 0xFF).toFloat()
+            val b = (c and 0xFF).toFloat()
+            if (previous == null) {
+                next[i * 3] = r; next[i * 3 + 1] = g; next[i * 3 + 2] = b
+            } else {
+                next[i * 3] = previous[i * 3] + (r - previous[i * 3]) * BLEND
+                next[i * 3 + 1] = previous[i * 3 + 1] + (g - previous[i * 3 + 1]) * BLEND
+                next[i * 3 + 2] = previous[i * 3 + 2] + (b - previous[i * 3 + 2]) * BLEND
+            }
+            pixels[i] = (0xFF shl 24) or (next[i * 3].toInt() shl 16) or (next[i * 3 + 1].toInt() shl 8) or next[i * 3 + 2].toInt()
+        }
+        blended = next
+        sample.setPixels(pixels, 0, SAMPLE_WIDTH, 0, 0, SAMPLE_WIDTH, SAMPLE_HEIGHT)
+        return sample
     }
 }
 
@@ -117,17 +145,15 @@ fun AmbientGlow(
                 )
             }
     ) {
-        Crossfade(targetState = frame, animationSpec = tween(700), label = "ambientFrame") { bitmap ->
-            Image(
-                bitmap = bitmap,
-                contentDescription = null,
-                contentScale = ContentScale.FillBounds,
-                filterQuality = FilterQuality.Low,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { renderEffect = blur }
-            )
-        }
+        Image(
+            bitmap = frame,
+            contentDescription = null,
+            contentScale = ContentScale.FillBounds,
+            filterQuality = FilterQuality.Low,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { renderEffect = blur }
+        )
     }
 }
 
@@ -145,6 +171,8 @@ fun AmbientVideoCard(
 ) {
     var aspect by remember(player) { mutableFloatStateOf(aspectOf(player.videoSize)) }
     DisposableEffect(player) {
+        // Re-read on every attach: coming back to the player does not fire a size change.
+        aspect = aspectOf(player.videoSize)
         val listener = object : Player.Listener {
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 aspectOf(videoSize).let { if (it > 0f) aspect = it }
@@ -160,8 +188,8 @@ fun AmbientVideoCard(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    scaleX = 1.15f
-                    scaleY = 1.15f
+                    scaleX = 1.08f
+                    scaleY = 1.25f
                 },
             alpha = 0.9f
         )
@@ -172,9 +200,12 @@ fun AmbientVideoCard(
                 .clip(shape)
                 .clickable(onClick = onClick)
         ) {
+            // The card already has the video's aspect ratio, so the surface fills it exactly.
+            // FIT kept the PlayerView's own stale ratio after re-opening and drew a small box.
             VideoSurface(
                 player = player,
                 modifier = Modifier.fillMaxSize(),
+                resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL,
                 letterboxColor = Color.Transparent,
                 sampleAmbience = true
             )
