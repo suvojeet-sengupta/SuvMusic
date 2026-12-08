@@ -1330,6 +1330,10 @@ fun SuvMusicApp(
                 }
             )
         }
+
+        com.suvojeet.suvmusic.ui.screens.support.SupportReminderHost(
+            canShow = !showWelcomeDialog && !showWhatsNew && updateState !is UpdateState.UpdateAvailable
+        )
         
         if (playlistManagementUiState.selectedSongs.isNotEmpty()) {
             com.suvojeet.suvmusic.ui.components.AddToPlaylistSheet(

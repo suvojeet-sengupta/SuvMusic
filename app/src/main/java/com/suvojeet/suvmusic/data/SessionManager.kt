@@ -200,6 +200,11 @@ class SessionManager @Inject constructor(
         // panning + crossfeed apply.
         private val SPATIAL_STRENGTH_KEY = intPreferencesKey("spatial_audio_strength")
         private val SPONSOR_BLOCK_ENABLED_KEY = booleanPreferencesKey("sponsor_block_enabled")
+        private val SUPPORT_PROMPT_ENABLED_KEY = booleanPreferencesKey("support_prompt_enabled")
+        private val SUPPORT_PLAYTIME_MS_KEY = longPreferencesKey("support_prompt_playtime_ms")
+        private val SUPPORT_LAST_PROMPT_AT_KEY = longPreferencesKey("support_prompt_last_at")
+        private val SUPPORT_SNOOZE_UNTIL_KEY = longPreferencesKey("support_prompt_snooze_until")
+        private val SUPPORTER_SINCE_KEY = longPreferencesKey("supporter_since")
         private val HISTORY_SYNC_MIGRATED_KEY = booleanPreferencesKey("history_sync_migrated")
         private val SPONSOR_BLOCK_CATEGORIES_KEY = stringSetPreferencesKey("sponsor_block_categories_v2")
 
@@ -584,6 +589,62 @@ class SessionManager @Inject constructor(
     suspend fun setSponsorBlockEnabled(enabled: Boolean) {
         context.dataStore.edit { preferences ->
             preferences[SPONSOR_BLOCK_ENABLED_KEY] = enabled
+        }
+    }
+
+    val supportPromptEnabledFlow: Flow<Boolean> = context.dataStore.data.map { preferences ->
+        preferences[SUPPORT_PROMPT_ENABLED_KEY] ?: true
+    }
+
+    suspend fun setSupportPromptEnabled(enabled: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[SUPPORT_PROMPT_ENABLED_KEY] = enabled
+        }
+    }
+
+    /**
+     * Adds listening time toward the support reminder and decides whether it is due.
+     * The first reminder comes after [firstAfterMs] of total listening; later ones need
+     * [gapMs] since the last one and [gapPlaytimeMs] more listening, and never before a snooze ends.
+     */
+    suspend fun addSupportPlaytime(
+        stepMs: Long,
+        now: Long,
+        firstAfterMs: Long,
+        gapMs: Long,
+        gapPlaytimeMs: Long
+    ): Boolean {
+        var due = false
+        context.dataStore.edit { prefs ->
+            if (prefs[SUPPORT_PROMPT_ENABLED_KEY] == false || prefs[SUPPORTER_SINCE_KEY] != null) return@edit
+            val played = (prefs[SUPPORT_PLAYTIME_MS_KEY] ?: 0L) + stepMs
+            prefs[SUPPORT_PLAYTIME_MS_KEY] = played
+            val last = prefs[SUPPORT_LAST_PROMPT_AT_KEY] ?: 0L
+            val snoozedUntil = prefs[SUPPORT_SNOOZE_UNTIL_KEY] ?: 0L
+            due = when {
+                now < snoozedUntil -> false
+                last == 0L -> played >= firstAfterMs
+                else -> now - last >= gapMs && played >= gapPlaytimeMs
+            }
+            if (due) {
+                prefs[SUPPORT_LAST_PROMPT_AT_KEY] = now
+                prefs[SUPPORT_PLAYTIME_MS_KEY] = 0L
+            }
+        }
+        return due
+    }
+
+    val supporterSinceFlow: Flow<Long?> = context.dataStore.data.map { it[SUPPORTER_SINCE_KEY] }
+
+    suspend fun markSupporter(now: Long) {
+        context.dataStore.edit { prefs ->
+            if (prefs[SUPPORTER_SINCE_KEY] == null) prefs[SUPPORTER_SINCE_KEY] = now
+        }
+    }
+
+    suspend fun snoozeSupportPrompt(until: Long) {
+        context.dataStore.edit { prefs ->
+            prefs[SUPPORT_SNOOZE_UNTIL_KEY] = until
         }
     }
     

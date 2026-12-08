@@ -31,6 +31,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,8 +49,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.suvojeet.suvmusic.BuildConfig
+import com.suvojeet.suvmusic.data.SessionManager
 import com.suvojeet.suvmusic.ui.components.AppLogo
+import com.suvojeet.suvmusic.ui.screens.support.SupportSheet
+import com.suvojeet.suvmusic.ui.screens.support.SupportSheetOrigin
 import com.suvojeet.suvmusic.ui.viewmodel.AboutViewModel
+import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
 private data class Milestone(
@@ -92,6 +101,8 @@ fun AboutScreen(
     val ink = MaterialTheme.colorScheme.onBackground
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val rule = MaterialTheme.colorScheme.outlineVariant
+    var showSupport by rememberSaveable { mutableStateOf(false) }
+    val supporterSince by koinInject<SessionManager>().supporterSinceFlow.collectAsState(initial = null)
 
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
         LazyColumn(
@@ -237,6 +248,10 @@ fun AboutScreen(
 
             item(key = "links") {
                 Section("More") {
+                    LinkRow(
+                        "Support SuvMusic",
+                        if (supporterSince != null) "You're a supporter. Thank you" else "Chip in, or star the repo"
+                    ) { showSupport = true }
                     LinkRow("Source code", "Open source on GitHub") { uri.openUri(GITHUB) }
                     LinkRow("Website", "suvojeet-sengupta.github.io") { uri.openUri(WEBSITE) }
                     LinkRow("How it works", "How SuvMusic talks to YouTube Music") { onHowItWorksClick() }
@@ -254,6 +269,10 @@ fun AboutScreen(
                 }
             }
         }
+    }
+
+    if (showSupport) {
+        SupportSheet(origin = SupportSheetOrigin.Manual, onDismiss = { showSupport = false })
     }
 }
 

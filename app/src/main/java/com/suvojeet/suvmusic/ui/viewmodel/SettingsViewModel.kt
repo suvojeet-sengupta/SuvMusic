@@ -194,6 +194,8 @@ class SettingsViewModel @Inject constructor(
     val sponsorBlockEnabled = sessionManager.sponsorBlockEnabledFlow
     val sponsorBlockCategories = sessionManager.sponsorBlockCategoriesFlow
 
+    val supportPromptEnabled = sessionManager.supportPromptEnabledFlow
+
     // Last.fm
     val lastFmUsername = sessionManager.lastFmUsernameFlow
     
@@ -1627,6 +1629,10 @@ class SettingsViewModel @Inject constructor(
             sessionManager.setHomeSectionsVisibility(sections)
             _uiState.update { it.copy(homeSectionsVisibility = sections) }
         }
+    }
+
+    fun setSupportPromptEnabled(enabled: Boolean) {
+        viewModelScope.launch { sessionManager.setSupportPromptEnabled(enabled) }
     }
 
     fun setSponsorBlockEnabled(enabled: Boolean) {

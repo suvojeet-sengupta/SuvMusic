@@ -9,6 +9,7 @@ import com.suvojeet.suvmusic.core.domain.repository.LibraryRepository
 import com.suvojeet.suvmusic.ui.screens.viewmodel.RecentsViewModel
 import com.suvojeet.suvmusic.recap.RecapViewModel
 import com.suvojeet.suvmusic.ui.viewmodel.AboutViewModel
+import com.suvojeet.suvmusic.ui.screens.support.SupportViewModel
 import com.suvojeet.suvmusic.ui.viewmodel.MainViewModel
 import com.suvojeet.suvmusic.ui.viewmodel.PlayerViewModel
 import com.suvojeet.suvmusic.ui.viewmodel.AIEqualizerViewModel
@@ -172,6 +173,7 @@ private val sqlDelightModule: Module = module {
 private val viewModelsModule: Module = module {
     // chunk 1c.1
     viewModelOf(::AboutViewModel)
+    viewModelOf(::SupportViewModel)
     viewModelOf(::YouTubeSyncViewModel)
     viewModelOf(::PickMusicViewModel)
     viewModelOf(::SongInfoViewModel)

@@ -32,6 +32,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.FastForward
@@ -156,6 +157,7 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     val floatingPlayerEnabled by viewModel.dynamicIslandEnabled.collectAsState(initial = false)
     val sponsorBlockEnabled by viewModel.sponsorBlockEnabled.collectAsState(initial = true)
+    val supportPromptEnabled by viewModel.supportPromptEnabled.collectAsState(initial = true)
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -571,6 +573,16 @@ fun SettingsScreen(
                         onClick = onSupportClick
                     )
                     
+                    HorizontalDivider()
+
+                    SettingsSwitchRow(
+                        icon = Icons.Default.NotificationsActive,
+                        title = "Support reminders",
+                        subtitle = "A short note every few weeks while you listen",
+                        checked = supportPromptEnabled,
+                        onCheckedChange = { viewModel.setSupportPromptEnabled(it) }
+                    )
+
                     HorizontalDivider()
 
                      SettingsNavigationItem(
