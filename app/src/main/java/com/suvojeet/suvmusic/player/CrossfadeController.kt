@@ -261,6 +261,47 @@ class CrossfadeController(
         }
     }
 
+    /**
+     * A quick dip for a hand-made skip: the current song falls away over [outMs], the
+     * player moves on via [onSwitch], and once the new song is actually playing it rises
+     * back over [inMs]. Equal-power curves on both sides, so it never sounds like a cut.
+     */
+    fun dipTo(player: Player, outMs: Int, inMs: Int, onSwitch: () -> Unit) {
+        cancel()
+        val startVolume = player.volume.takeIf { it > 0f } ?: 1f
+        fadeJob = scope.launch {
+            isFadingIn = true
+            try {
+                val tickMs = 16L
+                val outSteps = (outMs / tickMs).toInt().coerceAtLeast(1)
+                for (step in 0..outSteps) {
+                    if (!isActive) return@launch
+                    val t = step.toFloat() / outSteps
+                    player.volume = (startVolume * cos(t * (PI / 2)).toFloat()).coerceIn(0f, 1f)
+                    delay(tickMs)
+                }
+                player.volume = 0f
+                val fromIndex = player.currentMediaItemIndex
+                onSwitch()
+                withTimeoutOrNull(SWITCH_WAIT_MS) {
+                    while (player.currentMediaItemIndex == fromIndex) delay(16)
+                    delay(60)
+                    while (!player.isPlaying) delay(16)
+                }
+                val inSteps = (inMs / tickMs).toInt().coerceAtLeast(1)
+                for (step in 0..inSteps) {
+                    if (!isActive) return@launch
+                    val t = step.toFloat() / inSteps
+                    player.volume = (startVolume * sin(t * (PI / 2)).toFloat()).coerceIn(0f, 1f)
+                    delay(tickMs)
+                }
+            } finally {
+                player.volume = startVolume
+                isFadingIn = false
+            }
+        }
+    }
+
     fun cancel() {
         fadeJob?.cancel()
         fadeJob = null
@@ -278,5 +319,6 @@ class CrossfadeController(
         const val HANDOFF_LEAD_MS = 600L
         const val PREPARE_TIMEOUT_MS = 2_000L
         const val DEFAULT_MIX_MS = 6_000
+        private const val SWITCH_WAIT_MS = 4_000L
     }
 }

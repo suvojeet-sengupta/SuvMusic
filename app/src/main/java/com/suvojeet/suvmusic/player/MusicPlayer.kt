@@ -65,6 +65,9 @@ internal const val COMMAND_PLAY_NEXT_ORDER = "PLAY_NEXT_ORDER"
 internal const val EXTRA_INSERT_AT = "INSERT_AT"
 internal const val EXTRA_INSERT_COUNT = "INSERT_COUNT"
 
+private const val SWIPE_DIP_OUT_MS = 180
+private const val SWIPE_DIP_IN_MS = 650
+
 /**
  * Wrapper around MediaController connected to MusicPlayerService.
  * This enables media notifications and proper audio focus handling.
@@ -3276,11 +3279,29 @@ class MusicPlayer @Inject constructor(
         }
     }
     
-    fun seekToPrevious() {
+    /**
+     * Skip asked for by a swipe on the cover: the current song dips out and the next one
+     * rises in instead of cutting over. Back always means the previous song here, since
+     * its cover is already sliding in. Video, a sleep fade or a mix in flight skip plainly.
+     */
+    fun skipSmoothly(forward: Boolean) {
+        val controller = mediaController
+        val skip = { if (forward) seekToNext() else seekToPrevious(restartIfPlayed = false) }
+        if (controller == null || !controller.isPlaying || _playerState.value.isVideoMode ||
+            crossfadeController.isFadingIn || sleepFadeBaseVolume != null
+        ) {
+            skip()
+            return
+        }
+        crossfadeTriggered = true
+        crossfadeController.dipTo(controller, outMs = SWIPE_DIP_OUT_MS, inMs = SWIPE_DIP_IN_MS) { skip() }
+    }
+
+    fun seekToPrevious(restartIfPlayed: Boolean = true) {
         if (skipHandledByListenTogether(next = false)) return
         val state = _playerState.value
         // If played more than 3 seconds, restart current song
-        if (state.currentPosition > 3000) {
+        if (restartIfPlayed && state.currentPosition > 3000) {
             currentResolutionJob?.cancel()
             seekTo(0)
             return

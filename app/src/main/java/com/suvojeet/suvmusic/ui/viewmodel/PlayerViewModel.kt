@@ -689,6 +689,15 @@ class PlayerViewModel @Inject constructor(
     fun seekToPrevious() {
         musicPlayer.seekToPrevious()
     }
+
+    fun swipeToNext() {
+        playerState.value.currentSong?.let { recommendationEngine.onSongSkipped(it) }
+        musicPlayer.skipSmoothly(forward = true)
+    }
+
+    fun swipeToPrevious() {
+        musicPlayer.skipSmoothly(forward = false)
+    }
     
     fun toggleShuffle() {
         musicPlayer.toggleShuffle()

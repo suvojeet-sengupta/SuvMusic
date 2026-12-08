@@ -1183,6 +1183,8 @@ fun SuvMusicApp(
                     onSeekTo = { playerViewModel.seekTo(it) },
                     onNext = { playerViewModel.seekToNext() },
                     onPrevious = { playerViewModel.seekToPrevious() },
+                    onSwipeNext = { playerViewModel.swipeToNext() },
+                    onSwipePrevious = { playerViewModel.swipeToPrevious() },
                     onBack = onCollapse,
                     onDownload = { playerViewModel.downloadCurrentSong() },
                     onToggleLike = { playerViewModel.likeCurrentSong() },
