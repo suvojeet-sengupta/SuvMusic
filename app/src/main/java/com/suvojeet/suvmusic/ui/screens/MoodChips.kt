@@ -30,23 +30,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/**
- * Mood chips, redesigned. Each mood ships its own emoji glyph and an
- * accent color, and chips alternate between filled (selected/even) and
- * outlined (odd) treatments so the row reads as a curated palette
- * instead of a uniform `FilterChip` strip.
- */
-private data class Mood(val name: String, val emoji: String, val accent: Color)
+private data class Mood(val name: String)
 
 private val MOODS = listOf(
-    Mood("Sleep",     "🌙", Color(0xFF4A4E96)),
-    Mood("Relax",     "🍃", Color(0xFF67B26F)),
-    Mood("Sad",       "💧", Color(0xFF4682B4)),
-    Mood("Romance",   "🌹", Color(0xFFE91E63)),
-    Mood("Feel Good", "✨", Color(0xFFFFB347)),
-    Mood("Party",     "🎉", Color(0xFFFF5E62)),
-    Mood("Focus",     "🎯", Color(0xFF6A2C70)),
-    Mood("Energize",  "⚡", Color(0xFFFFC107))
+    Mood("Sleep"),
+    Mood("Relax"),
+    Mood("Sad"),
+    Mood("Romance"),
+    Mood("Feel Good"),
+    Mood("Party"),
+    Mood("Focus"),
+    Mood("Energize")
 )
 
 @Composable
@@ -91,49 +85,47 @@ private fun MoodChip(
 
     val ink = MaterialTheme.colorScheme.onSurface
     val containerColor by animateColorAsState(
-        if (isSelected) mood.accent else ink.copy(alpha = 0.06f),
+        if (isSelected) ink else ink.copy(alpha = 0.07f),
         label = "moodChipFill"
     )
-    val labelColor = if (isSelected) Color.White else ink
+    val labelColor by animateColorAsState(
+        if (isSelected) MaterialTheme.colorScheme.surface else ink,
+        label = "moodChipLabel"
+    )
 
     Row(
         modifier = Modifier
             .scale(pressScale)
-            .height(38.dp)
+            .height(36.dp)
             .clip(CircleShape)
             .background(containerColor)
-            .border(1.dp, if (isSelected) Color.Transparent else ink.copy(alpha = 0.10f), CircleShape)
+            .border(1.dp, if (isSelected) Color.Transparent else ink.copy(alpha = 0.12f), CircleShape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
                 onClick = onClick
             )
-            .padding(start = 6.dp, end = 16.dp),
+            .padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(26.dp)
-                .clip(CircleShape)
-                .background(if (isSelected) Color.White.copy(alpha = 0.22f) else mood.accent.copy(alpha = 0.18f)),
-            contentAlignment = Alignment.Center
+        AnimatedVisibility(
+            visible = isLoading,
+            enter = fadeIn() + expandHorizontally(),
+            exit = fadeOut() + shrinkHorizontally()
         ) {
-            if (isLoading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(14.dp),
-                    color = labelColor,
-                    trackColor = labelColor.copy(alpha = 0.25f),
-                    strokeWidth = 2.dp
-                )
-            } else {
-                Text(text = mood.emoji, fontSize = 13.sp)
-            }
+            CircularProgressIndicator(
+                modifier = Modifier
+                    .padding(end = 8.dp)
+                    .size(13.dp),
+                color = labelColor,
+                trackColor = labelColor.copy(alpha = 0.25f),
+                strokeWidth = 2.dp
+            )
         }
-        Spacer(modifier = Modifier.width(8.dp))
         Text(
             text = mood.name,
             style = MaterialTheme.typography.labelLarge,
-            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
             color = labelColor
         )
     }
