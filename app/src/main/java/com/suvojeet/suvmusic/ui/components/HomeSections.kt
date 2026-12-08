@@ -114,18 +114,26 @@ fun HorizontalCarouselSection(
                     is HomeItem.SongItem,
                     is HomeItem.PlaylistItem,
                     is HomeItem.AlbumItem -> {
-                        SectionCardWithBadge(
-                            showRecent = showRecentBadge,
-                            showTrending = showTrendingBadge
-                        ) {
-                            HomeItemCard(
-                                item = item,
-                                onSongClick = onSongClick,
-                                onPlaylistClick = onPlaylistClick,
-                                onAlbumClick = onAlbumClick,
-                                sectionItems = items,
-                                onSongMoreClick = onSongMoreClick
+                        Box(
+                            Modifier.revealOnce(
+                                key = "card/${section.title}/${item.id}",
+                                delayMillis = index.coerceAtMost(4) * 60,
+                                rise = 18.dp
                             )
+                        ) {
+                            SectionCardWithBadge(
+                                showRecent = showRecentBadge,
+                                showTrending = showTrendingBadge
+                            ) {
+                                HomeItemCard(
+                                    item = item,
+                                    onSongClick = onSongClick,
+                                    onPlaylistClick = onPlaylistClick,
+                                    onAlbumClick = onAlbumClick,
+                                    sectionItems = items,
+                                    onSongMoreClick = onSongMoreClick
+                                )
+                            }
                         }
                     }
                     else -> {}

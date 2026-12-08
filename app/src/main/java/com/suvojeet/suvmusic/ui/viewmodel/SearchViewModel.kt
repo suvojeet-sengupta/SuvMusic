@@ -557,6 +557,11 @@ class SearchViewModel @Inject constructor(
         }
     }
     
+    fun removeRecentSearch(item: RecentSearchItem) {
+        _uiState.update { state -> state.copy(recentSearches = state.recentSearches.filterNot { it.id == item.id }) }
+        viewModelScope.launch { sessionManager.removeRecentSearch(item.id) }
+    }
+
     fun clearRecentSearches() {
         viewModelScope.launch {
             sessionManager.clearRecentSearches()

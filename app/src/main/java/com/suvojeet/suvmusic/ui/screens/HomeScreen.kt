@@ -74,6 +74,7 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.suvojeet.suvmusic.core.model.HomeItem
 import com.suvojeet.suvmusic.core.model.HomeSection
+import com.suvojeet.suvmusic.ui.components.revealOnce
 import com.suvojeet.suvmusic.core.model.HomeSectionType
 import com.suvojeet.suvmusic.core.model.PlaylistDisplayItem
 import com.suvojeet.suvmusic.core.model.Song
@@ -138,6 +139,7 @@ fun HomeScreen(
     val isAlbumArtDynamicColorsEnabled by sessionManager.albumArtDynamicColorsEnabledFlow.collectAsStateWithLifecycle(initialValue = true)
     
     val lazyListState = rememberLazyListState()
+    val homeReveal = com.suvojeet.suvmusic.ui.components.rememberHomeRevealState()
     val recapBanner = com.suvojeet.suvmusic.recap.rememberRecapBannerState()
 
     // Handle Events — collected lifecycle-aware so UI actions (sheets, scroll)
@@ -258,7 +260,38 @@ fun HomeScreen(
                         )
                     }
                 ) {
-                    CompositionLocalProvider(LocalIndication provides NoPressIndication) {
+                    val glowCovers = remember(uiState.homeSections) {
+                        uiState.homeSections.asSequence()
+                            .flatMap { it.items.asSequence() }
+                            .mapNotNull { item ->
+                                when (item) {
+                                    is HomeItem.SongItem -> item.song.thumbnailUrl
+                                    is HomeItem.AlbumItem -> item.album.thumbnailUrl
+                                    is HomeItem.PlaylistItem -> item.playlist.thumbnailUrl
+                                    is HomeItem.ArtistItem -> item.artist.thumbnailUrl
+                                    else -> null
+                                }
+                            }
+                            .filter { it.isNotBlank() }
+                            .take(2)
+                            .toList()
+                    }
+                    com.suvojeet.suvmusic.ui.components.HomeTopGlow(
+                        coverUrls = glowCovers,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(280.dp)
+                            .graphicsLayer {
+                                val scrolled = if (lazyListState.firstVisibleItemIndex > 0) 1f
+                                    else (lazyListState.firstVisibleItemScrollOffset / 600f).coerceIn(0f, 1f)
+                                alpha = 1f - scrolled
+                                translationY = -scrolled * 120f
+                            }
+                    )
+                    CompositionLocalProvider(
+                        LocalIndication provides NoPressIndication,
+                        com.suvojeet.suvmusic.ui.components.LocalHomeReveal provides homeReveal
+                    ) {
                         LazyColumn(
                             state = lazyListState,
                             modifier = Modifier.fillMaxSize(),
@@ -397,7 +430,7 @@ fun HomeScreen(
                                     key = { _, section -> section.title },
                                     contentType = { _, section -> section.type }
                                 ) { index, section ->
-                                val enterModifier = sectionEnterModifier(index, lazyListState)
+                                val enterModifier = sectionEnterModifier("yt_${section.title}")
                             
                                 when (section.type) {
                                     HomeSectionType.LargeCardWithList -> {
@@ -491,7 +524,7 @@ fun HomeScreen(
                                     key = { _, section -> "personalized_${section.title}" },
                                     contentType = { _, section -> "personalized_${section.type}" }
                                 ) { index, section ->
-                                    val enterModifier = sectionEnterModifier(index, lazyListState)
+                                    val enterModifier = sectionEnterModifier("personalized_${section.title}")
 
                                     when (section.type) {
                                         HomeSectionType.QuickPicks -> {
@@ -537,7 +570,7 @@ fun HomeScreen(
                                     key = { _, section -> "genre_${section.title}" },
                                     contentType = { _, section -> "genre_${section.type}" }
                                 ) { index, section ->
-                                    val enterModifier = sectionEnterModifier(index, lazyListState)
+                                    val enterModifier = sectionEnterModifier("genre_${section.title}")
                                     // Genre rows get a tinted ring + tag-chip header so each
                                     // "Because you like X" feels visually labeled by genre.
                                     com.suvojeet.suvmusic.ui.components.GenreCarousel(
@@ -557,7 +590,7 @@ fun HomeScreen(
                                     key = { _, section -> "context_${section.title}" },
                                     contentType = { _, section -> "context_${section.type}" }
                                 ) { index, section ->
-                                    val enterModifier = sectionEnterModifier(index, lazyListState)
+                                    val enterModifier = sectionEnterModifier("context_${section.title}")
                                     com.suvojeet.suvmusic.ui.components.HorizontalCarouselSection(
                                         section = section,
                                         onSongClick = onSongClick,
@@ -604,7 +637,7 @@ fun HomeScreen(
                                     key = { _, section -> "more_${section.title}" },
                                     contentType = { _, section -> "more_${section.type}" }
                                 ) { index, section ->
-                                    val enterModifier = sectionEnterModifier(index, lazyListState)
+                                    val enterModifier = sectionEnterModifier("more_${section.title}")
                                     RenderHomeSection(
                                         section = section,
                                         onSongClick = onSongClick,
@@ -1267,12 +1300,7 @@ private object NoPressIndication : androidx.compose.foundation.IndicationNodeFac
 
 /** Fades in sections on screen at load, but not ones scrolled to later, which would lag a fling. */
 @Composable
-private fun sectionEnterModifier(index: Int, listState: androidx.compose.foundation.lazy.LazyListState): Modifier {
-    val animate = remember {
-        androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { listState.firstVisibleItemIndex == 0 }
-    }
-    return if (animate) Modifier.animateEnter(index = index) else Modifier
-}
+private fun sectionEnterModifier(key: String): Modifier = Modifier.revealOnce(key)
 
 // Unused local cards removed for cleanliness
 

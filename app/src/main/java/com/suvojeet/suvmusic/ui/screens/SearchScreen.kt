@@ -292,12 +292,9 @@ fun SearchScreen(
                             if (uiState.query.isBlank() && uiState.selectedTab == SearchTab.YOUTUBE_MUSIC) {
                                 item {
                                     Column(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                                        Text(
-                                            text = androidx.compose.ui.res.stringResource(com.suvojeet.suvmusic.R.string.label_browse_by_mood),
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+                                        com.suvojeet.suvmusic.ui.components.SearchSectionHeader(
+                                            title = androidx.compose.ui.res.stringResource(com.suvojeet.suvmusic.R.string.label_browse_by_mood),
+                                            ruleAbove = false
                                         )
                                         MoodChipsSection(
                                             selectedMood = null,
@@ -312,28 +309,12 @@ fun SearchScreen(
 
                             if (uiState.query.isBlank() && uiState.recentSearches.isNotEmpty()) {
                                 item {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 20.dp, vertical = 12.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "Recently Searched",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        
-                                        Text(
-                                            text = "Clear",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = accentColor,
-                                            fontWeight = FontWeight.Medium,
-                                            modifier = Modifier.clickable { viewModel.clearRecentSearches() }
-                                        )
-                                    }
+                                    com.suvojeet.suvmusic.ui.components.SearchSectionHeader(
+                                        title = "Recently Searched",
+                                        actionLabel = "Clear all",
+                                        onAction = { viewModel.clearRecentSearches() },
+                                        modifier = Modifier.padding(top = 12.dp)
+                                    )
                                 }
                                 
                                 items(
@@ -341,17 +322,19 @@ fun SearchScreen(
                                     key = { it.id },
                                     contentType = { it.javaClass.simpleName }
                                 ) { item ->
-                                    RecentSearchItemRow(
+                                    com.suvojeet.suvmusic.ui.components.RecentSearchRow(
                                         item = item,
-                                        onSongClick = onSongClick,
-                                        onArtistClick = onArtistClick,
-                                        onAlbumClick = onAlbumClick,
-                                        onPlaylistClick = onPlaylistClick,
-                                        onMoreClick = { song ->
-                                            selectedSong = song
-                                            showSongMenu = true
+                                        onClick = {
+                                            viewModel.onRecentSearchClick(item)
+                                            when (item) {
+                                                is RecentSearchItem.SongItem -> onSongClick(listOf(item.song), 0)
+                                                is RecentSearchItem.AlbumItem -> onAlbumClick(item.album)
+                                                is RecentSearchItem.PlaylistItem -> onPlaylistClick(item.playlist.id)
+                                                is RecentSearchItem.QueryItem -> Unit
+                                            }
                                         },
-                                        viewModel = viewModel
+                                        onRemove = { viewModel.removeRecentSearch(item) },
+                                        modifier = Modifier.animateItem()
                                     )
                                 }
                             }
@@ -428,31 +411,12 @@ fun SearchScreen(
                                 )
                             }
                             
-                            SingleChoiceSegmentedButtonRow(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 6.dp)
-                                    .horizontalScroll(rememberScrollState())
-                            ) {
-                                filters.forEachIndexed { index, (filter, label) ->
-                                    SegmentedButton(
-                                        selected = uiState.resultFilter == filter,
-                                        onClick = { viewModel.setResultFilter(filter) },
-                                        shape = SegmentedButtonDefaults.itemShape(index = index, count = filters.size),
-                                        colors = SegmentedButtonDefaults.colors(
-                                            activeContainerColor = accentColor.copy(alpha = 0.15f),
-                                            activeContentColor = accentColor,
-                                            activeBorderColor = accentColor,
-                                            inactiveContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                            inactiveContentColor = MaterialTheme.colorScheme.onSurface,
-                                            inactiveBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-                                        ),
-                                        icon = {}
-                                    ) {
-                                        Text(text = label, style = MaterialTheme.typography.labelMedium)
-                                    }
-                                }
-                            }
+                            com.suvojeet.suvmusic.ui.components.SearchFilterPills(
+                                options = filters,
+                                selected = uiState.resultFilter,
+                                onSelect = { viewModel.setResultFilter(it) },
+                                modifier = Modifier.padding(vertical = 8.dp)
+                            )
                         }
                     }
                 }
@@ -671,15 +635,15 @@ fun SearchScreen(
                 // so nothing here is hardcoded; clicking one runs onCategoryClick().
                 if (uiState.query.isBlank() && uiState.selectedTab == SearchTab.YOUTUBE_MUSIC && uiState.browseCategories.isNotEmpty()) {
                     item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-                        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp)) {
-                            Text("Start browsing", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(bottom = 12.dp))
+                        Column(modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp)) {
+                            com.suvojeet.suvmusic.ui.components.SearchSectionHeader(title = "Start browsing")
                             uiState.browseCategories.chunked(2).forEach { rowItems ->
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     rowItems.forEach { category ->
-                                        BrowseCategoryCard(
+                                        com.suvojeet.suvmusic.ui.components.BrowseMoodTile(
                                             category = category,
                                             onClick = { viewModel.onCategoryClick(category) },
                                             modifier = Modifier.weight(1f)
@@ -695,13 +659,25 @@ fun SearchScreen(
 
                 if (uiState.query.isBlank() && uiState.recentSearches.isEmpty() && uiState.selectedTab == SearchTab.YOUTUBE_MUSIC) {
                     item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-                        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp)) {
-                            Text("Trending Searches", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(bottom = 12.dp))
-                            uiState.trendingSearches.forEach { term ->
-                                Row(modifier = Modifier.fillMaxWidth().clip(SquircleShape).clickable { viewModel.onTrendingSearchClick(term) }.padding(vertical = 12.dp, horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-                                    Spacer(modifier = Modifier.width(16.dp))
-                                    Text(term, style = MaterialTheme.typography.bodyLarge)
+                        Column(modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp)) {
+                            com.suvojeet.suvmusic.ui.components.SearchSectionHeader(title = "Trending Searches")
+                            uiState.trendingSearches.forEachIndexed { rank, term ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { viewModel.onTrendingSearchClick(term) }
+                                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "${rank + 1}",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Black,
+                                        color = if (rank < 3) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                        modifier = Modifier.width(32.dp)
+                                    )
+                                    Text(term, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                    Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.size(18.dp))
                                 }
                             }
                         }
@@ -742,52 +718,6 @@ fun SearchScreen(
         }        
         if (playlistMgmtState.showCreatePlaylistDialog) {
              CreatePlaylistDialog(isVisible = playlistMgmtState.showCreatePlaylistDialog, isCreating = playlistMgmtState.isCreatingPlaylist, onDismiss = { playlistViewModel.hideCreatePlaylistDialog() }, onCreate = { title, description, isPrivate, syncWithYt -> playlistViewModel.createPlaylist(title, description, isPrivate, syncWithYt) }, isLoggedIn = true)
-        }
-    }
-}
-
-/**
- * Spotify-style "Browse all" tile: a coloured rounded card with the category
- * title and, when available, a small artwork tucked into the bottom-right.
- * The fill colour uses [BrowseCategory.color] when the catalogue provides one,
- * otherwise a stable hue derived from the title hash — never a hardcoded map.
- */
-@Composable
-private fun BrowseCategoryCard(
-    category: com.suvojeet.suvmusic.core.model.BrowseCategory,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val baseColor = category.color?.let { Color(it) } ?: run {
-        val hue = (((category.title.hashCode() % 360) + 360) % 360).toFloat()
-        Color.hsv(hue, 0.5f, 0.62f)
-    }
-    Box(
-        modifier = modifier
-            .height(96.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(baseColor)
-            .clickable(onClick = onClick)
-    ) {
-        Text(
-            text = category.title,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            color = Color.White,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(12.dp).align(Alignment.TopStart)
-        )
-        if (!category.thumbnailUrl.isNullOrBlank()) {
-            AsyncImage(
-                model = category.thumbnailUrl,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .size(56.dp)
-                    .clip(RoundedCornerShape(topStart = 10.dp))
-            )
         }
     }
 }
@@ -882,43 +812,5 @@ private fun AlbumSearchCard(album: Album, onClick: () -> Unit) {
         Text(album.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         val subtitle = (if (album.artist.isNotBlank()) album.artist else "") + (if (album.year != null) " • ${album.year}" else "")
         if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-@Composable
-private fun RecentSearchItemRow(item: RecentSearchItem, onSongClick: (List<Song>, Int) -> Unit, onArtistClick: (String) -> Unit, onAlbumClick: (Album) -> Unit, onPlaylistClick: (String) -> Unit, onMoreClick: (Song) -> Unit, viewModel: SearchViewModel) {
-    val accentColor = MaterialTheme.colorScheme.primary
-    
-    when (item) {
-        is RecentSearchItem.SongItem -> SearchResultItem(song = item.song, onClick = { viewModel.onRecentSearchClick(item); onSongClick(listOf(item.song), 0) }, onArtistClick = onArtistClick, onMoreClick = { onMoreClick(item.song) })
-        is RecentSearchItem.AlbumItem -> AlbumSearchListItem(album = item.album, onClick = { viewModel.onRecentSearchClick(item); onAlbumClick(item.album) })
-        is RecentSearchItem.PlaylistItem -> PlaylistSearchListItem(playlist = item.playlist, onClick = { viewModel.onRecentSearchClick(item); onPlaylistClick(item.playlist.id) })
-        is RecentSearchItem.QueryItem -> QuerySearchItem(query = item.query, accentColor = accentColor, onClick = { viewModel.onRecentSearchClick(item) })
-    }
-}
-
-@Composable
-private fun QuerySearchItem(query: String, accentColor: Color, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = Icons.Default.History,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp)
-        )
-        Spacer(modifier = Modifier.width(16.dp))
-        Text(
-            text = query,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }

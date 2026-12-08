@@ -2946,8 +2946,14 @@ class SessionManager @Inject constructor(
         val currentSearches = getRecentSearches().toMutableList()
         currentSearches.removeAll { it.id == item.id }
         currentSearches.add(0, item)
-        val trimmed = currentSearches.take(MAX_RECENT_SEARCHES)
+        writeRecentSearches(currentSearches.take(MAX_RECENT_SEARCHES))
+    }
 
+    suspend fun removeRecentSearch(id: String) = withContext(Dispatchers.IO) {
+        writeRecentSearches(getRecentSearches().filterNot { it.id == id })
+    }
+
+    private suspend fun writeRecentSearches(trimmed: List<RecentSearchItem>) {
         val jsonArray = JSONArray()
         trimmed.forEach { searchItem ->
             val obj = JSONObject()
