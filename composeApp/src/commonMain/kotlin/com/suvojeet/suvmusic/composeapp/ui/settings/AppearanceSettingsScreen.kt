@@ -72,6 +72,7 @@ val PlayerStyle.label: String
         PlayerStyle.YT_MUSIC -> "YT Music"
         PlayerStyle.CLASSIC -> "Classic (SuvMusic)"
         PlayerStyle.LIQUID_GLASS -> "Liquid Glass (iOS)"
+        PlayerStyle.ORBIT -> "Orbit"
     }
 
 /**

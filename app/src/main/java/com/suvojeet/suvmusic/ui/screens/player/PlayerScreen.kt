@@ -84,6 +84,7 @@ import com.suvojeet.suvmusic.core.model.PlayerStyle
 import com.suvojeet.suvmusic.ui.screens.player.styles.YTMusicPlayerStyle
 import com.suvojeet.suvmusic.ui.screens.player.styles.ClassicPlayerStyle
 import com.suvojeet.suvmusic.ui.screens.player.styles.LiquidGlassPlayerStyle
+import com.suvojeet.suvmusic.ui.screens.player.styles.OrbitPlayerStyle
 
 import com.suvojeet.suvmusic.ui.screens.player.components.RelatedSheet
 import com.suvojeet.suvmusic.ui.components.SongActionsSheet
@@ -449,7 +450,7 @@ fun PlayerScreen(
                 PlayerStyle.LIQUID_GLASS -> {
                     // intentional: LiquidGlassPlayerStyle draws its own full-screen backdrop.
                 }
-                PlayerStyle.YT_MUSIC, PlayerStyle.CLASSIC -> {
+                PlayerStyle.YT_MUSIC, PlayerStyle.CLASSIC, PlayerStyle.ORBIT -> {
                     com.suvojeet.suvmusic.ui.screens.player.components.GlassArtBackground(
                         thumbnailUrl = playerBackdropArtwork,
                         isDarkTheme = isAppInDarkTheme,
@@ -536,6 +537,36 @@ fun PlayerScreen(
                         }
                         PlayerStyle.CLASSIC -> {
                             ClassicPlayerStyle(
+                                song, playerState, playbackInfo, dominantColors, currentArtworkShape, currentArtworkSize,
+                                currentSeekbarStyle, sponsorSegments, audioArEnabled, rotatingVinylAnimationEnabled,
+                                player, isFullScreen, isCompactHeight, useWideLayout, actions,
+                                onShowActions = { activeOverlay = PlayerOverlay.Actions(song!!) },
+                                onShowQueue = { activeOverlay = PlayerOverlay.Queue },
+                                onShowLyrics = { activeOverlay = PlayerOverlay.Lyrics },
+                                onShowRelated = { activeOverlay = PlayerOverlay.Related },
+                                onShowDevices = { activeOverlay = PlayerOverlay.OutputDevice },
+                                onShowSleepTimer = { activeOverlay = PlayerOverlay.SleepTimer },
+                                onShowPlaybackSpeed = { activeOverlay = PlayerOverlay.PlaybackSpeed },
+                                onShowEqualizer = { activeOverlay = PlayerOverlay.Equalizer },
+                                onShowListenTogether = { activeOverlay = PlayerOverlay.ListenTogether },
+                                handleDoubleTapSeek = handleDoubleTapSeek,
+                                onShapeChange = { shape -> coroutineScope.launch(Dispatchers.IO) { sessionManager.setArtworkShape(shape.name) } },
+                                onSeekbarStyleChange = { style -> coroutineScope.launch(Dispatchers.IO) { sessionManager.setSeekbarStyle(style.name) } },
+                                onRecenterAr = { playerViewModel.calibrateAudioAr() },
+                                onSetFullScreen = { playerViewModel.setFullScreen(it) },
+                                isSwitchingMode = isSwitchingMode,
+                                sleepTimerOption = state.sleepTimerOption,
+                                sleepTimerRemainingMs = state.sleepTimerRemainingMs,
+                                progressProvider = progressProvider,
+                                positionProvider = positionProvider,
+                                durationProvider = durationProvider,
+                                isAIEnabled = isAIAutoModeEnabled,
+                                aiStatus = aiAutoStatus,
+                                windowSizeClass = windowSizeClass
+                            )
+                        }
+                        PlayerStyle.ORBIT -> {
+                            OrbitPlayerStyle(
                                 song, playerState, playbackInfo, dominantColors, currentArtworkShape, currentArtworkSize,
                                 currentSeekbarStyle, sponsorSegments, audioArEnabled, rotatingVinylAnimationEnabled,
                                 player, isFullScreen, isCompactHeight, useWideLayout, actions,
