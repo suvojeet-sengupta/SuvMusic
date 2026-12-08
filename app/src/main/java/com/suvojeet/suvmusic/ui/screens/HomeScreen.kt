@@ -213,6 +213,36 @@ fun HomeScreen(
             )
         }
 
+        val glowCovers = remember(uiState.homeSections) {
+            uiState.homeSections.asSequence()
+                .flatMap { it.items.asSequence() }
+                .mapNotNull { item ->
+                    when (item) {
+                        is HomeItem.SongItem -> item.song.thumbnailUrl
+                        is HomeItem.AlbumItem -> item.album.thumbnailUrl
+                        is HomeItem.PlaylistItem -> item.playlist.thumbnailUrl
+                        is HomeItem.ArtistItem -> item.artist.thumbnailUrl
+                        else -> null
+                    }
+                }
+                .filter { it.isNotBlank() }
+                .take(2)
+                .toList()
+        }
+        val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        com.suvojeet.suvmusic.ui.components.HomeTopGlow(
+            coverUrls = glowCovers,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(300.dp + statusBarTop)
+                .graphicsLayer {
+                    val scrolled = if (lazyListState.firstVisibleItemIndex > 0) 1f
+                        else (lazyListState.firstVisibleItemScrollOffset / 600f).coerceIn(0f, 1f)
+                    alpha = 1f - scrolled
+                    translationY = -scrolled * 120f
+                }
+        )
+
         // Content
         when {
             uiState.isLoading && uiState.homeSections.isEmpty() -> {
@@ -260,34 +290,6 @@ fun HomeScreen(
                         )
                     }
                 ) {
-                    val glowCovers = remember(uiState.homeSections) {
-                        uiState.homeSections.asSequence()
-                            .flatMap { it.items.asSequence() }
-                            .mapNotNull { item ->
-                                when (item) {
-                                    is HomeItem.SongItem -> item.song.thumbnailUrl
-                                    is HomeItem.AlbumItem -> item.album.thumbnailUrl
-                                    is HomeItem.PlaylistItem -> item.playlist.thumbnailUrl
-                                    is HomeItem.ArtistItem -> item.artist.thumbnailUrl
-                                    else -> null
-                                }
-                            }
-                            .filter { it.isNotBlank() }
-                            .take(2)
-                            .toList()
-                    }
-                    com.suvojeet.suvmusic.ui.components.HomeTopGlow(
-                        coverUrls = glowCovers,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(280.dp)
-                            .graphicsLayer {
-                                val scrolled = if (lazyListState.firstVisibleItemIndex > 0) 1f
-                                    else (lazyListState.firstVisibleItemScrollOffset / 600f).coerceIn(0f, 1f)
-                                alpha = 1f - scrolled
-                                translationY = -scrolled * 120f
-                            }
-                    )
                     CompositionLocalProvider(
                         LocalIndication provides NoPressIndication,
                         com.suvojeet.suvmusic.ui.components.LocalHomeReveal provides homeReveal
@@ -838,11 +840,6 @@ fun QuickAccessCard(
 }
 
 
-/**
- * Time-aware gradient hero banner. Replaces the plain greeting Row with a
- * full-width band tinted by hour-of-day (dawn/day/dusk/night) so the top of
- * Home doesn't blend into the rest of the feed.
- */
 @Composable
 private fun ProfileHeader(
     modifier: Modifier = Modifier,
@@ -850,82 +847,93 @@ private fun ProfileHeader(
     onHistoryClick: () -> Unit = {},
     onListenTogetherClick: () -> Unit = {}
 ) {
-    // YouTube-Music-style compact top bar: brand wordmark on the leading edge,
-    // a row of round actions + account avatar on the trailing edge. SuvMusic
-    // keeps its own logo + wordmark and theme accent instead of YTM's red.
+    val ink = MaterialTheme.colorScheme.onSurface
+    val greeting = remember {
+        when (java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)) {
+            in 5..11 -> "Good morning"
+            in 12..16 -> "Good afternoon"
+            in 17..21 -> "Good evening"
+            else -> "Late night listening"
+        }
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 4.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+            .padding(horizontal = 4.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier.weight(1f),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            com.suvojeet.suvmusic.ui.components.AppLogo(
-                modifier = Modifier
-                    .size(30.dp)
-                    .clip(RoundedCornerShape(8.dp))
+        com.suvojeet.suvmusic.ui.components.AppLogo(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(11.dp))
+        )
+        Spacer(modifier = Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = greeting,
+                style = MaterialTheme.typography.labelMedium,
+                color = ink.copy(alpha = 0.62f),
+                maxLines = 1
             )
             Text(
                 text = "SuvMusic",
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Black,
-                color = MaterialTheme.colorScheme.onSurface,
-                letterSpacing = (-0.5).sp
+                fontWeight = FontWeight.Bold,
+                color = ink,
+                letterSpacing = (-0.3).sp,
+                maxLines = 1
             )
         }
 
         Row(
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(ink.copy(alpha = 0.07f))
+                .padding(horizontal = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Listen Together — a SuvMusic-specific action kept in the bar.
             TopBarAction(
                 icon = Icons.Default.Group,
                 contentDescription = "Listen Together",
                 onClick = onListenTogetherClick
             )
-            // Activity / history — mirrors YTM's notification bell slot.
             TopBarAction(
                 icon = Icons.Default.History,
                 contentDescription = "Recent activity",
                 onClick = onHistoryClick,
                 showDot = true
             )
+        }
 
-            Spacer(modifier = Modifier.width(4.dp))
+        Spacer(modifier = Modifier.width(8.dp))
 
-            // Account avatar
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp))
-                    .clickable(onClick = onHistoryClick),
-                contentAlignment = Alignment.Center
-            ) {
-                if (!avatarUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = ImageRequest.Builder(LocalContext.current)
-                            .data(avatarUrl)
-                            .crossfade(true)
-                            .build(),
-                        contentDescription = "Account",
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Default.Person,
-                        contentDescription = "Account",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .border(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.7f), CircleShape)
+                .padding(3.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp))
+                .clickable(onClick = onHistoryClick),
+            contentAlignment = Alignment.Center
+        ) {
+            if (!avatarUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = ImageRequest.Builder(LocalContext.current)
+                        .data(avatarUrl)
+                        .crossfade(true)
+                        .build(),
+                    contentDescription = "Account",
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Default.Person,
+                    contentDescription = "Account",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
             }
         }
     }
@@ -944,7 +952,7 @@ private fun TopBarAction(
 ) {
     Box(
         modifier = Modifier
-            .size(42.dp)
+            .size(40.dp)
             .clip(CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
@@ -953,7 +961,7 @@ private fun TopBarAction(
             imageVector = icon,
             contentDescription = contentDescription,
             tint = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.size(23.dp)
+            modifier = Modifier.size(21.dp)
         )
         if (showDot) {
             Box(

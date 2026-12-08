@@ -1,6 +1,7 @@
 package com.suvojeet.suvmusic.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -88,51 +89,52 @@ private fun MoodChip(
         label = "moodChipPress"
     )
 
-    // YouTube-Music-style flat pill: a lightly rounded rectangle that fills with
-    // the SuvMusic accent when selected and sits on a neutral surface otherwise.
-    // The selected chip keeps a subtle accent tint so the SuvMusic palette still
-    // reads through the otherwise YTM-faithful layout.
-    val containerColor = if (isSelected) {
-        mood.accent
-    } else {
-        MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp)
-    }
-    val labelColor = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface
+    val ink = MaterialTheme.colorScheme.onSurface
+    val containerColor by animateColorAsState(
+        if (isSelected) mood.accent else ink.copy(alpha = 0.06f),
+        label = "moodChipFill"
+    )
+    val labelColor = if (isSelected) Color.White else ink
 
-    Box(
+    Row(
         modifier = Modifier
             .scale(pressScale)
-            .clip(RoundedCornerShape(8.dp))
+            .height(38.dp)
+            .clip(CircleShape)
             .background(containerColor)
+            .border(1.dp, if (isSelected) Color.Transparent else ink.copy(alpha = 0.10f), CircleShape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
                 onClick = onClick
             )
-            .padding(horizontal = 16.dp, vertical = 9.dp),
-        contentAlignment = Alignment.Center
+            .padding(start = 6.dp, end = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AnimatedVisibility(
-                visible = isLoading,
-                enter = fadeIn() + expandHorizontally(),
-                exit = fadeOut() + shrinkHorizontally()
-            ) {
+        Box(
+            modifier = Modifier
+                .size(26.dp)
+                .clip(CircleShape)
+                .background(if (isSelected) Color.White.copy(alpha = 0.22f) else mood.accent.copy(alpha = 0.18f)),
+            contentAlignment = Alignment.Center
+        ) {
+            if (isLoading) {
                 CircularProgressIndicator(
-                    modifier = Modifier
-                        .padding(end = 8.dp)
-                        .size(14.dp),
+                    modifier = Modifier.size(14.dp),
                     color = labelColor,
                     trackColor = labelColor.copy(alpha = 0.25f),
                     strokeWidth = 2.dp
                 )
+            } else {
+                Text(text = mood.emoji, fontSize = 13.sp)
             }
-            Text(
-                text = mood.name,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                color = labelColor
-            )
         }
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = mood.name,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+            color = labelColor
+        )
     }
 }
