@@ -104,6 +104,10 @@ fun AlbumArtwork(
     onDoubleTapLeft: () -> Unit = {},
     onDoubleTapRight: () -> Unit = {},
     songId: String? = null,
+    canSwipeNext: Boolean = true,
+    canSwipePrevious: Boolean = true,
+    onDoubleTapLike: (() -> Unit)? = null,
+    seekOnDoubleTapSides: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -148,9 +152,6 @@ fun AlbumArtwork(
         currentShape = initialShape
     }
     
-    // Vinyl rotation animation (only for vinyl mode)
-    var vinylDragRotation by remember { mutableStateOf(0f) }
-    
     // Use Animatable to maintain rotation even when paused
     val rotationAnimatable = remember { androidx.compose.animation.core.Animatable(0f) }
     
@@ -176,7 +177,7 @@ fun AlbumArtwork(
     }
     
     val currentRotation = when {
-        currentShape == ArtworkShape.VINYL -> rotationAnimatable.value + vinylDragRotation
+        currentShape == ArtworkShape.VINYL -> rotationAnimatable.value
         else -> 0f
     }
     
@@ -199,30 +200,20 @@ fun AlbumArtwork(
     // Ensure corner radius is never negative
     val safeCornerRadius = cornerRadius.coerceAtLeast(0.dp)
     
-    // Track horizontal drag offset
-    var offsetX by remember { mutableStateOf(0f) }
-    // Lower threshold for easier, YT Music-like swipes
-    val swipeThreshold = 150f
-
-    val animatedOffsetX by animateFloatAsState(
-        targetValue = offsetX,
-        // Spring bounce back to 0, immediate track when dragging
-        animationSpec = if (offsetX == 0f) spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessLow
-        ) else tween(durationMillis = 0),
-        label = "swipe_offset"
+    val swipe = rememberSongSwipeState(
+        songId = songId,
+        canNext = canSwipeNext,
+        canPrevious = canSwipePrevious,
+        onNext = onSwipeLeft,
+        onPrevious = onSwipeRight
     )
-
-    // Dynamic scale scaling down slightly more as you drag
-    val scale = 1f - (kotlin.math.abs(animatedOffsetX) / 800f).coerceIn(0f, 0.15f)
-    // Dynamic slight tilt
-    val rotation = animatedOffsetX / 40f
+    val isVinyl = currentShape == ArtworkShape.VINYL
 
     val currentOnDoubleTapLeft by rememberUpdatedState(onDoubleTapLeft)
     val currentOnDoubleTapRight by rememberUpdatedState(onDoubleTapRight)
-    val currentOnSwipeLeft by rememberUpdatedState(onSwipeLeft)
-    val currentOnSwipeRight by rememberUpdatedState(onSwipeRight)
+    val currentOnLike by rememberUpdatedState(onDoubleTapLike)
+    val currentSeekSides by rememberUpdatedState(seekOnDoubleTapSides)
+    val likeBurst = rememberLikeBurstState()
 
     BoxWithConstraints(
         modifier = modifier,
@@ -244,10 +235,16 @@ fun AlbumArtwork(
                 .pointerInput(Unit) {
                     detectTapGestures(
                         onDoubleTap = { offset ->
-                            if (offset.x < size.width / 2) {
-                                currentOnDoubleTapLeft()
-                            } else {
-                                currentOnDoubleTapRight()
+                            val like = currentOnLike
+                            val third = size.width / 3f
+                            val inMiddle = offset.x in third..(third * 2)
+                            when {
+                                like != null && (!currentSeekSides || inMiddle) -> {
+                                    likeBurst.fire(offset)
+                                    like()
+                                }
+                                offset.x < size.width / 2 -> currentOnDoubleTapLeft()
+                                else -> currentOnDoubleTapRight()
                             }
                         },
                         onLongPress = {
@@ -255,27 +252,7 @@ fun AlbumArtwork(
                         }
                     )
                 }
-                .pointerInput(Unit) {
-                    detectHorizontalDragGestures(
-                        onDragEnd = {
-                            when {
-                                offsetX < -swipeThreshold -> currentOnSwipeLeft()
-                                offsetX > swipeThreshold -> currentOnSwipeRight()
-                            }
-                            offsetX = 0f
-                        },
-                        onDragCancel = { offsetX = 0f },
-                        onHorizontalDrag = { _, dragAmount ->
-                            // Add drag physics: it gets heavier the further you pull
-                            val resistance = 1f - (kotlin.math.abs(offsetX) / 600f).coerceIn(0f, 0.7f)
-                            offsetX += (dragAmount * resistance)
-                            // Rotate vinyl while dragging
-                            if (currentShape == ArtworkShape.VINYL) {
-                                vinylDragRotation += (dragAmount * 0.1f * resistance)
-                            }
-                        }
-                    )
-                }
+                .songSwipe(swipe)
         ) {
             // Inner Box for visual artwork scaling
             Box(
@@ -284,8 +261,11 @@ fun AlbumArtwork(
                     .graphicsLayer {
                         // Scaling stays about the centre, so every size preset keeps the
                         // artwork optically centred and the vinyl spin / swipe tilt on-axis.
+                        val o = swipe.offset
+                        val scale = 1f - (kotlin.math.abs(o) / 800f).coerceIn(0f, 0.15f)
+                        val rotation = if (isVinyl) o * 0.12f else o / 40f
                         val dynamicScale = (artworkSize.fraction / maxFraction) * scale
-                        translationX = animatedOffsetX
+                        translationX = o
                         scaleX = dynamicScale
                         scaleY = dynamicScale
                         rotationZ = rotation + currentRotation
@@ -399,6 +379,8 @@ fun AlbumArtwork(
                 dominantColors = dominantColors,
                 modifier = Modifier.fillMaxSize()
             )
+
+            LikeBurst(state = likeBurst, color = dominantColors.accent)
         }
     }
     

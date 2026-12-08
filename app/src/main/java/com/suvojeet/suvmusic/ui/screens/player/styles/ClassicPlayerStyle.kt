@@ -231,6 +231,8 @@ private fun ClassicPortraitContent(
                                 isPlaying = playerState.isPlaying, isRotatingEnabled = isRotatingEnabled,
                                 onSwipeLeft = actions.onNext, onSwipeRight = actions.onPrevious, initialShape = currentArtworkShape, artworkSize = currentArtworkSize,
                                 onShapeChange = onShapeChange, onDoubleTapLeft = { handleDoubleTapSeek(false) }, onDoubleTapRight = { handleDoubleTapSeek(true) }, songId = song?.id,
+                                canSwipeNext = playerState.hasNext, canSwipePrevious = playerState.hasPrevious,
+                                onDoubleTapLike = { if (!playerState.isLiked) actions.onToggleLike() },
                                 modifier = Modifier.fillMaxSize()
                             )
                         }
@@ -308,7 +310,9 @@ private fun ClassicLandscapeContent(
                 imageUrl = song?.thumbnailUrl, title = song?.title, dominantColors = dominantColors, isLoading = combinedLoading,
                 isPlaying = playerState.isPlaying, isRotatingEnabled = isRotatingEnabled,
                 onSwipeLeft = actions.onNext, onSwipeRight = actions.onPrevious, initialShape = currentArtworkShape, artworkSize = currentArtworkSize,
-                onShapeChange = { }, onDoubleTapLeft = { }, onDoubleTapRight = { }, songId = song?.id
+                onShapeChange = { }, onDoubleTapLeft = { }, onDoubleTapRight = { }, songId = song?.id,
+                canSwipeNext = playerState.hasNext, canSwipePrevious = playerState.hasPrevious,
+                onDoubleTapLike = { if (!playerState.isLiked) actions.onToggleLike() }, seekOnDoubleTapSides = false
             )
         }
         Column(modifier = Modifier.weight(0.55f).fillMaxHeight().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {

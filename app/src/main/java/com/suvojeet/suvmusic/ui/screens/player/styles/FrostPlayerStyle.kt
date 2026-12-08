@@ -62,6 +62,7 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Speaker
 import androidx.compose.material.icons.rounded.Pause
@@ -116,6 +117,11 @@ import com.suvojeet.suvmusic.core.model.OutputDevice
 import com.suvojeet.suvmusic.core.model.PlayerState
 import com.suvojeet.suvmusic.core.model.SeekbarStyle
 import com.suvojeet.suvmusic.core.model.Song
+import com.suvojeet.suvmusic.core.model.SongSource
+import com.suvojeet.suvmusic.ui.screens.player.components.LikeBurst
+import com.suvojeet.suvmusic.ui.screens.player.components.rememberLikeBurstState
+import com.suvojeet.suvmusic.ui.screens.player.components.rememberSongSwipeState
+import com.suvojeet.suvmusic.ui.screens.player.components.songSwipe
 import com.suvojeet.suvmusic.data.repository.SponsorSegment
 import com.suvojeet.suvmusic.player.SleepTimerOption
 import com.suvojeet.suvmusic.ui.components.DominantColors
@@ -203,9 +209,14 @@ fun FrostPlayerStyle(
     val haptics = rememberHaptics()
     val loading = playerState.isLoading || isSwitchingMode
     val scope = rememberCoroutineScope()
-    var swipe by remember { mutableFloatStateOf(0f) }
-    val latestNext by rememberUpdatedState(actions.onNext)
-    val latestPrevious by rememberUpdatedState(actions.onPrevious)
+    val swipe = rememberSongSwipeState(
+        songId = song?.id,
+        canNext = playerState.hasNext,
+        canPrevious = playerState.hasPrevious,
+        onNext = actions.onNext,
+        onPrevious = actions.onPrevious
+    )
+    val likeBurst = rememberLikeBurstState()
     val latestLike by rememberUpdatedState(actions.onToggleLike)
     val liked by rememberUpdatedState(playerState.isLiked)
 
@@ -217,7 +228,7 @@ fun FrostPlayerStyle(
             url = song?.thumbnailUrl,
             dominantColors = dominantColors,
             coverSide = coverSide,
-            swipe = { swipe },
+            swipe = { swipe.offset },
             modifier = Modifier.fillMaxSize()
         )
 
@@ -226,41 +237,16 @@ fun FrostPlayerStyle(
                 .fillMaxWidth()
                 .aspectRatio(1f)
                 .pointerInput(Unit) {
-                    detectTapGestures(onDoubleTap = {
-                        if (!liked) {
-                            haptics.thump()
-                            latestLike()
-                        }
+                    detectTapGestures(onDoubleTap = { at ->
+                        likeBurst.fire(at)
+                        haptics.thump()
+                        if (!liked) latestLike()
                     })
                 }
-                .pointerInput(Unit) {
-                    val threshold = 96.dp.toPx()
-                    var total = 0f
-                    fun settle() {
-                        val from = swipe
-                        scope.launch {
-                            animate(from, 0f, animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy)) { v, _ -> swipe = v }
-                        }
-                    }
-                    detectHorizontalDragGestures(
-                        onDragStart = { total = 0f },
-                        onHorizontalDrag = { change, amount ->
-                            change.consume()
-                            total += amount
-                            swipe = total * 0.4f
-                        },
-                        onDragEnd = {
-                            when {
-                                total < -threshold -> latestNext()
-                                total > threshold -> latestPrevious()
-                            }
-                            settle()
-                        },
-                        onDragCancel = { settle() }
-                    )
-                }
+                .songSwipe(swipe)
         ) {
             M3ELoadingOverlay(isLoading = loading, dominantColors = dominantColors, modifier = Modifier.fillMaxSize())
+            LikeBurst(state = likeBurst, color = dominantColors.accent)
         }
 
         FrostGrabber(
@@ -269,6 +255,17 @@ fun FrostPlayerStyle(
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
         )
+
+        if (song?.source == SongSource.YOUTUBE) {
+            FrostModePill(
+                isVideoMode = playerState.isVideoMode,
+                onToggle = { haptics.tick(); actions.onToggleVideoMode() },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(top = 6.dp, end = 16.dp)
+            )
+        }
 
         Column(
             modifier = Modifier
@@ -877,6 +874,41 @@ private fun FrostPagesPill(onLyrics: () -> Unit, onQueue: () -> Unit) {
                 .background(Color.White.copy(alpha = 0.22f))
         )
         FrostPillHalf(Icons.AutoMirrored.Filled.QueueMusic, "Queue", onQueue)
+    }
+}
+
+@Composable
+private fun FrostModePill(isVideoMode: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .height(28.dp)
+            .clip(CircleShape)
+            .background(FrostFill)
+            .padding(2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        FrostModeHalf(Icons.Default.Headphones, "Song", active = !isVideoMode) { if (isVideoMode) onToggle() }
+        FrostModeHalf(Icons.Default.OndemandVideo, "Video", active = isVideoMode) { if (!isVideoMode) onToggle() }
+    }
+}
+
+@Composable
+private fun FrostModeHalf(icon: ImageVector, label: String, active: Boolean, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val lit by animateFloatAsState(if (active || pressed) 1f else 0f, tween(220), label = "frostModeLit")
+    Row(
+        modifier = Modifier
+            .fillMaxHeight()
+            .clip(CircleShape)
+            .background(FrostFillLit.copy(alpha = FrostFillLit.alpha * lit))
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = if (active) FrostInk else FrostSoft, modifier = Modifier.size(13.dp))
+        Spacer(Modifier.width(5.dp))
+        Text(label, color = if (active) FrostInk else FrostSoft, fontSize = 11.sp, fontWeight = FontWeight.Bold)
     }
 }
 

@@ -47,6 +47,8 @@ import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Lyrics
@@ -92,6 +94,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
@@ -106,6 +109,12 @@ import com.suvojeet.suvmusic.core.model.PlayerState
 import com.suvojeet.suvmusic.core.model.RepeatMode
 import com.suvojeet.suvmusic.core.model.SeekbarStyle
 import com.suvojeet.suvmusic.core.model.Song
+import com.suvojeet.suvmusic.core.model.SongSource
+import com.suvojeet.suvmusic.ui.screens.player.components.LikeBurst
+import com.suvojeet.suvmusic.ui.screens.player.components.SongSwipeState
+import com.suvojeet.suvmusic.ui.screens.player.components.rememberLikeBurstState
+import com.suvojeet.suvmusic.ui.screens.player.components.rememberSongSwipeState
+import com.suvojeet.suvmusic.ui.screens.player.components.songSwipe
 import com.suvojeet.suvmusic.data.repository.SponsorSegment
 import com.suvojeet.suvmusic.player.SleepTimerOption
 import com.suvojeet.suvmusic.ui.components.DominantColors
@@ -222,6 +231,14 @@ fun OrbitPlayerStyle(
     val accent = dominantColors.accent
 
     var dragProgress by remember { mutableStateOf<Float?>(null) }
+    val likeBurst = rememberLikeBurstState()
+    val swipe = rememberSongSwipeState(
+        songId = song?.id,
+        canNext = playerState.hasNext,
+        canPrevious = playerState.hasPrevious,
+        onNext = actions.onNext,
+        onPrevious = actions.onPrevious
+    )
     val latestDuration by rememberUpdatedState(durationProvider)
     val latestSeek by rememberUpdatedState(actions.onSeekTo)
 
@@ -275,9 +292,22 @@ fun OrbitPlayerStyle(
                 isRotatingEnabled = isRotatingEnabled,
                 loading = loading,
                 dominantColors = dominantColors,
-                onNext = actions.onNext,
-                onPrevious = actions.onPrevious,
-                onDoubleTap = handleDoubleTapSeek,
+                swipe = swipe,
+                onDoubleTap = { at, discSize ->
+                    val third = discSize.width / 3f
+                    if (at.x in third..(third * 2)) {
+                        likeBurst.fire(
+                            Offset(
+                                geometry.center.x - geometry.radius + at.x,
+                                geometry.center.y - geometry.radius + at.y
+                            )
+                        )
+                        haptics.thump()
+                        if (!playerState.isLiked) actions.onToggleLike()
+                    } else {
+                        handleDoubleTapSeek(at.x > discSize.width / 2)
+                    }
+                },
                 modifier = Modifier
                     .offset(
                         x = with(density) { (geometry.center.x - geometry.radius).toDp() },
@@ -285,6 +315,8 @@ fun OrbitPlayerStyle(
                     )
                     .size(with(density) { (geometry.radius * 2).toDp() })
             )
+
+            LikeBurst(state = likeBurst, color = accent)
 
             OrbitRim(
                 geometry = geometry,
@@ -298,6 +330,10 @@ fun OrbitPlayerStyle(
             OrbitTopBar(
                 albumName = song?.album,
                 ink = ink,
+                accent = accent,
+                showModeSwitch = song?.source == SongSource.YOUTUBE,
+                isVideoMode = playerState.isVideoMode,
+                onToggleVideo = { haptics.tick(); actions.onToggleVideoMode() },
                 onBack = actions.onBack,
                 onMore = onShowActions
             )
@@ -382,9 +418,8 @@ private fun OrbitArtwork(
     isRotatingEnabled: Boolean,
     loading: Boolean,
     dominantColors: DominantColors,
-    onNext: () -> Unit,
-    onPrevious: () -> Unit,
-    onDoubleTap: (Boolean) -> Unit,
+    swipe: SongSwipeState,
+    onDoubleTap: (Offset, IntSize) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -399,58 +434,29 @@ private fun OrbitArtwork(
         if (!isRotatingEnabled) spin.animateTo(0f, spring(stiffness = Spring.StiffnessVeryLow))
     }
 
-    val scope = rememberCoroutineScope()
-    var swipe by remember { mutableFloatStateOf(0f) }
     val breathe by animateFloatAsState(
         targetValue = if (isPlaying) 1f else 0.94f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
         label = "orbitBreathe"
     )
-    val latestNext by rememberUpdatedState(onNext)
-    val latestPrevious by rememberUpdatedState(onPrevious)
     val latestDoubleTap by rememberUpdatedState(onDoubleTap)
 
     Box(
         modifier = modifier
+            .pointerInput(Unit) {
+                detectTapGestures(onDoubleTap = { latestDoubleTap(it, size) })
+            }
+            .songSwipe(swipe)
             .graphicsLayer {
-                scaleX = breathe
-                scaleY = breathe
-                translationX = swipe
-                rotationZ = spin.value
+                val o = swipe.offset
+                val shrink = 1f - (kotlin.math.abs(o) / size.width).coerceIn(0f, 1f) * 0.12f
+                scaleX = breathe * shrink
+                scaleY = breathe * shrink
+                translationX = o * 0.75f
+                rotationZ = spin.value + o / size.width * 140f
             }
             .clip(CircleShape)
             .background(dominantColors.primary)
-            .pointerInput(Unit) {
-                detectTapGestures(onDoubleTap = { latestDoubleTap(it.x > size.width / 2) })
-            }
-            .pointerInput(Unit) {
-                val threshold = 96.dp.toPx()
-                var total = 0f
-                fun settle() {
-                    val from = swipe
-                    scope.launch {
-                        animate(from, 0f, animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy)) { value, _ ->
-                            swipe = value
-                        }
-                    }
-                }
-                detectHorizontalDragGestures(
-                    onDragStart = { total = 0f },
-                    onHorizontalDrag = { change, amount ->
-                        change.consume()
-                        total += amount
-                        swipe = total * 0.35f
-                    },
-                    onDragEnd = {
-                        when {
-                            total < -threshold -> latestNext()
-                            total > threshold -> latestPrevious()
-                        }
-                        settle()
-                    },
-                    onDragCancel = { settle() }
-                )
-            }
     ) {
         AnimatedContent(
             targetState = song?.thumbnailUrl,
@@ -536,6 +542,10 @@ private fun OrbitRim(
 private fun OrbitTopBar(
     albumName: String?,
     ink: Color,
+    accent: Color,
+    showModeSwitch: Boolean,
+    isVideoMode: Boolean,
+    onToggleVideo: () -> Unit,
     onBack: () -> Unit,
     onMore: () -> Unit
 ) {
@@ -565,7 +575,70 @@ private fun OrbitTopBar(
                     .padding(horizontal = 12.dp, vertical = 6.dp)
             )
         }
+        if (showModeSwitch) {
+            OrbitModeSwitch(isVideoMode = isVideoMode, ink = ink, accent = accent, onToggle = onToggleVideo)
+            Spacer(Modifier.width(8.dp))
+        }
         OrbitGlassButton(Icons.Default.MoreVert, "More", ink, onMore)
+    }
+}
+
+@Composable
+private fun OrbitModeSwitch(
+    isVideoMode: Boolean,
+    ink: Color,
+    accent: Color,
+    onToggle: () -> Unit
+) {
+    val slot = 36.dp
+    val dotX by animateDpAsState(
+        targetValue = if (isVideoMode) slot else 0.dp,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+        label = "orbitModeDot"
+    )
+    Box(
+        modifier = Modifier
+            .height(42.dp)
+            .clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.28f))
+            .padding(3.dp)
+    ) {
+        Box(
+            Modifier
+                .offset(x = dotX)
+                .size(slot)
+                .clip(CircleShape)
+                .background(accent.copy(alpha = 0.32f))
+        )
+        Row {
+            OrbitModeSlot(Icons.Default.Headphones, "Song", !isVideoMode, ink, slot) { if (isVideoMode) onToggle() }
+            OrbitModeSlot(Icons.Default.OndemandVideo, "Video", isVideoMode, ink, slot) { if (!isVideoMode) onToggle() }
+        }
+    }
+}
+
+@Composable
+private fun OrbitModeSlot(
+    icon: ImageVector,
+    description: String,
+    active: Boolean,
+    ink: Color,
+    size: Dp,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            icon,
+            contentDescription = description,
+            tint = if (active) ink else ink.copy(alpha = 0.55f),
+            modifier = Modifier.size(19.dp)
+        )
     }
 }
 

@@ -49,6 +49,7 @@ import com.suvojeet.suvmusic.core.model.ArtworkSize
 import com.suvojeet.suvmusic.ui.screens.player.components.ModernQueueView
 import com.suvojeet.suvmusic.ui.screens.player.components.QueuePlayerHeader
 import com.suvojeet.suvmusic.ui.screens.player.components.SongInfoSection
+import com.suvojeet.suvmusic.ui.screens.player.components.playerRecede
 import com.suvojeet.suvmusic.ui.components.VideoErrorDialog
 import com.suvojeet.suvmusic.ui.screens.player.components.TimeLabelsWithQuality
 import com.suvojeet.suvmusic.ui.screens.player.components.VolumeControl
@@ -664,7 +665,23 @@ fun PlayerScreen(
                     }
                 )
             } else {
-                playerMainContent()
+                val sheetOpen = !playerState.isVideoMode && when (activeOverlay) {
+                    is PlayerOverlay.Actions, PlayerOverlay.SleepTimer, PlayerOverlay.OutputDevice,
+                    PlayerOverlay.PlaybackSpeed, PlayerOverlay.Equalizer -> true
+                    else -> false
+                }
+                val recede by androidx.compose.animation.core.animateFloatAsState(
+                    targetValue = if (sheetOpen) 1f else 0f,
+                    animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.86f, stiffness = 320f),
+                    label = "playerRecede"
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .playerRecede(playerStyle) { recede }
+                ) {
+                    playerMainContent()
+                }
             }
 
             // Modals and non-pane overlays (always floating)

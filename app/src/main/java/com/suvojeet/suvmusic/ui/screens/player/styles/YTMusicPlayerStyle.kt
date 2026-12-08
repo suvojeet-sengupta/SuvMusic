@@ -246,6 +246,8 @@ private fun YTMusicPortraitContent(
                                 isPlaying = playerState.isPlaying, isRotatingEnabled = isRotatingEnabled,
                                 onSwipeLeft = actions.onNext, onSwipeRight = actions.onPrevious, initialShape = currentArtworkShape, artworkSize = currentArtworkSize,
                                 onShapeChange = onShapeChange, onDoubleTapLeft = { handleDoubleTapSeek(false) }, onDoubleTapRight = { handleDoubleTapSeek(true) }, songId = song?.id,
+                                canSwipeNext = playerState.hasNext, canSwipePrevious = playerState.hasPrevious,
+                                onDoubleTapLike = { if (!playerState.isLiked) actions.onToggleLike() },
                                 modifier = Modifier.fillMaxSize()
                             )
                             
@@ -391,7 +393,9 @@ private fun YTMusicLandscapeContent(
                             imageUrl = song?.thumbnailUrl, title = song?.title, dominantColors = dominantColors, isLoading = combinedLoading,
                             isPlaying = playerState.isPlaying, isRotatingEnabled = isRotatingEnabled,
                             onSwipeLeft = actions.onNext, onSwipeRight = actions.onPrevious, initialShape = currentArtworkShape, artworkSize = currentArtworkSize,
-                            onShapeChange = onShapeChange, onDoubleTapLeft = { handleDoubleTapSeek(false) }, onDoubleTapRight = { handleDoubleTapSeek(true) }, songId = song?.id
+                            onShapeChange = onShapeChange, onDoubleTapLeft = { handleDoubleTapSeek(false) }, onDoubleTapRight = { handleDoubleTapSeek(true) }, songId = song?.id,
+                                canSwipeNext = playerState.hasNext, canSwipePrevious = playerState.hasPrevious,
+                                onDoubleTapLike = { if (!playerState.isLiked) actions.onToggleLike() }
                         )
                         
                         ErrorOverlay(playerState.error, dominantColors, actions, song)
