@@ -1148,12 +1148,20 @@ fun LyricsList(
     val isDragged by listState.interactionSource.collectIsDraggedAsState()
     var lastUserInteractionTime by remember { mutableLongStateOf(0L) }
     var isAutoScrolling by remember { mutableStateOf(false) }
+    var isReading by remember { mutableStateOf(false) }
 
-    // Track user interaction
     LaunchedEffect(isDragged, listState.isScrollInProgress) {
         if (isDragged || (listState.isScrollInProgress && !isAutoScrolling)) {
             lastUserInteractionTime = System.currentTimeMillis()
+            isReading = true
         }
+    }
+
+    LaunchedEffect(lyrics) {
+        lastUserInteractionTime = 0L
+        isReading = false
+        activeLineIndex = -1
+        runCatching { listState.scrollToItem(0) }
     }
 
     val latestTimeProvider by rememberUpdatedState(currentTimeProvider)
@@ -1186,10 +1194,20 @@ fun LyricsList(
         snapshotFlow { lyrics.lines.indexOfLast { it.startTimeMs <= latestTimeProvider() } }
             .distinctUntilChanged()
             .collectLatest { index ->
-                if (index < 0) return@collectLatest
                 activeLineIndex = index
                 val sinceTouch = System.currentTimeMillis() - lastUserInteractionTime
-                if (sinceTouch > 4000) {
+                if (sinceTouch <= 4000) return@collectLatest
+                isReading = false
+                if (index < 0) {
+                    if (lyrics.lines.isNotEmpty()) {
+                        isAutoScrolling = true
+                        try {
+                            runCatching { listState.animateScrollToItem(0) }
+                        } finally {
+                            isAutoScrolling = false
+                        }
+                    }
+                } else {
                     runCatching { glideTo(index) }
                 }
             }
@@ -1256,7 +1274,7 @@ fun LyricsList(
                 )
 
                 val blurRadius by animateFloatAsState(
-                    targetValue = if (isActive || isSelectionMode || !lyrics.isSynced || activeLineIndex == -1) 0f else blurIntensity,
+                    targetValue = if (isActive || isSelectionMode || isReading || !lyrics.isSynced || activeLineIndex == -1) 0f else blurIntensity,
                     animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow),
                     label = "blur"
                 )
@@ -1435,7 +1453,8 @@ fun LyricsList(
                             } catch (e: Exception) {
                                 // Ignore transient layout races
                             } finally {
-                                lastUserInteractionTime = 0L // resume normal auto-scroll
+                                lastUserInteractionTime = 0L
+                                isReading = false
                             }
                         }
                     }
