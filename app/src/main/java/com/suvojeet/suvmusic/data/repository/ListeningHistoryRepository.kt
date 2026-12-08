@@ -274,6 +274,25 @@ class ListeningHistoryRepository @Inject constructor(
         return out.values.toList()
     }
 
+    /** Songs liked on this device, most recently played first. */
+    suspend fun getLocallyLikedSongs(): List<Song> =
+        listeningHistoryDao.getAllHistory()
+            .filter { it.isLiked }
+            .sortedByDescending { it.lastPlayed }
+            .map { row ->
+                Song(
+                    id = row.songId,
+                    title = row.songTitle,
+                    artist = row.artist,
+                    album = row.album,
+                    duration = row.duration,
+                    thumbnailUrl = row.thumbnailUrl,
+                    source = sourceOf(row.source),
+                    localUri = row.localUri,
+                    artistId = row.artistId
+                )
+            }
+
     private fun sourceOf(name: String): com.suvojeet.suvmusic.core.model.SongSource =
         runCatching { com.suvojeet.suvmusic.core.model.SongSource.valueOf(name) }
             .getOrDefault(com.suvojeet.suvmusic.core.model.SongSource.YOUTUBE)

@@ -60,6 +60,8 @@ import javax.inject.Inject
 
 import com.suvojeet.suvmusic.discord.DiscordManager
 
+private const val LIKED_PLAYLIST_ID = "LM"
+
 class PlayerViewModel @Inject constructor(
     private val musicPlayer: MusicPlayer,
     private val downloadRepository: DownloadRepository,
@@ -277,6 +279,7 @@ class PlayerViewModel @Inject constructor(
     @Volatile private var automixEnabled: Boolean = true
 
     init {
+        backfillLocalLikes()
         observeCurrentSong()
         observeDownloads()
         observeDownloadStateConsistency()
@@ -1404,14 +1407,45 @@ class PlayerViewModel @Inject constructor(
             // Use the song-aware variant so songs that haven't been played yet
             // (queue / search results) still get a persistent like row.
             listeningHistoryRepository.markSongAsLiked(song, newLikeState)
+            updateLikedPlaylist(song, newLikeState, isSignedIn)
+        }
+    }
 
-            if (isSignedIn) {
-                if (newLikeState) {
-                    if (youTubeRepository.isOnline()) {
-                        youTubeRepository.getLikedMusic(fetchAll = false)
+    /**
+     * Keeps the Liked songs playlist in step with the heart. Signed out, it is the only
+     * copy of the user's likes, so every change lands there directly, newest first.
+     * Signed in, a like is only added once the playlist has been synced from YouTube;
+     * an empty cache is filled by a sync instead, so it never shows just the one song.
+     */
+    private suspend fun updateLikedPlaylist(song: Song, liked: Boolean, isSignedIn: Boolean) {
+        withContext(Dispatchers.IO) {
+            runCatching {
+                if (!liked) {
+                    libraryRepository.removeSongFromPlaylist(LIKED_PLAYLIST_ID, song.id)
+                    return@runCatching
+                }
+                val cached = libraryRepository.getCachedPlaylistSongs(LIKED_PLAYLIST_ID)
+                when {
+                    cached.any { it.id == song.id } -> Unit
+                    isSignedIn && cached.isEmpty() -> {
+                        if (youTubeRepository.isOnline()) youTubeRepository.getLikedMusic(fetchAll = false)
                     }
-                } else {
-                    youTubeRepository.removeFromLikedCache(song.id)
+                    else -> libraryRepository.replacePlaylistSongs(LIKED_PLAYLIST_ID, listOf(song) + cached)
+                }
+            }.onFailure { android.util.Log.w("PlayerViewModel", "Liked playlist update failed", it) }
+        }
+    }
+
+    /** Brings likes made while signed out, before the playlist existed, into Liked songs once. */
+    private fun backfillLocalLikes() {
+        viewModelScope.launch(Dispatchers.IO) {
+            if (sessionManager.isLoggedIn()) return@launch
+            runCatching {
+                val cached = libraryRepository.getCachedPlaylistSongs(LIKED_PLAYLIST_ID)
+                val cachedIds = cached.mapTo(HashSet()) { it.id }
+                val missing = listeningHistoryRepository.getLocallyLikedSongs().filter { it.id !in cachedIds }
+                if (missing.isNotEmpty()) {
+                    libraryRepository.replacePlaylistSongs(LIKED_PLAYLIST_ID, cached + missing)
                 }
             }
         }

@@ -648,7 +648,7 @@ class RecommendationEngine @Inject constructor(
                 val seedIds = if (isLoggedIn) {
                     profile.recentSongIds.take(5)
                 } else {
-                    (profile.recentSongIds.take(4) + profile.topPlayedSongIds.take(3)).distinct()
+                    (profile.recentSongIds.take(3) + profile.likedSongIds.shuffled().take(3) + profile.topPlayedSongIds.take(2)).distinct()
                 }
                 if (seedIds.isNotEmpty()) {
                     coroutineScope {
@@ -1096,6 +1096,15 @@ class RecommendationEngine @Inject constructor(
     )
 
     /**
+     * Without a YouTube account there is no server-side taste signal, so local likes are
+     * the strongest thing the user has told us: liked songs and their artists count double.
+     */
+    private val signedOutWeights = scoringWeights.copyOf().also {
+        it[4] = 0.24f
+        it[5] = 0.16f
+    }
+
+    /**
      * Score and rank candidates using the native SIMD engine (with Kotlin fallback).
      *
      * Pipeline:
@@ -1118,6 +1127,7 @@ class RecommendationEngine @Inject constructor(
         if (filtered.isEmpty()) return emptyList()
 
         val N = filtered.size
+        val weights = if (youTubeRepository.isLoggedIn()) scoringWeights else signedOutWeights
 
         // Step 2: Compute variety penalties (order-dependent, must be sequential)
         val artistCounts = mutableMapOf<String, Int>()
@@ -1137,7 +1147,7 @@ class RecommendationEngine @Inject constructor(
         // Step 4: Try native scoring
         if (nativeScorer.isNativeAvailable()) {
             val result = scoreWithNative(
-                filtered, profile, currentHour, varietyPenalties,
+                filtered, profile, weights, currentHour, varietyPenalties,
                 genreSimilarities, recentGenreSimilarities, skipGenreSimilarities
             )
             if (result != null) return result
@@ -1145,7 +1155,7 @@ class RecommendationEngine @Inject constructor(
 
         // Step 5: Kotlin fallback
         return scoreWithKotlin(
-            filtered, profile, currentHour, varietyPenalties,
+            filtered, profile, weights, currentHour, varietyPenalties,
             genreSimilarities, recentGenreSimilarities, skipGenreSimilarities
         )
     }
@@ -1156,6 +1166,7 @@ class RecommendationEngine @Inject constructor(
     private fun scoreWithNative(
         candidates: List<Song>,
         profile: UserTasteProfile,
+        weights: FloatArray,
         currentHour: Int,
         varietyPenalties: FloatArray,
         genreSims: FloatArray,
@@ -1199,7 +1210,7 @@ class RecommendationEngine @Inject constructor(
         val topIndices = nativeScorer.scoreCandidates(
             features = features,
             numCandidates = N,
-            weights = scoringWeights,
+            weights = weights,
             topK = N // Return all, sorted
         ) ?: return null
 
@@ -1212,6 +1223,7 @@ class RecommendationEngine @Inject constructor(
     private fun scoreWithKotlin(
         candidates: List<Song>,
         profile: UserTasteProfile,
+        weights: FloatArray,
         currentHour: Int,
         varietyPenalties: FloatArray,
         genreSims: FloatArray,
@@ -1220,7 +1232,7 @@ class RecommendationEngine @Inject constructor(
     ): List<Song> {
         data class ScoredSong(val song: Song, val score: Float)
 
-        val w = scoringWeights
+        val w = weights
 
         val scored = candidates.mapIndexed { i, song ->
             val artistKey = song.artist.trim().lowercase()
