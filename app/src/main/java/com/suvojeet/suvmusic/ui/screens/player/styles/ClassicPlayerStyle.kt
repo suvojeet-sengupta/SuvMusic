@@ -54,6 +54,7 @@ import com.suvojeet.suvmusic.core.model.SeekbarStyle
 import com.suvojeet.suvmusic.core.model.ArtworkShape
 import com.suvojeet.suvmusic.core.model.ArtworkSize
 import com.suvojeet.suvmusic.ui.screens.player.PlayerScreenActions
+import com.suvojeet.suvmusic.ui.screens.player.components.neighbourArtwork
 import com.suvojeet.suvmusic.ui.screens.player.components.*
 import com.suvojeet.suvmusic.ui.theme.SquircleShape
 import com.suvojeet.suvmusic.util.dpadFocusable
@@ -229,9 +230,10 @@ private fun ClassicPortraitContent(
                             AlbumArtwork(
                                 imageUrl = song?.thumbnailUrl, title = song?.title, dominantColors = dominantColors, isLoading = combinedLoading,
                                 isPlaying = playerState.isPlaying, isRotatingEnabled = isRotatingEnabled,
-                                onSwipeLeft = actions.onNext, onSwipeRight = actions.onPrevious, initialShape = currentArtworkShape, artworkSize = currentArtworkSize,
+                                onSwipeLeft = actions.onSwipeNext, onSwipeRight = actions.onSwipePrevious, initialShape = currentArtworkShape, artworkSize = currentArtworkSize,
                                 onShapeChange = onShapeChange, onDoubleTapLeft = { handleDoubleTapSeek(false) }, onDoubleTapRight = { handleDoubleTapSeek(true) }, songId = song?.id,
                                 canSwipeNext = playerState.hasNext, canSwipePrevious = playerState.hasPrevious,
+                                nextArtworkUrl = playerState.neighbourArtwork(1), previousArtworkUrl = playerState.neighbourArtwork(-1),
                                 onDoubleTapLike = { if (!playerState.isLiked) actions.onToggleLike() },
                                 modifier = Modifier.fillMaxSize()
                             )
@@ -309,9 +311,10 @@ private fun ClassicLandscapeContent(
             AlbumArtwork(
                 imageUrl = song?.thumbnailUrl, title = song?.title, dominantColors = dominantColors, isLoading = combinedLoading,
                 isPlaying = playerState.isPlaying, isRotatingEnabled = isRotatingEnabled,
-                onSwipeLeft = actions.onNext, onSwipeRight = actions.onPrevious, initialShape = currentArtworkShape, artworkSize = currentArtworkSize,
+                onSwipeLeft = actions.onSwipeNext, onSwipeRight = actions.onSwipePrevious, initialShape = currentArtworkShape, artworkSize = currentArtworkSize,
                 onShapeChange = { }, onDoubleTapLeft = { }, onDoubleTapRight = { }, songId = song?.id,
                 canSwipeNext = playerState.hasNext, canSwipePrevious = playerState.hasPrevious,
+                                nextArtworkUrl = playerState.neighbourArtwork(1), previousArtworkUrl = playerState.neighbourArtwork(-1),
                 onDoubleTapLike = { if (!playerState.isLiked) actions.onToggleLike() }, seekOnDoubleTapSides = false
             )
         }
@@ -395,50 +398,11 @@ private fun ClassicTopBar(
             contentAlignment = Alignment.Center
         ) {
             if (isYouTubeSong) {
-                // Icon-only pill switcher: Audio / Video
-                Row(
-                    modifier = Modifier
-                        .wrapContentSize()
-                        .clip(CircleShape)
-                        .background(dominantColors.onBackground.copy(alpha = 0.12f))
-                        .padding(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    // Audio Mode Button
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(if (!isVideoMode) dominantColors.onBackground.copy(alpha = 0.18f) else Color.Transparent)
-                            .clickable { if (isVideoMode) onVideoToggle() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Headphones,
-                            contentDescription = "Audio Mode",
-                            tint = if (!isVideoMode) dominantColors.onBackground else dominantColors.onBackground.copy(alpha = 0.55f),
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-
-                    // Video Mode Button
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(if (isVideoMode) dominantColors.onBackground.copy(alpha = 0.18f) else Color.Transparent)
-                            .clickable { if (!isVideoMode) onVideoToggle() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.OndemandVideo,
-                            contentDescription = "Video Mode",
-                            tint = if (isVideoMode) dominantColors.onBackground else dominantColors.onBackground.copy(alpha = 0.55f),
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
+                com.suvojeet.suvmusic.ui.screens.player.components.MediaModeSwitch(
+                    isVideoMode = isVideoMode,
+                    ink = dominantColors.onBackground,
+                    onToggle = onVideoToggle
+                )
             } else {
                 Text(
                     text = "NOW PLAYING",

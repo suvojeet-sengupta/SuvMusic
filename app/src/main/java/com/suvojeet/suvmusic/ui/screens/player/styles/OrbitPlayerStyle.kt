@@ -1,6 +1,8 @@
 package com.suvojeet.suvmusic.ui.screens.player.styles
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
@@ -110,8 +112,11 @@ import com.suvojeet.suvmusic.core.model.RepeatMode
 import com.suvojeet.suvmusic.core.model.SeekbarStyle
 import com.suvojeet.suvmusic.core.model.Song
 import com.suvojeet.suvmusic.core.model.SongSource
+import com.suvojeet.suvmusic.ui.screens.player.components.AmbientVideoCard
 import com.suvojeet.suvmusic.ui.screens.player.components.LikeBurst
+import com.suvojeet.suvmusic.ui.screens.player.components.MediaModeSwitch
 import com.suvojeet.suvmusic.ui.screens.player.components.SongSwipeState
+import com.suvojeet.suvmusic.ui.screens.player.components.neighbourArtwork
 import com.suvojeet.suvmusic.ui.screens.player.components.rememberLikeBurstState
 import com.suvojeet.suvmusic.ui.screens.player.components.rememberSongSwipeState
 import com.suvojeet.suvmusic.ui.screens.player.components.songSwipe
@@ -210,7 +215,7 @@ fun OrbitPlayerStyle(
     aiStatus: String? = null,
     windowSizeClass: WindowSizeClass? = null
 ) {
-    if (useWideLayout || (playerState.isVideoMode && player != null)) {
+    if (useWideLayout) {
         ClassicPlayerStyle(
             song, playerState, playbackInfo, dominantColors, currentArtworkShape, currentArtworkSize,
             currentSeekbarStyle, sponsorSegments, audioArEnabled, isRotatingEnabled, player,
@@ -232,12 +237,16 @@ fun OrbitPlayerStyle(
 
     var dragProgress by remember { mutableStateOf<Float?>(null) }
     val likeBurst = rememberLikeBurstState()
+    val nextArt = playerState.neighbourArtwork(1)
+    val previousArt = playerState.neighbourArtwork(-1)
     val swipe = rememberSongSwipeState(
         songId = song?.id,
         canNext = playerState.hasNext,
         canPrevious = playerState.hasPrevious,
-        onNext = actions.onNext,
-        onPrevious = actions.onPrevious
+        onNext = actions.onSwipeNext,
+        onPrevious = actions.onSwipePrevious,
+        peekNext = nextArt != null,
+        peekPrevious = previousArt != null
     )
     val latestDuration by rememberUpdatedState(durationProvider)
     val latestSeek by rememberUpdatedState(actions.onSeekTo)
@@ -286,6 +295,34 @@ fun OrbitPlayerStyle(
                     }
                 }
         ) {
+            val showVideo = playerState.isVideoMode && player != null && !isFullScreen
+            AnimatedContent(
+                targetState = showVideo,
+                transitionSpec = {
+                    (fadeIn(tween(420)) + scaleIn(tween(420), initialScale = 0.88f)) togetherWith
+                        (fadeOut(tween(260)) + scaleOut(tween(260), targetScale = 0.92f))
+                },
+                label = "orbitVideo",
+                modifier = Modifier
+                    .offset(
+                        x = with(density) { (geometry.center.x - geometry.radius).toDp() },
+                        y = with(density) { (geometry.center.y - geometry.radius).toDp() }
+                    )
+                    .size(with(density) { (geometry.radius * 2).toDp() })
+            ) { video ->
+              if (video && player != null) {
+                AmbientVideoCard(
+                    player = player,
+                    onClick = { onSetFullScreen(true) },
+                    modifier = Modifier.fillMaxSize(),
+                    showFullscreenIcon = true
+                ) {
+                    M3ELoadingOverlay(isLoading = loading, dominantColors = dominantColors, modifier = Modifier.fillMaxSize())
+                }
+              } else {
+            Box(Modifier.fillMaxSize()) {
+            nextArt?.let { OrbitPeekDisc(it, forNext = true, swipe = swipe, base = dominantColors.primary) }
+            previousArt?.let { OrbitPeekDisc(it, forNext = false, swipe = swipe, base = dominantColors.primary) }
             OrbitArtwork(
                 song = song,
                 isPlaying = playerState.isPlaying,
@@ -308,13 +345,11 @@ fun OrbitPlayerStyle(
                         handleDoubleTapSeek(at.x > discSize.width / 2)
                     }
                 },
-                modifier = Modifier
-                    .offset(
-                        x = with(density) { (geometry.center.x - geometry.radius).toDp() },
-                        y = with(density) { (geometry.center.y - geometry.radius).toDp() }
-                    )
-                    .size(with(density) { (geometry.radius * 2).toDp() })
+                modifier = Modifier.fillMaxSize()
             )
+            }
+              }
+            }
 
             LikeBurst(state = likeBurst, color = accent)
 
@@ -412,6 +447,36 @@ fun OrbitPlayerStyle(
 }
 
 @Composable
+private fun OrbitPeekDisc(url: String, forNext: Boolean, swipe: SongSwipeState, base: Color) {
+    val context = LocalContext.current
+    val request = remember(url) { ImageRequest.Builder(context).data(url).crossfade(true).build() }
+    AsyncImage(
+        model = request,
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                val o = swipe.offset
+                if (if (forNext) o >= -1f else o <= 1f) {
+                    alpha = 0f
+                    return@graphicsLayer
+                }
+                val p = swipe.peekOffset(forNext)
+                val approach = 1f - (kotlin.math.abs(p) / (swipe.width + 1f)).coerceIn(0f, 1f)
+                val s = 0.88f + 0.12f * approach
+                translationX = p * 0.75f
+                scaleX = s
+                scaleY = s
+                rotationZ = p / size.width * 140f
+                shape = CircleShape
+                clip = true
+            }
+            .background(base)
+    )
+}
+
+@Composable
 private fun OrbitArtwork(
     song: Song?,
     isPlaying: Boolean,
@@ -461,7 +526,11 @@ private fun OrbitArtwork(
         AnimatedContent(
             targetState = song?.thumbnailUrl,
             transitionSpec = {
-                (fadeIn(tween(420)) + scaleIn(tween(420), initialScale = 1.06f)) togetherWith fadeOut(tween(300))
+                if (kotlin.math.abs(swipe.offset) > 1f) {
+                    EnterTransition.None togetherWith ExitTransition.None
+                } else {
+                    (fadeIn(tween(420)) + scaleIn(tween(420), initialScale = 1.06f)) togetherWith fadeOut(tween(300))
+                }
             },
             label = "orbitArt"
         ) { url ->
@@ -576,69 +645,10 @@ private fun OrbitTopBar(
             )
         }
         if (showModeSwitch) {
-            OrbitModeSwitch(isVideoMode = isVideoMode, ink = ink, accent = accent, onToggle = onToggleVideo)
+            MediaModeSwitch(isVideoMode = isVideoMode, ink = ink, onToggle = onToggleVideo, height = 42.dp)
             Spacer(Modifier.width(8.dp))
         }
         OrbitGlassButton(Icons.Default.MoreVert, "More", ink, onMore)
-    }
-}
-
-@Composable
-private fun OrbitModeSwitch(
-    isVideoMode: Boolean,
-    ink: Color,
-    accent: Color,
-    onToggle: () -> Unit
-) {
-    val slot = 36.dp
-    val dotX by animateDpAsState(
-        targetValue = if (isVideoMode) slot else 0.dp,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
-        label = "orbitModeDot"
-    )
-    Box(
-        modifier = Modifier
-            .height(42.dp)
-            .clip(CircleShape)
-            .background(Color.Black.copy(alpha = 0.28f))
-            .padding(3.dp)
-    ) {
-        Box(
-            Modifier
-                .offset(x = dotX)
-                .size(slot)
-                .clip(CircleShape)
-                .background(accent.copy(alpha = 0.32f))
-        )
-        Row {
-            OrbitModeSlot(Icons.Default.Headphones, "Song", !isVideoMode, ink, slot) { if (isVideoMode) onToggle() }
-            OrbitModeSlot(Icons.Default.OndemandVideo, "Video", isVideoMode, ink, slot) { if (!isVideoMode) onToggle() }
-        }
-    }
-}
-
-@Composable
-private fun OrbitModeSlot(
-    icon: ImageVector,
-    description: String,
-    active: Boolean,
-    ink: Color,
-    size: Dp,
-    onClick: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .size(size)
-            .clip(CircleShape)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            icon,
-            contentDescription = description,
-            tint = if (active) ink else ink.copy(alpha = 0.55f),
-            modifier = Modifier.size(19.dp)
-        )
     }
 }
 

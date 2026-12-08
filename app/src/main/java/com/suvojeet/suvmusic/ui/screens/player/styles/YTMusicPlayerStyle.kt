@@ -51,6 +51,7 @@ import com.suvojeet.suvmusic.core.model.SeekbarStyle
 import com.suvojeet.suvmusic.core.model.ArtworkShape
 import com.suvojeet.suvmusic.core.model.ArtworkSize
 import com.suvojeet.suvmusic.ui.screens.player.PlayerScreenActions
+import com.suvojeet.suvmusic.ui.screens.player.components.neighbourArtwork
 import com.suvojeet.suvmusic.ui.screens.player.components.*
 
 @Composable
@@ -244,9 +245,10 @@ private fun YTMusicPortraitContent(
                             AlbumArtwork(
                                 imageUrl = song?.thumbnailUrl, title = song?.title, dominantColors = dominantColors, isLoading = combinedLoading,
                                 isPlaying = playerState.isPlaying, isRotatingEnabled = isRotatingEnabled,
-                                onSwipeLeft = actions.onNext, onSwipeRight = actions.onPrevious, initialShape = currentArtworkShape, artworkSize = currentArtworkSize,
+                                onSwipeLeft = actions.onSwipeNext, onSwipeRight = actions.onSwipePrevious, initialShape = currentArtworkShape, artworkSize = currentArtworkSize,
                                 onShapeChange = onShapeChange, onDoubleTapLeft = { handleDoubleTapSeek(false) }, onDoubleTapRight = { handleDoubleTapSeek(true) }, songId = song?.id,
                                 canSwipeNext = playerState.hasNext, canSwipePrevious = playerState.hasPrevious,
+                                nextArtworkUrl = playerState.neighbourArtwork(1), previousArtworkUrl = playerState.neighbourArtwork(-1),
                                 onDoubleTapLike = { if (!playerState.isLiked) actions.onToggleLike() },
                                 modifier = Modifier.fillMaxSize()
                             )
@@ -392,9 +394,10 @@ private fun YTMusicLandscapeContent(
                         AlbumArtwork(
                             imageUrl = song?.thumbnailUrl, title = song?.title, dominantColors = dominantColors, isLoading = combinedLoading,
                             isPlaying = playerState.isPlaying, isRotatingEnabled = isRotatingEnabled,
-                            onSwipeLeft = actions.onNext, onSwipeRight = actions.onPrevious, initialShape = currentArtworkShape, artworkSize = currentArtworkSize,
+                            onSwipeLeft = actions.onSwipeNext, onSwipeRight = actions.onSwipePrevious, initialShape = currentArtworkShape, artworkSize = currentArtworkSize,
                             onShapeChange = onShapeChange, onDoubleTapLeft = { handleDoubleTapSeek(false) }, onDoubleTapRight = { handleDoubleTapSeek(true) }, songId = song?.id,
                                 canSwipeNext = playerState.hasNext, canSwipePrevious = playerState.hasPrevious,
+                                nextArtworkUrl = playerState.neighbourArtwork(1), previousArtworkUrl = playerState.neighbourArtwork(-1),
                                 onDoubleTapLike = { if (!playerState.isLiked) actions.onToggleLike() }
                         )
                         

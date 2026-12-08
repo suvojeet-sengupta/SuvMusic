@@ -27,8 +27,9 @@ import kotlin.math.abs
 
 private const val COMMIT_FRACTION = 0.32f
 private const val EDGE_GIVE = 0.28f
-private const val CONFIRM_TIMEOUT_MS = 1_400L
+private const val CONFIRM_TIMEOUT_MS = 3_500L
 private const val ENTER_FROM_FRACTION = 0.55f
+private val PEEK_GAP = 28.dp
 
 /**
  * One swipe-to-skip model shared by every player style.
@@ -48,6 +49,9 @@ class SongSwipeState internal constructor(private val scope: CoroutineScope) {
         private set
 
     internal var width = 1f
+    internal var gap = 0f
+    internal var peekNext = false
+    internal var peekPrevious = false
     internal var canNext: () -> Boolean = { true }
     internal var canPrevious: () -> Boolean = { true }
     internal var onNext: () -> Unit = {}
@@ -59,6 +63,7 @@ class SongSwipeState internal constructor(private val scope: CoroutineScope) {
     private var settleJob: Job? = null
     private var confirmJob: Job? = null
     private var committedDirection = 0f
+    private var committedWithPeek = false
     private var pastThreshold = false
 
     internal fun startDrag() {
@@ -91,14 +96,20 @@ class SongSwipeState internal constructor(private val scope: CoroutineScope) {
         }
 
         committedDirection = if (forward) -1f else 1f
+        committedWithPeek = if (forward) peekNext else peekPrevious
         val skip = if (forward) onNext else onPrevious
+        val distance = if (committedWithPeek) width + gap else width
         settleJob?.cancel()
         settleJob = scope.launch {
             animate(
                 initialValue = offset,
-                targetValue = committedDirection * width,
+                targetValue = committedDirection * distance,
                 initialVelocity = velocity,
-                animationSpec = tween(durationMillis = 170, easing = FastOutSlowInEasing)
+                animationSpec = if (committedWithPeek) {
+                    spring(dampingRatio = 1f, stiffness = 520f)
+                } else {
+                    tween(durationMillis = 170, easing = FastOutSlowInEasing)
+                }
             ) { value, _ -> offset = value }
         }
         skip()
@@ -120,10 +131,21 @@ class SongSwipeState internal constructor(private val scope: CoroutineScope) {
         }
         committedDirection = 0f
         confirmJob?.cancel()
+        if (committedWithPeek) {
+            val throwing = settleJob
+            settleJob = scope.launch {
+                throwing?.join()
+                offset = 0f
+            }
+            return
+        }
         settleJob?.cancel()
         offset = -direction * width * ENTER_FROM_FRACTION
         settleTo(0f, 0f)
     }
+
+    /** How far the neighbouring cover sits from its resting place, for the side it is on. */
+    fun peekOffset(forNext: Boolean): Float = offset + (if (forNext) 1f else -1f) * (width + gap)
 
     private fun settleTo(target: Float, velocity: Float) {
         settleJob?.cancel()
@@ -144,7 +166,9 @@ fun rememberSongSwipeState(
     canNext: Boolean,
     canPrevious: Boolean,
     onNext: () -> Unit,
-    onPrevious: () -> Unit
+    onPrevious: () -> Unit,
+    peekNext: Boolean = false,
+    peekPrevious: Boolean = false
 ): SongSwipeState {
     val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
@@ -155,6 +179,8 @@ fun rememberSongSwipeState(
         state.onNext = onNext
         state.onPrevious = onPrevious
         state.onCommitThreshold = { haptics.tick() }
+        state.peekNext = peekNext
+        state.peekPrevious = peekPrevious
     }
     LaunchedEffect(songId) { state.onSongChanged() }
     return state
@@ -172,6 +198,7 @@ fun Modifier.songSwipe(state: SongSwipeState, enabled: Boolean = true): Modifier
         detectHorizontalDragGestures(
             onDragStart = {
                 state.width = size.width.toFloat()
+                state.gap = PEEK_GAP.toPx()
                 tracker.resetTracking()
                 state.startDrag()
             },
@@ -184,3 +211,17 @@ fun Modifier.songSwipe(state: SongSwipeState, enabled: Boolean = true): Modifier
             onDragCancel = { state.release(0f, fling) }
         )
     }
+
+/**
+ * Artwork of the song [step] places away in play order, for the cover that peeks in
+ * during a swipe. Null under shuffle, where the visible queue is not the play order.
+ */
+fun com.suvojeet.suvmusic.core.model.PlayerState.neighbourArtwork(step: Int): String? {
+    if (shuffleEnabled || queue.isEmpty() || currentIndex < 0) return null
+    val index = currentIndex + step
+    val song = queue.getOrNull(index)
+        ?: if (repeatMode == com.suvojeet.suvmusic.core.model.RepeatMode.ALL) {
+            queue[((index % queue.size) + queue.size) % queue.size]
+        } else null
+    return song?.thumbnailUrl?.takeIf { it.isNotBlank() }
+}

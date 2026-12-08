@@ -82,6 +82,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
@@ -119,6 +120,10 @@ import com.suvojeet.suvmusic.core.model.SeekbarStyle
 import com.suvojeet.suvmusic.core.model.Song
 import com.suvojeet.suvmusic.core.model.SongSource
 import com.suvojeet.suvmusic.ui.screens.player.components.LikeBurst
+import com.suvojeet.suvmusic.ui.screens.player.components.SongSwipeState
+import com.suvojeet.suvmusic.ui.screens.player.components.neighbourArtwork
+import com.suvojeet.suvmusic.ui.screens.player.components.MediaModeSwitch
+import com.suvojeet.suvmusic.ui.screens.player.components.VideoSurface
 import com.suvojeet.suvmusic.ui.screens.player.components.rememberLikeBurstState
 import com.suvojeet.suvmusic.ui.screens.player.components.rememberSongSwipeState
 import com.suvojeet.suvmusic.ui.screens.player.components.songSwipe
@@ -184,7 +189,7 @@ fun FrostPlayerStyle(
     aiStatus: String? = null,
     windowSizeClass: WindowSizeClass? = null
 ) {
-    if (useWideLayout || (playerState.isVideoMode && player != null)) {
+    if (useWideLayout) {
         Box(Modifier.fillMaxSize()) {
             GlassArtBackground(
                 thumbnailUrl = song?.thumbnailUrl,
@@ -209,12 +214,16 @@ fun FrostPlayerStyle(
     val haptics = rememberHaptics()
     val loading = playerState.isLoading || isSwitchingMode
     val scope = rememberCoroutineScope()
+    val nextArt = playerState.neighbourArtwork(1)
+    val previousArt = playerState.neighbourArtwork(-1)
     val swipe = rememberSongSwipeState(
         songId = song?.id,
         canNext = playerState.hasNext,
         canPrevious = playerState.hasPrevious,
-        onNext = actions.onNext,
-        onPrevious = actions.onPrevious
+        onNext = actions.onSwipeNext,
+        onPrevious = actions.onSwipePrevious,
+        peekNext = nextArt != null,
+        peekPrevious = previousArt != null
     )
     val likeBurst = rememberLikeBurstState()
     val latestLike by rememberUpdatedState(actions.onToggleLike)
@@ -228,23 +237,58 @@ fun FrostPlayerStyle(
             url = song?.thumbnailUrl,
             dominantColors = dominantColors,
             coverSide = coverSide,
-            swipe = { swipe.offset },
+            swipe = swipe,
+            nextUrl = nextArt,
+            previousUrl = previousArt,
             modifier = Modifier.fillMaxSize()
         )
 
+        val showVideo = playerState.isVideoMode && player != null && !isFullScreen
+        val latestShowVideo by rememberUpdatedState(showVideo)
+        val latestFullScreen by rememberUpdatedState(onSetFullScreen)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
                 .pointerInput(Unit) {
-                    detectTapGestures(onDoubleTap = { at ->
-                        likeBurst.fire(at)
-                        haptics.thump()
-                        if (!liked) latestLike()
-                    })
+                    detectTapGestures(
+                        onTap = { if (latestShowVideo) latestFullScreen(true) },
+                        onDoubleTap = { at ->
+                            likeBurst.fire(at)
+                            haptics.thump()
+                            if (!liked) latestLike()
+                        }
+                    )
                 }
-                .songSwipe(swipe)
+                .songSwipe(swipe, enabled = !showVideo)
         ) {
+            AnimatedVisibility(
+                visible = showVideo,
+                enter = fadeIn(tween(420)),
+                exit = fadeOut(tween(260)),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                0f to Color.Black,
+                                0.8f to Color.Black,
+                                1f to Color.Black.copy(alpha = 0f)
+                            )
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    player?.let {
+                        VideoSurface(
+                            player = it,
+                            modifier = Modifier.fillMaxSize().statusBarsPadding().padding(top = 28.dp),
+                            letterboxColor = Color.Transparent
+                        )
+                    }
+                }
+            }
             M3ELoadingOverlay(isLoading = loading, dominantColors = dominantColors, modifier = Modifier.fillMaxSize())
             LikeBurst(state = likeBurst, color = dominantColors.accent)
         }
@@ -328,7 +372,9 @@ private fun FrostBackdrop(
     url: String?,
     dominantColors: DominantColors,
     coverSide: Dp,
-    swipe: () -> Float,
+    swipe: SongSwipeState,
+    nextUrl: String?,
+    previousUrl: String?,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -407,8 +453,8 @@ private fun FrostBackdrop(
                 .fillMaxWidth()
                 .height(coverSide)
                 .graphicsLayer {
-                    translationX = swipe()
-                    alpha = 1f - (abs(swipe()) / size.width).coerceIn(0f, 0.6f)
+                    translationX = swipe.offset
+                    alpha = 1f - (abs(swipe.offset) / size.width).coerceIn(0f, 0.6f)
                     compositingStrategy = CompositingStrategy.Offscreen
                 }
                 .drawWithContent {
@@ -424,6 +470,9 @@ private fun FrostBackdrop(
                     )
                 }
         )
+
+        nextUrl?.let { FrostPeek(it, forNext = true, swipe = swipe, coverSide = coverSide) }
+        previousUrl?.let { FrostPeek(it, forNext = false, swipe = swipe, coverSide = coverSide) }
 
         Box(
             Modifier
@@ -450,6 +499,43 @@ private fun FrostBackdrop(
                 }
         )
     }
+}
+
+@Composable
+private fun FrostPeek(url: String, forNext: Boolean, swipe: SongSwipeState, coverSide: Dp) {
+    val context = LocalContext.current
+    val request = remember(url) { ImageRequest.Builder(context).data(url).crossfade(500).build() }
+    AsyncImage(
+        model = request,
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(coverSide)
+            .graphicsLayer {
+                val o = swipe.offset
+                if (if (forNext) o >= -1f else o <= 1f) {
+                    alpha = 0f
+                    return@graphicsLayer
+                }
+                val p = swipe.peekOffset(forNext)
+                translationX = p
+                alpha = 1f - (abs(p) / size.width).coerceIn(0f, 0.6f)
+                compositingStrategy = CompositingStrategy.Offscreen
+            }
+            .drawWithContent {
+                drawContent()
+                drawRect(
+                    Brush.verticalGradient(
+                        0f to Color.Black,
+                        0.62f to Color.Black,
+                        0.8f to Color.Black.copy(alpha = 0.55f),
+                        1f to Color.Transparent
+                    ),
+                    blendMode = BlendMode.DstIn
+                )
+            }
+    )
 }
 
 @Composable
@@ -879,37 +965,14 @@ private fun FrostPagesPill(onLyrics: () -> Unit, onQueue: () -> Unit) {
 
 @Composable
 private fun FrostModePill(isVideoMode: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
-    Row(
-        modifier = modifier
-            .height(28.dp)
-            .clip(CircleShape)
-            .background(FrostFill)
-            .padding(2.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        FrostModeHalf(Icons.Default.Headphones, "Song", active = !isVideoMode) { if (isVideoMode) onToggle() }
-        FrostModeHalf(Icons.Default.OndemandVideo, "Video", active = isVideoMode) { if (!isVideoMode) onToggle() }
-    }
-}
-
-@Composable
-private fun FrostModeHalf(icon: ImageVector, label: String, active: Boolean, onClick: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val lit by animateFloatAsState(if (active || pressed) 1f else 0f, tween(220), label = "frostModeLit")
-    Row(
-        modifier = Modifier
-            .fillMaxHeight()
-            .clip(CircleShape)
-            .background(FrostFillLit.copy(alpha = FrostFillLit.alpha * lit))
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(icon, contentDescription = null, tint = if (active) FrostInk else FrostSoft, modifier = Modifier.size(13.dp))
-        Spacer(Modifier.width(5.dp))
-        Text(label, color = if (active) FrostInk else FrostSoft, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-    }
+    MediaModeSwitch(
+        isVideoMode = isVideoMode,
+        ink = FrostInk,
+        onToggle = onToggle,
+        modifier = modifier,
+        showLabels = true,
+        height = 34.dp
+    )
 }
 
 @Composable

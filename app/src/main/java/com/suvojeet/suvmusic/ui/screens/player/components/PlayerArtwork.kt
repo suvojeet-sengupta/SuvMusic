@@ -108,6 +108,8 @@ fun AlbumArtwork(
     canSwipePrevious: Boolean = true,
     onDoubleTapLike: (() -> Unit)? = null,
     seekOnDoubleTapSides: Boolean = true,
+    nextArtworkUrl: String? = null,
+    previousArtworkUrl: String? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -205,7 +207,9 @@ fun AlbumArtwork(
         canNext = canSwipeNext,
         canPrevious = canSwipePrevious,
         onNext = onSwipeLeft,
-        onPrevious = onSwipeRight
+        onPrevious = onSwipeRight,
+        peekNext = nextArtworkUrl != null,
+        peekPrevious = previousArtworkUrl != null
     )
     val isVinyl = currentShape == ArtworkShape.VINYL
 
@@ -254,6 +258,12 @@ fun AlbumArtwork(
                 }
                 .songSwipe(swipe)
         ) {
+            nextArtworkUrl?.let { url ->
+                PeekCover(url, forNext = true, swipe = swipe, scaleFraction = artworkSize.fraction / maxFraction, cornerRadius = safeCornerRadius)
+            }
+            previousArtworkUrl?.let { url ->
+                PeekCover(url, forNext = false, swipe = swipe, scaleFraction = artworkSize.fraction / maxFraction, cornerRadius = safeCornerRadius)
+            }
             // Inner Box for visual artwork scaling
             Box(
                 modifier = Modifier
@@ -596,4 +606,51 @@ private fun pulseColorFor(accent: Color, lightBackdrop: Boolean): Color {
     hsl[1] = (hsl[1] * 1.25f).coerceIn(0.35f, 1f)
     hsl[2] = if (lightBackdrop) hsl[2].coerceIn(0.28f, 0.4f) else hsl[2].coerceIn(0.55f, 0.7f)
     return Color(androidx.core.graphics.ColorUtils.HSLToColor(hsl))
+}
+
+@Composable
+private fun PeekCover(
+    url: String,
+    forNext: Boolean,
+    swipe: SongSwipeState,
+    scaleFraction: Float,
+    cornerRadius: androidx.compose.ui.unit.Dp
+) {
+    val context = LocalContext.current
+    val request = remember(url) {
+        ImageRequest.Builder(context)
+            .data(getHighResThumbnail(url))
+            .crossfade(false)
+            .size(600)
+            .build()
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                val o = swipe.offset
+                val visible = if (forNext) o < -1f else o > 1f
+                if (!visible) {
+                    alpha = 0f
+                    return@graphicsLayer
+                }
+                val p = swipe.peekOffset(forNext)
+                val approach = 1f - (kotlin.math.abs(p) / (swipe.width + 1f)).coerceIn(0f, 1f)
+                val s = scaleFraction * (0.86f + 0.14f * approach)
+                translationX = p
+                scaleX = s
+                scaleY = s
+                rotationZ = p / 40f
+                alpha = 0.55f + 0.45f * approach
+            }
+            .clip(RoundedCornerShape(cornerRadius))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+    ) {
+        AsyncImage(
+            model = request,
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop
+        )
+    }
 }

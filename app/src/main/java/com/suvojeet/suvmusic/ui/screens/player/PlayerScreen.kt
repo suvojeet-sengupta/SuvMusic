@@ -128,6 +128,8 @@ data class PlayerScreenActions(
     val onPlayPause: () -> Unit,
     val onNext: () -> Unit,
     val onPrevious: () -> Unit,
+    val onSwipeNext: () -> Unit = onNext,
+    val onSwipePrevious: () -> Unit = onPrevious,
     val onSeekTo: (Long) -> Unit,
     val onToggleLike: () -> Unit,
     val onToggleDislike: () -> Unit,

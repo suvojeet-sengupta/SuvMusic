@@ -81,50 +81,11 @@ fun PlayerTopBar(
             contentAlignment = Alignment.Center
         ) {
             if (isYouTubeSong) {
-                // Icon-only pill switcher: Audio / Video
-                Row(
-                    modifier = Modifier
-                        .wrapContentSize()
-                        .clip(CircleShape)
-                        .background(dominantColors.onBackground.copy(alpha = 0.08f))
-                        .padding(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    // Audio Mode Button
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(if (!isVideoMode) dominantColors.onBackground.copy(alpha = 0.14f) else Color.Transparent)
-                            .clickable { if (isVideoMode) onVideoToggle() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Headphones,
-                            contentDescription = "Audio Mode",
-                            tint = if (!isVideoMode) dominantColors.onBackground else dominantColors.onBackground.copy(alpha = 0.55f),
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-
-                    // Video Mode Button
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(if (isVideoMode) dominantColors.onBackground.copy(alpha = 0.14f) else Color.Transparent)
-                            .clickable { if (!isVideoMode) onVideoToggle() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.OndemandVideo,
-                            contentDescription = "Video Mode",
-                            tint = if (isVideoMode) dominantColors.onBackground else dominantColors.onBackground.copy(alpha = 0.55f),
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
+                com.suvojeet.suvmusic.ui.screens.player.components.MediaModeSwitch(
+                    isVideoMode = isVideoMode,
+                    ink = dominantColors.onBackground,
+                    onToggle = onVideoToggle
+                )
             } else {
                 Text(
                     text = "NOW PLAYING",
