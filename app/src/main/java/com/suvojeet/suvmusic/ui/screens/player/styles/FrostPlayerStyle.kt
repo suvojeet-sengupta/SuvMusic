@@ -1,0 +1,899 @@
+package com.suvojeet.suvmusic.ui.screens.player.styles
+
+import android.content.Context
+import android.media.AudioManager
+import android.os.Build
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.automirrored.filled.VolumeDown
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.Cast
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.Lyrics
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.Speaker
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.media3.common.Player
+import androidx.window.core.layout.WindowSizeClass
+import coil3.compose.AsyncImage
+import coil3.compose.rememberAsyncImagePainter
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import com.suvojeet.suvmusic.core.model.ArtworkShape
+import com.suvojeet.suvmusic.core.model.ArtworkSize
+import com.suvojeet.suvmusic.core.model.DeviceType
+import com.suvojeet.suvmusic.core.model.OutputDevice
+import com.suvojeet.suvmusic.core.model.PlayerState
+import com.suvojeet.suvmusic.core.model.SeekbarStyle
+import com.suvojeet.suvmusic.core.model.Song
+import com.suvojeet.suvmusic.data.repository.SponsorSegment
+import com.suvojeet.suvmusic.player.SleepTimerOption
+import com.suvojeet.suvmusic.ui.components.DominantColors
+import com.suvojeet.suvmusic.ui.screens.player.PlayerScreenActions
+import com.suvojeet.suvmusic.ui.screens.player.components.GlassArtBackground
+import com.suvojeet.suvmusic.ui.screens.player.components.M3ELoadingOverlay
+import com.suvojeet.suvmusic.ui.screens.player.components.SystemVolumeObserver
+import com.suvojeet.suvmusic.ui.utils.rememberHaptics
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+private val FrostInk = Color.White
+private val FrostSoft = Color.White.copy(alpha = 0.62f)
+private val FrostFill = Color.White.copy(alpha = 0.11f)
+private val FrostFillLit = Color.White.copy(alpha = 0.2f)
+private val LineThin = 6.dp
+private val LineThick = 12.dp
+private val LineStretch = 24.dp
+private const val FrostBlurPx = 90f
+
+@Composable
+fun FrostPlayerStyle(
+    song: Song?,
+    playerState: PlayerState,
+    playbackInfo: PlayerState,
+    dominantColors: DominantColors,
+    currentArtworkShape: ArtworkShape,
+    currentArtworkSize: ArtworkSize,
+    currentSeekbarStyle: SeekbarStyle,
+    sponsorSegments: List<SponsorSegment>,
+    audioArEnabled: Boolean,
+    isRotatingEnabled: Boolean,
+    player: Player?,
+    isFullScreen: Boolean,
+    isCompactHeight: Boolean,
+    useWideLayout: Boolean,
+    actions: PlayerScreenActions,
+    onShowActions: () -> Unit,
+    onShowQueue: () -> Unit,
+    onShowLyrics: () -> Unit,
+    onShowRelated: () -> Unit,
+    onShowDevices: () -> Unit,
+    onShowSleepTimer: () -> Unit,
+    onShowPlaybackSpeed: () -> Unit,
+    onShowEqualizer: () -> Unit,
+    onShowListenTogether: () -> Unit,
+    handleDoubleTapSeek: (Boolean) -> Unit,
+    onShapeChange: (ArtworkShape) -> Unit,
+    onSeekbarStyleChange: (SeekbarStyle) -> Unit,
+    onRecenterAr: () -> Unit,
+    onSetFullScreen: (Boolean) -> Unit,
+    isSwitchingMode: Boolean = false,
+    sleepTimerOption: SleepTimerOption = SleepTimerOption.OFF,
+    sleepTimerRemainingMs: Long? = null,
+    progressProvider: () -> Float = { 0f },
+    positionProvider: () -> Long = { 0L },
+    durationProvider: () -> Long = { 0L },
+    isAIEnabled: Boolean = false,
+    aiStatus: String? = null,
+    windowSizeClass: WindowSizeClass? = null
+) {
+    if (useWideLayout || (playerState.isVideoMode && player != null)) {
+        Box(Modifier.fillMaxSize()) {
+            GlassArtBackground(
+                thumbnailUrl = song?.thumbnailUrl,
+                isDarkTheme = true,
+                isVideoMode = playerState.isVideoMode,
+                dominantColors = dominantColors
+            )
+            ClassicPlayerStyle(
+                song, playerState, playbackInfo, dominantColors, currentArtworkShape, currentArtworkSize,
+                currentSeekbarStyle, sponsorSegments, audioArEnabled, isRotatingEnabled, player,
+                isFullScreen, isCompactHeight, useWideLayout, actions,
+                onShowActions, onShowQueue, onShowLyrics, onShowRelated, onShowDevices, onShowSleepTimer,
+                onShowPlaybackSpeed, onShowEqualizer, onShowListenTogether, handleDoubleTapSeek,
+                onShapeChange, onSeekbarStyleChange, onRecenterAr, onSetFullScreen, isSwitchingMode,
+                sleepTimerOption, sleepTimerRemainingMs, progressProvider, positionProvider, durationProvider,
+                isAIEnabled, aiStatus, windowSizeClass
+            )
+        }
+        return
+    }
+
+    val haptics = rememberHaptics()
+    val loading = playerState.isLoading || isSwitchingMode
+    val scope = rememberCoroutineScope()
+    var swipe by remember { mutableFloatStateOf(0f) }
+    val latestNext by rememberUpdatedState(actions.onNext)
+    val latestPrevious by rememberUpdatedState(actions.onPrevious)
+    val latestLike by rememberUpdatedState(actions.onToggleLike)
+    val liked by rememberUpdatedState(playerState.isLiked)
+
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
+        val coverSide = maxWidth
+        val compact = maxHeight < 700.dp
+
+        FrostBackdrop(
+            url = song?.thumbnailUrl,
+            dominantColors = dominantColors,
+            coverSide = coverSide,
+            swipe = { swipe },
+            modifier = Modifier.fillMaxSize()
+        )
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .pointerInput(Unit) {
+                    detectTapGestures(onDoubleTap = {
+                        if (!liked) {
+                            haptics.thump()
+                            latestLike()
+                        }
+                    })
+                }
+                .pointerInput(Unit) {
+                    val threshold = 96.dp.toPx()
+                    var total = 0f
+                    fun settle() {
+                        val from = swipe
+                        scope.launch {
+                            animate(from, 0f, animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy)) { v, _ -> swipe = v }
+                        }
+                    }
+                    detectHorizontalDragGestures(
+                        onDragStart = { total = 0f },
+                        onHorizontalDrag = { change, amount ->
+                            change.consume()
+                            total += amount
+                            swipe = total * 0.4f
+                        },
+                        onDragEnd = {
+                            when {
+                                total < -threshold -> latestNext()
+                                total > threshold -> latestPrevious()
+                            }
+                            settle()
+                        },
+                        onDragCancel = { settle() }
+                    )
+                }
+        ) {
+            M3ELoadingOverlay(isLoading = loading, dominantColors = dominantColors, modifier = Modifier.fillMaxSize())
+        }
+
+        FrostGrabber(
+            onClose = actions.onBack,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .navigationBarsPadding()
+                .padding(horizontal = 26.dp)
+        ) {
+            Spacer(Modifier.weight(1f))
+
+            FrostTitleRow(
+                song = song,
+                isLiked = playerState.isLiked,
+                onLike = { haptics.tick(); actions.onToggleLike() },
+                onMore = onShowActions,
+                onArtistClick = actions.onArtistClick
+            )
+
+            Spacer(Modifier.height(if (compact) 14.dp else 20.dp))
+
+            FrostSeek(
+                progressProvider = progressProvider,
+                positionProvider = positionProvider,
+                durationProvider = durationProvider,
+                onSeek = actions.onSeekTo
+            )
+
+            FrostTransport(
+                isPlaying = playerState.isPlaying,
+                compact = compact,
+                onPrevious = { haptics.tick(); actions.onPrevious() },
+                onPlayPause = { haptics.thump(); actions.onPlayPause() },
+                onNext = { haptics.tick(); actions.onNext() }
+            )
+
+            FrostVolume()
+
+            Spacer(Modifier.height(if (compact) 8.dp else 14.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth().height(40.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FrostOutputPill(
+                    device = playerState.selectedDevice,
+                    onClick = onShowDevices,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.width(12.dp))
+                FrostPagesPill(onLyrics = onShowLyrics, onQueue = onShowQueue)
+            }
+
+            Spacer(Modifier.height(if (compact) 6.dp else 12.dp))
+        }
+    }
+}
+
+@Composable
+private fun FrostBackdrop(
+    url: String?,
+    dominantColors: DominantColors,
+    coverSide: Dp,
+    swipe: () -> Float,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val sharp = remember(url) { ImageRequest.Builder(context).data(url).crossfade(500).build() }
+    val soft = remember(url) { ImageRequest.Builder(context).data(url).size(96).crossfade(500).build() }
+    val softPainter = rememberAsyncImagePainter(soft)
+    val blur = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            android.graphics.RenderEffect.createBlurEffect(FrostBlurPx, FrostBlurPx, android.graphics.Shader.TileMode.MIRROR)
+                .asComposeRenderEffect()
+        } else null
+    }
+
+    val drift = rememberInfiniteTransition(label = "frostDrift")
+    val phase by drift.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(14_000, easing = LinearEasing), RepeatMode.Reverse),
+        label = "frostPhase"
+    )
+    val glare = (dominantColors.artLuminance.coerceAtLeast(0f) - 0.55f).coerceIn(0f, 0.45f) / 0.45f
+
+    Box(modifier) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    renderEffect = blur
+                    clip = true
+                }
+        ) {
+            Image(
+                painter = softPainter,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxWidth().height(coverSide)
+            )
+            Image(
+                painter = softPainter,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(coverSide)
+                    .graphicsLayer { scaleY = -1f }
+            )
+            Box(Modifier.fillMaxSize().background(dominantColors.primary))
+        }
+
+        Box(
+            Modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val w = size.width
+                    val h = size.height
+                    onDrawBehind {
+                        val a = Offset(w * (0.15f + 0.5f * phase), h * (0.62f + 0.12f * phase))
+                        val b = Offset(w * (0.9f - 0.55f * phase), h * (0.85f - 0.1f * phase))
+                        drawCircle(
+                            Brush.radialGradient(listOf(dominantColors.accent.copy(alpha = 0.34f), Color.Transparent), a, w * 0.75f),
+                            radius = w * 0.75f, center = a
+                        )
+                        drawCircle(
+                            Brush.radialGradient(listOf(dominantColors.secondary.copy(alpha = 0.38f), Color.Transparent), b, w * 0.8f),
+                            radius = w * 0.8f, center = b
+                        )
+                    }
+                }
+        )
+
+        AsyncImage(
+            model = sharp,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(coverSide)
+                .graphicsLayer {
+                    translationX = swipe()
+                    alpha = 1f - (abs(swipe()) / size.width).coerceIn(0f, 0.6f)
+                    compositingStrategy = CompositingStrategy.Offscreen
+                }
+                .drawWithContent {
+                    drawContent()
+                    drawRect(
+                        Brush.verticalGradient(
+                            0f to Color.Black,
+                            0.62f to Color.Black,
+                            0.8f to Color.Black.copy(alpha = 0.55f),
+                            1f to Color.Transparent
+                        ),
+                        blendMode = BlendMode.DstIn
+                    )
+                }
+        )
+
+        Box(
+            Modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val top = coverSide.toPx() * 0.7f
+                    val shade = Brush.verticalGradient(
+                        0f to Color.Transparent,
+                        0.35f to Color.Black.copy(alpha = 0.26f),
+                        1f to Color.Black.copy(alpha = 0.34f),
+                        startY = top,
+                        endY = size.height
+                    )
+                    val glareShade = Brush.verticalGradient(
+                        0f to Color.Transparent,
+                        1f to Color.Black.copy(alpha = 0.3f),
+                        startY = top * 0.85f,
+                        endY = top * 1.15f
+                    )
+                    onDrawBehind {
+                        drawRect(shade, topLeft = Offset(0f, top), size = Size(size.width, size.height - top))
+                        if (glare > 0.01f) drawRect(glareShade, alpha = glare)
+                    }
+                }
+        )
+    }
+}
+
+@Composable
+private fun FrostGrabber(onClose: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .padding(top = 6.dp)
+            .size(width = 64.dp, height = 28.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClose),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            Modifier
+                .size(width = 38.dp, height = 5.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.55f))
+        )
+    }
+}
+
+@Composable
+private fun FrostTitleRow(
+    song: Song?,
+    isLiked: Boolean,
+    onLike: () -> Unit,
+    onMore: () -> Unit,
+    onArtistClick: (String) -> Unit
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            AnimatedContent(
+                targetState = song?.title.orEmpty(),
+                transitionSpec = { fadeIn(tween(320)) togetherWith fadeOut(tween(200)) },
+                label = "frostTitle"
+            ) { title ->
+                Text(
+                    text = title,
+                    color = FrostInk,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.4).sp,
+                    maxLines = 1,
+                    modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 2500)
+                )
+            }
+            Text(
+                text = song?.artist.orEmpty(),
+                color = FrostSoft,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.clickable {
+                    (song?.artistId ?: song?.artist)?.let(onArtistClick)
+                }
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        val likeScale by animateFloatAsState(
+            if (isLiked) 1.15f else 1f,
+            spring(dampingRatio = Spring.DampingRatioHighBouncy, stiffness = Spring.StiffnessMedium),
+            label = "frostLike"
+        )
+        FrostRoundButton(
+            icon = if (isLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+            description = "Like",
+            onClick = onLike,
+            iconScale = likeScale
+        )
+        Spacer(Modifier.width(10.dp))
+        FrostRoundButton(icon = Icons.Default.MoreHoriz, description = "More", onClick = onMore)
+    }
+}
+
+@Composable
+private fun FrostRoundButton(
+    icon: ImageVector,
+    description: String,
+    onClick: () -> Unit,
+    iconScale: Float = 1f
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.88f else 1f, spring(stiffness = Spring.StiffnessMediumLow), label = "frostRound")
+    Box(
+        modifier = Modifier
+            .size(34.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clip(CircleShape)
+            .background(FrostFill)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            icon,
+            contentDescription = description,
+            tint = FrostInk,
+            modifier = Modifier
+                .size(18.dp)
+                .graphicsLayer { scaleX = iconScale; scaleY = iconScale }
+        )
+    }
+}
+
+@Composable
+private fun FrostLine(
+    value: () -> Float,
+    onDrag: (Float) -> Unit,
+    onRelease: (Float) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val scope = rememberCoroutineScope()
+    val held = remember { Animatable(0f) }
+    var stretch by remember { mutableFloatStateOf(0f) }
+    var dragValue by remember { mutableStateOf<Float?>(null) }
+    val latestDrag by rememberUpdatedState(onDrag)
+    val latestRelease by rememberUpdatedState(onRelease)
+    val latestValue by rememberUpdatedState(value)
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(28.dp)
+            .pointerInput(Unit) {
+                val reach = LineStretch.toPx()
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    var travelled = 0f
+                    val first = awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
+                        change.consume()
+                        travelled = over
+                    } ?: return@awaitEachGesture
+                    scope.launch { held.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 500f)) }
+                    val track = size.width.toFloat().coerceAtLeast(1f)
+                    val start = latestValue().coerceIn(0f, 1f)
+                    fun follow() {
+                        val raw = start + travelled / track
+                        val clamped = raw.coerceIn(0f, 1f)
+                        dragValue = clamped
+                        latestDrag(clamped)
+                        val over = when {
+                            raw > 1f -> (raw - 1f) * track
+                            raw < 0f -> raw * track
+                            else -> 0f
+                        }
+                        stretch = reach * (over / (abs(over) + reach)) * 1.4f
+                    }
+                    follow()
+                    horizontalDrag(first.id) { change ->
+                        travelled += change.positionChange().x
+                        change.consume()
+                        follow()
+                    }
+                    dragValue?.let(latestRelease)
+                    dragValue = null
+                    val from = stretch
+                    scope.launch {
+                        animate(from, 0f, animationSpec = spring(dampingRatio = 0.45f, stiffness = 420f)) { v, _ -> stretch = v }
+                    }
+                    scope.launch { held.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 380f)) }
+                }
+            }
+            .drawWithCache {
+                val thin = LineThin.toPx()
+                val thick = LineThick.toPx()
+                val reach = LineStretch.toPx()
+                onDrawBehind {
+                    val h = held.value.coerceIn(0f, 1.2f)
+                    val s = stretch
+                    val pull = (abs(s) / reach).coerceIn(0f, 1f)
+                    val left = minOf(s, 0f)
+                    val right = size.width + maxOf(s, 0f)
+                    val thickness = (thin + (thick - thin) * h) * (1f - 0.18f * pull)
+                    val top = size.height / 2f - thickness / 2f
+                    val radius = CornerRadius(thickness / 2f)
+                    drawRoundRect(Color.White.copy(alpha = 0.22f + 0.08f * h), Offset(left, top), Size(right - left, thickness), radius)
+                    val level = (dragValue ?: latestValue()).coerceIn(0f, 1f)
+                    val filled = (right - left) * level
+                    if (filled > 0.5f) {
+                        drawRoundRect(Color.White, Offset(left, top), Size(filled.coerceAtLeast(thickness), thickness), radius)
+                    }
+                }
+            }
+    )
+}
+
+@Composable
+private fun FrostSeek(
+    progressProvider: () -> Float,
+    positionProvider: () -> Long,
+    durationProvider: () -> Long,
+    onSeek: (Long) -> Unit
+) {
+    var preview by remember { mutableStateOf<Float?>(null) }
+    Column {
+        FrostLine(
+            value = { preview ?: progressProvider() },
+            onDrag = { preview = it },
+            onRelease = { p ->
+                val duration = durationProvider()
+                if (duration > 0) onSeek((p * duration).toLong())
+                preview = null
+            }
+        )
+        val position = preview?.let { (it * durationProvider()).toLong() } ?: positionProvider()
+        val duration = durationProvider()
+        Row(Modifier.fillMaxWidth()) {
+            Text(formatFrostTime(position), color = FrostSoft, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.weight(1f))
+            Text("-" + formatFrostTime((duration - position).coerceAtLeast(0L)), color = FrostSoft, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+private fun formatFrostTime(ms: Long): String {
+    val total = (ms / 1000).coerceAtLeast(0)
+    val h = total / 3600
+    val m = (total % 3600) / 60
+    val s = total % 60
+    return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
+}
+
+@Composable
+private fun FrostTransport(
+    isPlaying: Boolean,
+    compact: Boolean,
+    onPrevious: () -> Unit,
+    onPlayPause: () -> Unit,
+    onNext: () -> Unit
+) {
+    val rowHeight = if (compact) 84.dp else 112.dp
+    BoxWithConstraints(Modifier.fillMaxWidth().height(rowHeight)) {
+        val w = maxWidth
+        val touch = minOf(if (compact) 64.dp else 76.dp, w * 0.27f)
+        val centres = floatArrayOf(0.215f, 0.5f, 0.785f)
+        FrostGlyphButton(
+            icon = Icons.Rounded.SkipPrevious,
+            description = "Previous",
+            iconSize = if (compact) 46.dp else 54.dp,
+            touch = touch,
+            onClick = onPrevious,
+            modifier = Modifier.align(Alignment.CenterStart).offset(x = w * centres[0] - touch / 2)
+        )
+        FrostPlayButton(
+            playing = isPlaying,
+            iconSize = if (compact) 58.dp else 70.dp,
+            touch = touch,
+            onClick = onPlayPause,
+            modifier = Modifier.align(Alignment.CenterStart).offset(x = w * centres[1] - touch / 2)
+        )
+        FrostGlyphButton(
+            icon = Icons.Rounded.SkipNext,
+            description = "Next",
+            iconSize = if (compact) 46.dp else 54.dp,
+            touch = touch,
+            onClick = onNext,
+            modifier = Modifier.align(Alignment.CenterStart).offset(x = w * centres[2] - touch / 2)
+        )
+    }
+}
+
+@Composable
+private fun FrostGlyphButton(
+    icon: ImageVector,
+    description: String,
+    iconSize: Dp,
+    touch: Dp,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.82f else 1f, spring(dampingRatio = 0.55f, stiffness = 600f), label = "frostGlyph")
+    val halo by animateFloatAsState(if (pressed) 1f else 0f, tween(160), label = "frostHalo")
+    Box(
+        modifier = modifier
+            .size(touch)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .drawWithCache {
+                onDrawBehind {
+                    if (halo > 0.01f) drawCircle(Color.White.copy(alpha = 0.12f * halo), radius = size.minDimension / 2f)
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            icon,
+            contentDescription = description,
+            tint = FrostInk,
+            modifier = Modifier
+                .size(iconSize)
+                .graphicsLayer { scaleX = scale; scaleY = scale }
+        )
+    }
+}
+
+@Composable
+private fun FrostPlayButton(
+    playing: Boolean,
+    iconSize: Dp,
+    touch: Dp,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.86f else 1f, spring(dampingRatio = 0.55f, stiffness = 600f), label = "frostPlay")
+    Box(
+        modifier = modifier
+            .size(touch)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        AnimatedContent(
+            targetState = playing,
+            transitionSpec = {
+                (scaleIn(spring(dampingRatio = 0.5f, stiffness = 500f), initialScale = 0.4f) + fadeIn(tween(90))) togetherWith
+                    (scaleOut(tween(110), targetScale = 0.4f) + fadeOut(tween(90)))
+            },
+            label = "frostPlayIcon"
+        ) { isPlaying ->
+            Icon(
+                if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                contentDescription = if (isPlaying) "Pause" else "Play",
+                tint = FrostInk,
+                modifier = Modifier
+                    .size(iconSize)
+                    .graphicsLayer { scaleX = scale; scaleY = scale }
+            )
+        }
+    }
+}
+
+@Composable
+private fun FrostVolume() {
+    val context = LocalContext.current
+    val audio = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    var level by remember { mutableFloatStateOf(0f) }
+    var dragging by remember { mutableStateOf(false) }
+    SystemVolumeObserver(context) { current, max ->
+        if (!dragging && max > 0) level = current.toFloat() / max
+    }
+    val shown by animateFloatAsState(level, spring(dampingRatio = 1f, stiffness = 400f), label = "frostVolume")
+
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            Icons.AutoMirrored.Filled.VolumeDown,
+            contentDescription = null,
+            tint = FrostSoft,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(Modifier.width(10.dp))
+        FrostLine(
+            value = { if (dragging) level else shown },
+            onDrag = { v ->
+                dragging = true
+                level = v
+                val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                audio.setStreamVolume(AudioManager.STREAM_MUSIC, (v * max).roundToInt(), 0)
+            },
+            onRelease = { dragging = false },
+            modifier = Modifier.weight(1f)
+        )
+        Spacer(Modifier.width(10.dp))
+        Icon(
+            Icons.AutoMirrored.Filled.VolumeUp,
+            contentDescription = "Volume",
+            tint = FrostSoft,
+            modifier = Modifier.size(18.dp)
+        )
+    }
+}
+
+@Composable
+private fun FrostOutputPill(device: OutputDevice?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val icon = when (device?.type) {
+        DeviceType.BLUETOOTH -> Icons.Default.Bluetooth
+        DeviceType.HEADPHONES -> Icons.Default.Headphones
+        DeviceType.SPEAKER -> Icons.Default.Speaker
+        DeviceType.CAST -> Icons.Default.Cast
+        else -> Icons.Default.PhoneAndroid
+    }
+    Row(
+        modifier = modifier
+            .widthIn(max = 200.dp)
+            .height(30.dp)
+            .clip(CircleShape)
+            .background(FrostFill)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = FrostInk, modifier = Modifier.size(14.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = device?.name ?: "This phone",
+            color = FrostInk,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun FrostPagesPill(onLyrics: () -> Unit, onQueue: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .height(30.dp)
+            .clip(CircleShape)
+            .background(FrostFill),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        FrostPillHalf(Icons.Default.Lyrics, "Lyrics", onLyrics)
+        Box(
+            Modifier
+                .width(1.dp)
+                .fillMaxHeight()
+                .padding(vertical = 8.dp)
+                .background(Color.White.copy(alpha = 0.22f))
+        )
+        FrostPillHalf(Icons.AutoMirrored.Filled.QueueMusic, "Queue", onQueue)
+    }
+}
+
+@Composable
+private fun FrostPillHalf(icon: ImageVector, label: String, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    Row(
+        modifier = Modifier
+            .fillMaxHeight()
+            .background(if (pressed) FrostFillLit else Color.Transparent)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = FrostInk, modifier = Modifier.size(14.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(label, color = FrostInk, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+    }
+}

@@ -24,6 +24,9 @@ import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.rounded.Pause as RoundedPause
+import androidx.compose.material.icons.rounded.PlayArrow as RoundedPlayArrow
+import androidx.compose.animation.core.tween
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -101,14 +104,14 @@ fun PlaybackControls(
                 AnimatedContent(
                     targetState = isPlaying,
                     transitionSpec = {
-                        (scaleIn(spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium))
-                            + fadeIn()) togetherWith
-                        (scaleOut() + fadeOut())
+                        (scaleIn(spring(dampingRatio = 0.5f, stiffness = 500f), initialScale = 0.4f)
+                            + fadeIn(tween(90))) togetherWith
+                        (scaleOut(tween(110), targetScale = 0.4f) + fadeOut(tween(90)))
                     },
                     label = "playPauseSwap"
                 ) { playing ->
                     Icon(
-                        imageVector = if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        imageVector = if (playing) Icons.Rounded.RoundedPause else Icons.Rounded.RoundedPlayArrow,
                         contentDescription = if (playing) "Pause" else "Play",
                         tint = playIconTint,
                         modifier = Modifier.size(playIconSize)
