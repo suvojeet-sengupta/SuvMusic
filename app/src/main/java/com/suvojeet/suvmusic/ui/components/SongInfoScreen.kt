@@ -2,6 +2,7 @@ package com.suvojeet.suvmusic.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -37,10 +38,7 @@ import com.suvojeet.suvmusic.core.model.Song
 import com.suvojeet.suvmusic.core.model.SongSource
 import com.suvojeet.suvmusic.ui.viewmodel.SongInfoViewModel
 
-/**
- * YT Music inspired but unique Song Info screen.
- */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SongInfoScreen(
     song: Song,
@@ -78,28 +76,184 @@ fun SongInfoScreen(
             viewModel.fetchSongDetails(song.id, song.source, song.originalSource)
     }
 
-    // Dedicated detail screen: no modal sheet or glass overlay.
     val hasGlassBackdrop =
         !com.suvojeet.suvmusic.ui.components.glass.LocalGlassArtwork.current?.artworkUrl.isNullOrBlank()
+    val ink = if (isDarkTheme) Color.White else Color.Black
+    val muted = ink.copy(alpha = 0.55f)
+    val line = ink.copy(alpha = 0.12f)
+    val card = ink.copy(alpha = if (isDarkTheme) 0.07f else 0.05f)
+    val accent = finalDominantColors.accent
+
+    val sourceLabel = if (matchedRemoteId != null) "HQ Audio" else song.source.name.lowercase().replaceFirstChar { it.titlecase() }
+    val codecLabel = audioCodec ?: "Opus"
+    val bitrateLabel = audioBitrate?.let { "$it kbps" } ?: "Variable"
+    val year = (song.releaseDate ?: releaseDate)?.take(4)?.takeIf { it.all(Char::isDigit) }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                if (hasGlassBackdrop) Color.Transparent else MaterialTheme.colorScheme.background
-            )
-            .then(
-                if (hasGlassBackdrop) Modifier else Modifier.background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            finalDominantColors.primary.copy(alpha = if (isDarkTheme) 0.12f else 0.06f),
-                            if (isDarkTheme) Color.Black else MaterialTheme.colorScheme.background
+            .background(if (hasGlassBackdrop) Color.Transparent else MaterialTheme.colorScheme.background)
+    ) {
+        if (!hasGlassBackdrop) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(420.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                finalDominantColors.primary.copy(alpha = if (isDarkTheme) 0.55f else 0.22f),
+                                accent.copy(alpha = if (isDarkTheme) 0.14f else 0.08f),
+                                Color.Transparent
+                            )
                         )
                     )
-                )
             )
-    ) {
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(top = 60.dp, bottom = 36.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier
+                        .size(236.dp)
+                        .background(
+                            Brush.radialGradient(listOf(accent.copy(alpha = 0.45f), Color.Transparent)),
+                            CircleShape
+                        )
+                )
+                AsyncImage(
+                    model = highResThumbnail,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(208.dp)
+                        .shadow(24.dp, RoundedCornerShape(24.dp), ambientColor = accent, spotColor = accent)
+                        .clip(RoundedCornerShape(24.dp))
+                )
+            }
+
+            Spacer(Modifier.height(22.dp))
+            Text(
+                text = song.title,
+                color = ink,
+                fontSize = 28.sp,
+                lineHeight = 32.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.8).sp,
+                textAlign = TextAlign.Center,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = song.artist,
+                color = accent,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable {
+                        val id = song.artistId ?: artistCredits.firstOrNull()?.artistId
+                        id?.let { onArtistClick(it) }
+                    }
+                    .padding(horizontal = 8.dp, vertical = 2.dp)
+            )
+            val albumLine = listOfNotNull(song.album.takeIf { it.isNotBlank() }, year).joinToString(" · ")
+            if (albumLine.isNotBlank()) {
+                Text(
+                    text = albumLine,
+                    color = muted,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Spacer(Modifier.height(18.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                FactPill(formatDurationForCredits(song.duration), ink, filled = true)
+                FactPill(sourceLabel, ink)
+                FactPill(codecLabel, ink)
+                FactPill(bitrateLabel, ink)
+                if (remoteAudioMetadata?.explicitContent == true) FactPill("Explicit", ink)
+            }
+
+            if (artistCredits.isNotEmpty()) {
+                InfoSection("Credits", ink)
+                InfoCardBox(card) {
+                    artistCredits.forEachIndexed { index, artist ->
+                        if (index > 0) Box(Modifier.fillMaxWidth().padding(start = 60.dp).height(1.dp).background(line))
+                        ArtistRow(artist = artist, onArtistClick = onArtistClick, ink = ink, muted = muted, accent = accent)
+                    }
+                }
+            }
+
+            InfoSection("Release", ink)
+            InfoCardBox(card, padded = true) {
+                InfoBullet("Released", song.releaseDate ?: releaseDate ?: "Unknown", ink, muted)
+                if (!song.album.isNullOrBlank()) {
+                    InfoBullet(
+                        label = "Album",
+                        value = song.album,
+                        ink = ink,
+                        muted = muted,
+                        trailing = albumId != null,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(enabled = albumId != null) { albumId?.let { onAlbumClick(it, song.id) } }
+                    )
+                }
+                InfoBullet("Copyright", remoteAudioMetadata?.copyright ?: "© ${song.artist}", ink, muted)
+                remoteAudioMetadata?.label?.let { InfoBullet("Label", it, ink, muted) }
+            }
+
+            NerdsRule(muted, line)
+
+            InfoCardBox(card, padded = true) {
+                CardTitle("Source", ink)
+                StatLine("Content ID", matchedRemoteId ?: song.id, ink, muted)
+                StatLine("Provider", sourceLabel, ink, muted)
+            }
+            CardLink(card)
+            InfoCardBox(card, padded = true) {
+                CardTitle("Format", ink)
+                StatLine("Codec", codecLabel, ink, muted)
+                StatLine("Bitrate", bitrateLabel, ink, muted)
+                StatLine("Duration", formatDurationForCredits(song.duration), ink, muted)
+            }
+            val meta = remoteAudioMetadata
+            if (meta != null && (meta.playCount != null || meta.language != null)) {
+                CardLink(card)
+                InfoCardBox(card, padded = true) {
+                    CardTitle("Catalogue", ink)
+                    meta.playCount?.let { StatLine("Plays", String.format("%,d", it), ink, muted) }
+                    meta.language?.let { lang ->
+                        StatLine("Language", lang.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }, ink, muted)
+                    }
+                }
+            }
+        }
+
         TopAppBar(
-            title = { Text("Song info", fontWeight = FontWeight.ExtraBold) },
+            title = {},
             navigationIcon = {
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -108,296 +262,175 @@ fun SongInfoScreen(
             colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
             modifier = Modifier.align(Alignment.TopCenter)
         )
-        Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 64.dp)
-                        // Keep content clear of the status bar when the screen grows tall —
-                        // contentWindowInsets is zeroed above, so without this the header
-                        // ran under / disturbed the status bar.
-                        .statusBarsPadding()
-                        .verticalScroll(rememberScrollState())
-                        .navigationBarsPadding()
-                        .padding(bottom = 32.dp)
-                ) {
-                    // Header Section
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(24.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        AsyncImage(
-                            model = highResThumbnail,
-                            contentDescription = null,
-                            modifier = Modifier
-                                .size(100.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .shadow(if (isDarkTheme) 8.dp else 4.dp),
-                            contentScale = ContentScale.Crop
-                        )
-                        
-                        Spacer(modifier = Modifier.width(20.dp))
-                        
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = song.title,
-                                style = MaterialTheme.typography.titleLarge.copy(
-                                    fontWeight = FontWeight.Black,
-                                    letterSpacing = (-0.5).sp
-                                ),
-                                color = if (isDarkTheme) Color.White else Color.Black,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            
-                            Spacer(modifier = Modifier.height(4.dp))
-                            
-                            Text(
-                                text = song.artist,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = finalDominantColors.accent,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.clickable {
-                                    val id = song.artistId ?: artistCredits.firstOrNull()?.artistId
-                                    id?.let { onArtistClick(it) }
-                                }
-                            )
-                            
-                            if (!song.album.isNullOrBlank()) {
-                                Text(
-                                    text = song.album!!,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = (if (isDarkTheme) Color.White else Color.Black).copy(alpha = 0.5f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-
-                    // TECHNICAL STATS
-                    SectionHeader("TECHNICAL STATS", finalDominantColors.accent)
-                    
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp),
-                        color = (if (isDarkTheme) Color.White else Color.Black).copy(alpha = 0.05f),
-                        shape = RoundedCornerShape(20.dp),
-                        border = BorderStroke(1.dp, (if (isDarkTheme) Color.White else Color.Black).copy(alpha = 0.05f))
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            val stats = remember(song.id, song.source, audioCodec, audioBitrate, song.duration, remoteAudioMetadata, matchedRemoteId) {
-                                val displayId = matchedRemoteId ?: song.id
-                                val displaySource = if (matchedRemoteId != null) "HQ Audio Source" else song.source.name
-                                val list = mutableListOf(
-                                    "Content ID" to displayId,
-                                    "Source" to displaySource,
-                                    "Codec" to (audioCodec ?: "Opus"),
-                                    "Bitrate" to (audioBitrate?.let { "${it} kbps" } ?: "Variable"),
-                                    "Duration" to formatDurationForCredits(song.duration)
-                                )
-                                
-                                remoteAudioMetadata?.let { meta ->
-                                    meta.playCount?.let { list.add("Play Count" to String.format("%,d", it)) }
-                                    meta.language?.let { list.add("Language" to it.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }) }
-                                    meta.label?.let { list.add("Label" to it) }
-                                }
-                                list
-                            }
-                            
-                            stats.forEach { (label, value) ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 6.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = (if (isDarkTheme) Color.White else Color.Black).copy(alpha = 0.5f)
-                                    )
-                                    Text(
-                                        text = value,
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
-                                        ),
-                                        color = finalDominantColors.accent
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(24.dp))
-
-                    // ARTISTS
-                    SectionHeader("ARTISTS", finalDominantColors.accent)
-                    
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        artistCredits.forEach { artist ->
-                            ArtistRow(
-                                artist = artist,
-                                onArtistClick = onArtistClick,
-                                accentColor = finalDominantColors.accent,
-                                isDarkTheme = isDarkTheme
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(24.dp))
-
-                    // RELEASE INFO
-                    SectionHeader("RELEASE INFO", finalDominantColors.accent)
-                    
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp),
-                        color = (if (isDarkTheme) Color.White else Color.Black).copy(alpha = 0.05f),
-                        shape = RoundedCornerShape(20.dp)
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            InfoRow(Icons.Default.CalendarMonth, "Released", song.releaseDate ?: releaseDate ?: "Unknown", isDarkTheme)
-                            
-                            remoteAudioMetadata?.explicitContent?.let { isExplicit ->
-                                if (isExplicit) {
-                                    HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = (if (isDarkTheme) Color.White else Color.Black).copy(alpha = 0.05f))
-                                    InfoRow(Icons.Default.Album, "Content", "Explicit Content", isDarkTheme)
-                                }
-                            }
-
-                            if (!song.album.isNullOrBlank()) {
-                                HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = (if (isDarkTheme) Color.White else Color.Black).copy(alpha = 0.05f))
-                                InfoRow(
-                                    icon = Icons.Default.Album,
-                                    label = "Album",
-                                    value = song.album,
-                                    isDarkTheme = isDarkTheme,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .clickable(enabled = albumId != null) {
-                                            albumId?.let { onAlbumClick(it, song.id) }
-                                        }
-                                        .padding(vertical = 4.dp)
-                                )
-                            }
-                            HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = (if (isDarkTheme) Color.White else Color.Black).copy(alpha = 0.05f))
-                            InfoRow(Icons.Default.Copyright, "Copyright", remoteAudioMetadata?.copyright ?: "© ${song.artist}", isDarkTheme)
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(48.dp))
-                    
-                    Text(
-                        text = "SuvMusic Premium Metadata Engine",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            letterSpacing = 1.sp,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        color = (if (isDarkTheme) Color.White else Color.Black).copy(alpha = 0.3f),
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            }
+    }
 }
 
 @Composable
-private fun SectionHeader(text: String, color: Color) {
+private fun FactPill(text: String, ink: Color, filled: Boolean = false) {
+    val shape = RoundedCornerShape(50)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .height(30.dp)
+            .clip(shape)
+            .then(
+                if (filled) Modifier.background(ink.copy(alpha = 0.16f))
+                else Modifier.border(1.dp, ink.copy(alpha = 0.24f), shape)
+            )
+            .padding(horizontal = 14.dp)
+    ) {
+        Text(text, color = ink.copy(alpha = if (filled) 1f else 0.8f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+@Composable
+private fun InfoSection(text: String, ink: Color) {
     Text(
         text = text,
-        style = MaterialTheme.typography.labelLarge.copy(
-            fontWeight = FontWeight.Black,
-            letterSpacing = 2.sp
-        ),
-        color = color.copy(alpha = 0.8f),
-        modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp)
+        color = ink,
+        fontSize = 21.sp,
+        lineHeight = 25.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.4).sp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 28.dp, bottom = 12.dp)
     )
 }
 
 @Composable
-private fun ArtistRow(
-    artist: ArtistCreditInfo,
-    onArtistClick: (String) -> Unit,
-    accentColor: Color,
-    isDarkTheme: Boolean
-) {
-    Row(
+private fun InfoCardBox(fill: Color, padded: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background((if (isDarkTheme) Color.White else Color.Black).copy(alpha = 0.05f))
-            .clickable(enabled = artist.artistId != null) { artist.artistId?.let { onArtistClick(it) } }
-            .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .clip(RoundedCornerShape(26.dp))
+            .background(fill)
+            .then(if (padded) Modifier.padding(horizontal = 22.dp, vertical = 18.dp) else Modifier.padding(vertical = 6.dp)),
+        content = content
+    )
+}
+
+@Composable
+private fun CardTitle(text: String, ink: Color) {
+    Text(text, color = ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
+}
+
+@Composable
+private fun CardLink(fill: Color) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Box(Modifier.width(4.dp).height(22.dp).background(fill))
+    }
+}
+
+@Composable
+private fun NerdsRule(muted: Color, line: Color) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().padding(top = 30.dp, bottom = 18.dp)
     ) {
-        AsyncImage(
-            model = artist.thumbnailUrl,
-            contentDescription = null,
-            modifier = Modifier
-                .size(48.dp)
-                .clip(CircleShape),
-            contentScale = ContentScale.Crop
+        Box(Modifier.weight(1f).height(1.dp).background(line))
+        Text(
+            text = "STATS FOR NERDS",
+            color = muted,
+            fontSize = 10.sp,
+            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+            letterSpacing = 5.sp,
+            modifier = Modifier.padding(horizontal = 14.dp)
         )
-        
-        Spacer(modifier = Modifier.width(16.dp))
-        
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = artist.name,
-                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
-                color = if (isDarkTheme) Color.White else Color.Black
-            )
-            Text(
-                text = artist.role,
-                style = MaterialTheme.typography.labelMedium,
-                color = (if (isDarkTheme) Color.White else Color.Black).copy(alpha = 0.5f)
-            )
-        }
-        
-        if (artist.artistId != null) {
+        Box(Modifier.weight(1f).height(1.dp).background(line))
+    }
+}
+
+@Composable
+private fun StatLine(label: String, value: String, ink: Color, muted: Color) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+        Text(label, color = muted, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(0.4f).padding(end = 10.dp))
+        Text(
+            value,
+            color = ink,
+            fontSize = 13.sp,
+            lineHeight = 17.sp,
+            fontWeight = FontWeight.SemiBold,
+            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+            modifier = Modifier.weight(0.6f)
+        )
+    }
+}
+
+@Composable
+private fun InfoBullet(
+    label: String,
+    value: String,
+    ink: Color,
+    muted: Color,
+    modifier: Modifier = Modifier,
+    trailing: Boolean = false
+) {
+    Row(verticalAlignment = Alignment.Top, modifier = modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+        Box(Modifier.padding(top = 5.dp).size(9.dp).clip(CircleShape).background(muted))
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = androidx.compose.ui.text.buildAnnotatedString {
+                pushStyle(androidx.compose.ui.text.SpanStyle(color = muted))
+                append(label)
+                pop()
+                append("  ")
+                pushStyle(androidx.compose.ui.text.SpanStyle(color = ink))
+                append(value)
+                pop()
+            },
+            fontSize = 14.sp,
+            lineHeight = 19.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f)
+        )
+        if (trailing) {
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                Icons.AutoMirrored.Filled.ArrowForward,
                 contentDescription = null,
-                tint = accentColor.copy(alpha = 0.6f),
-                modifier = Modifier.size(18.dp)
+                tint = muted,
+                modifier = Modifier.padding(start = 8.dp).size(16.dp)
             )
         }
     }
 }
 
 @Composable
-private fun InfoRow(
-    icon: ImageVector,
-    label: String,
-    value: String,
-    isDarkTheme: Boolean,
-    modifier: Modifier = Modifier
+private fun ArtistRow(
+    artist: ArtistCreditInfo,
+    onArtistClick: (String) -> Unit,
+    ink: Color,
+    muted: Color,
+    accent: Color
 ) {
     Row(
-        modifier = modifier,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = artist.artistId != null) { artist.artistId?.let { onArtistClick(it) } }
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            imageVector = icon,
+        AsyncImage(
+            model = artist.thumbnailUrl,
             contentDescription = null,
-            tint = (if (isDarkTheme) Color.White else Color.Black).copy(alpha = 0.4f),
-            modifier = Modifier.size(20.dp)
+            modifier = Modifier
+                .size(46.dp)
+                .clip(CircleShape)
+                .background(ink.copy(alpha = 0.08f)),
+            contentScale = ContentScale.Crop
         )
-        Spacer(modifier = Modifier.width(16.dp))
-        Column {
-            Text(text = label, style = MaterialTheme.typography.labelSmall, color = (if (isDarkTheme) Color.White else Color.Black).copy(alpha = 0.4f))
-            Text(text = value, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), color = if (isDarkTheme) Color.White else Color.Black)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(artist.name, color = ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(artist.role, color = muted, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        }
+        if (artist.artistId != null) {
+            Icon(
+                Icons.AutoMirrored.Filled.ArrowForward,
+                contentDescription = null,
+                tint = accent.copy(alpha = 0.7f),
+                modifier = Modifier.size(18.dp)
+            )
         }
     }
 }
