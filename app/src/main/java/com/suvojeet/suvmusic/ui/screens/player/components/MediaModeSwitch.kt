@@ -29,7 +29,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -55,11 +57,15 @@ fun MediaModeSwitch(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
     showLabels: Boolean = false,
-    height: Dp = 40.dp
+    height: Dp = 40.dp,
+    // Styles with their own chrome (Frost) pass these so the switch matches their chips.
+    containerColor: Color? = null,
+    outlineBrush: Brush? = null,
+    elevated: Boolean = true
 ) {
     val onDark = ink.luminance() > 0.5f
-    val container = if (onDark) Color.Black.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.82f)
-    val outline = if (onDark) Color.White.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.10f)
+    val container = containerColor ?: if (onDark) Color.Black.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.82f)
+    val outline = outlineBrush ?: SolidColor(if (onDark) Color.White.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.10f))
     val thumb = if (onDark) Color.White else Color(0xFF151515)
     val activeContent = if (onDark) Color.Black else Color.White
     val idleContent = if (onDark) Color.White.copy(alpha = 0.78f) else Color.Black.copy(alpha = 0.62f)
@@ -74,7 +80,10 @@ fun MediaModeSwitch(
 
     Box(
         modifier = modifier
-            .shadow(elevation = 6.dp, shape = CircleShape, clip = false, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f))
+            .then(
+                if (elevated) Modifier.shadow(elevation = 6.dp, shape = CircleShape, clip = false, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f))
+                else Modifier
+            )
             .height(height)
             .clip(CircleShape)
             .background(container)

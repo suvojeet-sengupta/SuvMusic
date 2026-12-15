@@ -18,6 +18,8 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.foundation.border
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -144,6 +146,23 @@ private val LineThick = 12.dp
 private val LineStretch = 24.dp
 private const val FrostBlurPx = 90f
 private const val FrostDriftMillis = 14_000
+
+// One set of chrome tokens so every Frost control shares edges, height and icon size.
+private val FrostEdge = 26.dp
+private val FrostChip = 36.dp
+private val FrostChipIcon = 16.dp
+private val FrostChipText = 13.sp
+
+// Frost's signature: a hairline "ice edge", lit at the top and fading down, as if light
+// were catching the rim of frosted glass. Every Frost chip uses it.
+private val FrostIceEdge = Brush.verticalGradient(
+    listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.06f))
+)
+
+private fun Modifier.frostGlass(): Modifier = this
+    .clip(CircleShape)
+    .background(FrostFill)
+    .border(1.dp, FrostIceEdge, CircleShape)
 
 @Composable
 fun FrostPlayerStyle(
@@ -291,34 +310,42 @@ fun FrostPlayerStyle(
             LikeBurst(state = likeBurst, color = dominantColors.accent)
         }
 
-        FrostGrabber(
-            onClose = actions.onBack,
+        // Close and the song/video switch share one row on the same 26dp edges as the
+        // controls below, instead of a centred grabber crowding a pill pinned at 16dp.
+        Row(
             modifier = Modifier
-                .align(Alignment.TopCenter)
+                .fillMaxWidth()
                 .statusBarsPadding()
-        )
-
-        if (song?.source == SongSource.YOUTUBE) {
-            FrostModePill(
-                isVideoMode = playerState.isVideoMode,
-                onToggle = { haptics.tick(); actions.onToggleVideoMode() },
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .statusBarsPadding()
-                    .padding(top = 6.dp, end = 16.dp)
+                .padding(horizontal = FrostEdge)
+                .padding(top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            FrostRoundButton(
+                icon = Icons.Default.KeyboardArrowDown,
+                description = "Close player",
+                onClick = actions.onBack,
+                iconSize = 24.dp
             )
+            Spacer(Modifier.weight(1f))
+            if (song?.source == SongSource.YOUTUBE) {
+                FrostModePill(
+                    isVideoMode = playerState.isVideoMode,
+                    onToggle = { haptics.tick(); actions.onToggleVideoMode() }
+                )
+            }
         }
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .navigationBarsPadding()
-                .padding(horizontal = 26.dp)
+                .padding(horizontal = FrostEdge)
         ) {
             Spacer(Modifier.weight(1f))
 
             FrostTitleRow(
                 song = song,
+                isPlaying = playerState.isPlaying,
                 isLiked = playerState.isLiked,
                 onLike = { haptics.tick(); actions.onToggleLike() },
                 onMore = onShowActions,
@@ -349,7 +376,7 @@ fun FrostPlayerStyle(
             // Only the output pill is weighted: a second weighted Spacer used to take half
             // of the free width and cut device names down to "Ech…".
             Row(
-                modifier = Modifier.fillMaxWidth().height(40.dp),
+                modifier = Modifier.fillMaxWidth().height(44.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -570,27 +597,9 @@ private fun FrostPeek(url: String, forNext: Boolean, swipe: SongSwipeState, cove
 }
 
 @Composable
-private fun FrostGrabber(onClose: () -> Unit, modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier
-            .padding(top = 6.dp)
-            .size(width = 64.dp, height = 28.dp)
-            .clip(CircleShape)
-            .clickable(onClick = onClose),
-        contentAlignment = Alignment.Center
-    ) {
-        Box(
-            Modifier
-                .size(width = 38.dp, height = 5.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.55f))
-        )
-    }
-}
-
-@Composable
 private fun FrostTitleRow(
     song: Song?,
+    isPlaying: Boolean,
     isLiked: Boolean,
     onLike: () -> Unit,
     onMore: () -> Unit,
@@ -610,13 +619,19 @@ private fun FrostTitleRow(
                     fontWeight = FontWeight.Bold,
                     letterSpacing = (-0.4).sp,
                     maxLines = 1,
-                    modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 2500)
+                    // A long title only scrolls while music plays; an endless marquee kept
+                    // the screen redrawing at 120 Hz while paused. Paused, it ellipsizes.
+                    overflow = if (isPlaying) TextOverflow.Clip else TextOverflow.Ellipsis,
+                    modifier = if (isPlaying) {
+                        Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 2500)
+                    } else Modifier
                 )
             }
+            Spacer(Modifier.height(2.dp))
             Text(
                 text = song?.artist.orEmpty(),
                 color = FrostSoft,
-                fontSize = 18.sp,
+                fontSize = 16.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -647,17 +662,17 @@ private fun FrostRoundButton(
     icon: ImageVector,
     description: String,
     onClick: () -> Unit,
-    iconScale: Float = 1f
+    iconScale: Float = 1f,
+    iconSize: Dp = 18.dp
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.88f else 1f, spring(stiffness = Spring.StiffnessMediumLow), label = "frostRound")
     Box(
         modifier = Modifier
-            .size(34.dp)
+            .size(FrostChip)
             .graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(CircleShape)
-            .background(FrostFill)
+            .frostGlass()
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -666,7 +681,7 @@ private fun FrostRoundButton(
             contentDescription = description,
             tint = FrostInk,
             modifier = Modifier
-                .size(18.dp)
+                .size(iconSize)
                 .graphicsLayer { scaleX = iconScale; scaleY = iconScale }
         )
     }
@@ -950,22 +965,24 @@ private fun FrostOutputPill(device: OutputDevice?, onClick: () -> Unit, modifier
         DeviceType.CAST -> Icons.Default.Cast
         else -> Icons.Default.PhoneAndroid
     }
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
     Row(
         modifier = modifier
-            .widthIn(max = 200.dp)
-            .height(30.dp)
-            .clip(CircleShape)
-            .background(FrostFill)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp),
+            .widthIn(max = 220.dp)
+            .height(FrostChip)
+            .frostGlass()
+            .background(if (pressed) FrostFillLit else Color.Transparent)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, contentDescription = null, tint = FrostInk, modifier = Modifier.size(14.dp))
+        Icon(icon, contentDescription = null, tint = FrostInk, modifier = Modifier.size(FrostChipIcon))
         Spacer(Modifier.width(6.dp))
         Text(
             text = device?.name ?: "This phone",
             color = FrostInk,
-            fontSize = 12.sp,
+            fontSize = FrostChipText,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -977,9 +994,8 @@ private fun FrostOutputPill(device: OutputDevice?, onClick: () -> Unit, modifier
 private fun FrostPagesPill(onLyrics: () -> Unit, onQueue: () -> Unit) {
     Row(
         modifier = Modifier
-            .height(30.dp)
-            .clip(CircleShape)
-            .background(FrostFill),
+            .height(FrostChip)
+            .frostGlass(),
         verticalAlignment = Alignment.CenterVertically
     ) {
         FrostPillHalf(Icons.Default.Lyrics, "Lyrics", onLyrics)
@@ -987,7 +1003,7 @@ private fun FrostPagesPill(onLyrics: () -> Unit, onQueue: () -> Unit) {
             Modifier
                 .width(1.dp)
                 .fillMaxHeight()
-                .padding(vertical = 8.dp)
+                .padding(vertical = 10.dp)
                 .background(Color.White.copy(alpha = 0.22f))
         )
         FrostPillHalf(Icons.AutoMirrored.Filled.QueueMusic, "Queue", onQueue)
@@ -1002,7 +1018,10 @@ private fun FrostModePill(isVideoMode: Boolean, onToggle: () -> Unit, modifier: 
         onToggle = onToggle,
         modifier = modifier,
         showLabels = true,
-        height = 34.dp
+        height = FrostChip,
+        containerColor = FrostFill,
+        outlineBrush = FrostIceEdge,
+        elevated = false
     )
 }
 
@@ -1018,8 +1037,8 @@ private fun FrostPillHalf(icon: ImageVector, label: String, onClick: () -> Unit)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, contentDescription = null, tint = FrostInk, modifier = Modifier.size(14.dp))
+        Icon(icon, contentDescription = null, tint = FrostInk, modifier = Modifier.size(FrostChipIcon))
         Spacer(Modifier.width(6.dp))
-        Text(label, color = FrostInk, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = FrostInk, fontSize = FrostChipText, fontWeight = FontWeight.Bold)
     }
 }
