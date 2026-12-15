@@ -31,6 +31,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
@@ -50,12 +56,14 @@ fun PlaybackControls(
     onShuffleToggle: () -> Unit,
     onRepeatToggle: () -> Unit,
     dominantColors: DominantColors,
-    compact: Boolean = false
+    compact: Boolean = false,
+    // When given, a thin ring around the play button traces the song's progress.
+    progressProvider: (() -> Float)? = null
 ) {
     val haptics = com.suvojeet.suvmusic.ui.utils.rememberHaptics()
     // YT Music style sizes — icon kept proportionally smaller so it reads as a
     // play triangle inside the solid white circle rather than filling it.
-    val playSize = if (compact) 64.dp else 84.dp
+    val playSize = (if (compact) 64.dp else 84.dp) + if (progressProvider != null) 12.dp else 0.dp
     val playIconSize = if (compact) 34.dp else 46.dp
     val skipIconSize = if (compact) 32.dp else 40.dp
     val secondaryIconSize = if (compact) 24.dp else 28.dp
@@ -89,15 +97,35 @@ fun PlaybackControls(
         // dark on light) with a contrasting icon and the existing animated swap.
         val playCircleColor = dominantColors.onBackground
         val playIconTint = if (playCircleColor.luminance() > 0.5f) Color.Black else Color.White
+        val ringTrack = playCircleColor.copy(alpha = 0.14f)
+        val ringColor = dominantColors.accent
         Box(
             modifier = Modifier
                 .size(playSize)
-                .bounceClick(onClick = { haptics.tick(); onPlayPause() }),
+                .bounceClick(onClick = { haptics.tick(); onPlayPause() })
+                .then(
+                    if (progressProvider == null) Modifier
+                    else Modifier.drawBehind {
+                        // Read only at draw time: progress ticks redraw the ring without
+                        // recomposing the controls.
+                        val stroke = 3.dp.toPx()
+                        val inset = stroke / 2f
+                        val arcSize = Size(size.width - stroke, size.height - stroke)
+                        val topLeft = Offset(inset, inset)
+                        drawArc(ringTrack, 0f, 360f, false, topLeft, arcSize, style = Stroke(stroke))
+                        val sweep = 360f * progressProvider().coerceIn(0f, 1f)
+                        if (sweep > 0.5f) drawArc(
+                            ringColor, -90f, sweep, false, topLeft, arcSize,
+                            style = Stroke(stroke, cap = StrokeCap.Round)
+                        )
+                    }
+                ),
             contentAlignment = Alignment.Center
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .padding(if (progressProvider == null) 0.dp else 7.dp)
                     .background(playCircleColor, CircleShape),
                 contentAlignment = Alignment.Center
             ) {

@@ -84,7 +84,13 @@ fun PlayerTopBar(
                 com.suvojeet.suvmusic.ui.screens.player.components.MediaModeSwitch(
                     isVideoMode = isVideoMode,
                     ink = dominantColors.onBackground,
-                    onToggle = onVideoToggle
+                    onToggle = onVideoToggle,
+                    height = 44.dp,
+                    // Same tint as the round buttons beside it, no drop shadow: the
+                    // switch now sits in the bar instead of floating above it.
+                    containerColor = dominantColors.onBackground.copy(alpha = 0.07f),
+                    outlineBrush = androidx.compose.ui.graphics.SolidColor(dominantColors.onBackground.copy(alpha = 0.08f)),
+                    elevated = false
                 )
             } else {
                 Text(

@@ -24,6 +24,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import com.suvojeet.suvmusic.core.model.Song
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Download
@@ -81,10 +95,26 @@ fun PlayerActionChips(
     onSwitchAudioSource: () -> Unit = {}
 ) {
     val haptics = com.suvojeet.suvmusic.ui.utils.rememberHaptics()
+    val scroll = rememberScrollState()
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
+            // Chips fade out at whichever edge still has more to scroll, instead of
+            // being sliced mid-label by the screen edge.
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawContent()
+                val fade = 28.dp.toPx()
+                if (scroll.value > 0) drawRect(
+                    Brush.horizontalGradient(0f to Color.Transparent, 1f to Color.Black, startX = 0f, endX = fade),
+                    size = Size(fade, size.height), blendMode = BlendMode.DstIn
+                )
+                if (scroll.value < scroll.maxValue) drawRect(
+                    Brush.horizontalGradient(0f to Color.Black, 1f to Color.Transparent, startX = size.width - fade, endX = size.width),
+                    topLeft = Offset(size.width - fade, 0f), size = Size(fade, size.height), blendMode = BlendMode.DstIn
+                )
+            }
+            .horizontalScroll(scroll)
             .padding(horizontal = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -167,29 +197,85 @@ fun PlayerActionChips(
 fun QueueHandle(
     onClick: () -> Unit,
     dominantColors: DominantColors,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    upNext: Song? = null
 ) {
+    val ink = dominantColors.onBackground
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 8.dp),
+            .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
             modifier = Modifier
-                .width(36.dp)
+                .width(32.dp)
                 .height(4.dp)
                 .clip(CircleShape)
-                .background(dominantColors.onBackground.copy(alpha = 0.3f))
+                .background(ink.copy(alpha = 0.22f))
         )
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = "Your queue",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            color = dominantColors.onBackground
-        )
+        Spacer(modifier = Modifier.height(10.dp))
+        if (upNext == null) {
+            Text(
+                text = "Your queue",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = ink
+            )
+        } else {
+            // Names the song that is actually coming instead of a generic label, so the
+            // handle carries information. Colours come from the artwork's ink, which
+            // keeps it right on light and dark backdrops alike.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(ink.copy(alpha = 0.06f))
+                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AsyncImage(
+                    model = upNext.thumbnailUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(ink.copy(alpha = 0.08f))
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "UP NEXT",
+                        color = dominantColors.accent,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.2.sp,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = buildString {
+                            append(upNext.title)
+                            if (upNext.artist.isNotBlank()) append("  \u00B7  ").append(upNext.artist)
+                        },
+                        color = ink.copy(alpha = 0.86f),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.QueueMusic,
+                    contentDescription = "Open queue",
+                    tint = ink.copy(alpha = 0.7f),
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
     }
 }
 

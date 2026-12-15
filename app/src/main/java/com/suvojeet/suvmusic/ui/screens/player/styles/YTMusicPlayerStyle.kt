@@ -321,7 +321,8 @@ private fun YTMusicPortraitContent(
                 PlaybackControls(
                     isPlaying = playerState.isPlaying, shuffleEnabled = playerState.shuffleEnabled, repeatMode = playerState.repeatMode,
                     onPlayPause = actions.onPlayPause, onNext = actions.onNext, onPrevious = actions.onPrevious, onShuffleToggle = actions.onShuffleToggle,
-                    onRepeatToggle = actions.onRepeatToggle, dominantColors = dominantColors, compact = isShort
+                    onRepeatToggle = actions.onRepeatToggle, dominantColors = dominantColors, compact = isShort,
+                    progressProvider = progressProvider
                 )
             }
 
@@ -329,10 +330,11 @@ private fun YTMusicPortraitContent(
 
             QueueHandle(
                 onClick = onShowQueue,
-                dominantColors = dominantColors
+                dominantColors = dominantColors,
+                upNext = playerState.queue.getOrNull(playerState.currentIndex + 1)
             )
 
-            Spacer(modifier = Modifier.height(if (isVeryShort) 12.dp else 24.dp))
+            Spacer(modifier = Modifier.height(if (isVeryShort) 8.dp else 16.dp))
         }
     }
 }
@@ -454,13 +456,14 @@ private fun YTMusicLandscapeContent(
             Spacer(modifier = Modifier.height(12.dp))
             
             Box(modifier = Modifier.graphicsLayer { alpha = controlsAlpha }) {
-                PlaybackControls(isPlaying = playerState.isPlaying, shuffleEnabled = playerState.shuffleEnabled, repeatMode = playerState.repeatMode, onPlayPause = actions.onPlayPause, onNext = actions.onNext, onPrevious = actions.onPrevious, onShuffleToggle = actions.onShuffleToggle, onRepeatToggle = actions.onRepeatToggle, dominantColors = dominantColors)
+                PlaybackControls(isPlaying = playerState.isPlaying, shuffleEnabled = playerState.shuffleEnabled, repeatMode = playerState.repeatMode, onPlayPause = actions.onPlayPause, onNext = actions.onNext, onPrevious = actions.onPrevious, onShuffleToggle = actions.onShuffleToggle, onRepeatToggle = actions.onRepeatToggle, dominantColors = dominantColors, progressProvider = progressProvider)
             }
             
             Spacer(modifier = Modifier.height(12.dp))
             QueueHandle(
                 onClick = onShowQueue,
-                dominantColors = dominantColors
+                dominantColors = dominantColors,
+                upNext = playerState.queue.getOrNull(playerState.currentIndex + 1)
             )
         }
     }
