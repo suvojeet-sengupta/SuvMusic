@@ -60,7 +60,6 @@ fun PlayerTopBar(
                 modifier = Modifier
                     .size(44.dp)
                     .clip(CircleShape)
-                    .background(dominantColors.onBackground.copy(alpha = 0.07f))
                     .clickable(onClick = onBack),
                 contentAlignment = Alignment.Center
             ) {
@@ -86,10 +85,9 @@ fun PlayerTopBar(
                     ink = dominantColors.onBackground,
                     onToggle = onVideoToggle,
                     height = 44.dp,
-                    // Same tint as the round buttons beside it, no drop shadow: the
-                    // switch now sits in the bar instead of floating above it.
-                    containerColor = dominantColors.onBackground.copy(alpha = 0.07f),
-                    outlineBrush = androidx.compose.ui.graphics.SolidColor(dominantColors.onBackground.copy(alpha = 0.08f)),
+                    // Flat pill in the bar, like YouTube Music's: no drop shadow.
+                    containerColor = dominantColors.onBackground.copy(alpha = 0.1f),
+                    outlineBrush = androidx.compose.ui.graphics.SolidColor(dominantColors.onBackground.copy(alpha = 0.12f)),
                     elevated = false
                 )
             } else {
@@ -113,7 +111,6 @@ fun PlayerTopBar(
                 modifier = Modifier
                     .size(44.dp)
                     .clip(CircleShape)
-                    .background(dominantColors.onBackground.copy(alpha = 0.07f))
                     .clickable(onClick = onCastClick),
                 contentAlignment = Alignment.Center
             ) {
@@ -131,7 +128,6 @@ fun PlayerTopBar(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(CircleShape)
-                        .background(dominantColors.onBackground.copy(alpha = 0.07f))
                         .clickable(onClick = onRecenter),
                     contentAlignment = Alignment.Center
                 ) {
@@ -150,7 +146,6 @@ fun PlayerTopBar(
                 modifier = Modifier
                     .size(44.dp)
                     .clip(CircleShape)
-                    .background(dominantColors.onBackground.copy(alpha = 0.07f))
                     .clickable(onClick = onMoreClick),
                 contentAlignment = Alignment.Center
             ) {

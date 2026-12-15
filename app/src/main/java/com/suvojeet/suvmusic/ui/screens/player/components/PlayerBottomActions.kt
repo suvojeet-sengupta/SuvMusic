@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -33,10 +32,8 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import com.suvojeet.suvmusic.core.model.Song
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -217,64 +214,26 @@ fun QueueHandle(
                 .background(ink.copy(alpha = 0.22f))
         )
         Spacer(modifier = Modifier.height(10.dp))
-        if (upNext == null) {
+        Text(
+            text = "Up next",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = ink
+        )
+        // The song that is actually coming, centred under the label like the queue
+        // name in YouTube Music; plain ink so it reads on light and dark backdrops.
+        if (upNext != null) {
             Text(
-                text = "Your queue",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = ink
+                text = buildString {
+                    append(upNext.title)
+                    if (upNext.artist.isNotBlank()) append("  \u00B7  ").append(upNext.artist)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = ink.copy(alpha = 0.62f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 32.dp, vertical = 2.dp)
             )
-        } else {
-            // Names the song that is actually coming instead of a generic label, so the
-            // handle carries information. Colours come from the artwork's ink, which
-            // keeps it right on light and dark backdrops alike.
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(ink.copy(alpha = 0.06f))
-                    .padding(horizontal = 8.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                AsyncImage(
-                    model = upNext.thumbnailUrl,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(ink.copy(alpha = 0.08f))
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "UP NEXT",
-                        color = dominantColors.accent,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.2.sp,
-                        maxLines = 1
-                    )
-                    Text(
-                        text = buildString {
-                            append(upNext.title)
-                            if (upNext.artist.isNotBlank()) append("  \u00B7  ").append(upNext.artist)
-                        },
-                        color = ink.copy(alpha = 0.86f),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.QueueMusic,
-                    contentDescription = "Open queue",
-                    tint = ink.copy(alpha = 0.7f),
-                    modifier = Modifier.size(20.dp)
-                )
-            }
         }
     }
 }

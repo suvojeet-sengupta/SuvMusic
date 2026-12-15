@@ -314,7 +314,8 @@ private fun YTMusicPortraitContent(
                 currentPositionProvider = positionProvider,
                 durationProvider = durationProvider,
                 dominantColors = dominantColors,
-                horizontalPadding = 0.dp
+                horizontalPadding = 0.dp,
+                showTotal = true
             )
 
             Spacer(modifier = Modifier.weight(if (isVeryShort) 0.05f else 0.08f))
@@ -323,8 +324,7 @@ private fun YTMusicPortraitContent(
                 PlaybackControls(
                     isPlaying = playerState.isPlaying, shuffleEnabled = playerState.shuffleEnabled, repeatMode = playerState.repeatMode,
                     onPlayPause = actions.onPlayPause, onNext = actions.onNext, onPrevious = actions.onPrevious, onShuffleToggle = actions.onShuffleToggle,
-                    onRepeatToggle = actions.onRepeatToggle, dominantColors = dominantColors, compact = isShort,
-                    progressProvider = progressProvider
+                    onRepeatToggle = actions.onRepeatToggle, dominantColors = dominantColors, compact = isShort
                 )
             }
 
@@ -455,11 +455,11 @@ private fun YTMusicLandscapeContent(
 
             SeekbarSection(combinedLoading, dominantColors, progressProvider, playbackInfo.isPlaying, actions, durationProvider, currentSeekbarStyle, onSeekbarStyleChange, sponsorSegments)
             
-            TimeLabelsWithQuality(currentPositionProvider = positionProvider, durationProvider = durationProvider, dominantColors = dominantColors)
+            TimeLabelsWithQuality(currentPositionProvider = positionProvider, durationProvider = durationProvider, dominantColors = dominantColors, showTotal = true)
             Spacer(modifier = Modifier.height(12.dp))
             
             Box(modifier = Modifier.graphicsLayer { alpha = controlsAlpha }) {
-                PlaybackControls(isPlaying = playerState.isPlaying, shuffleEnabled = playerState.shuffleEnabled, repeatMode = playerState.repeatMode, onPlayPause = actions.onPlayPause, onNext = actions.onNext, onPrevious = actions.onPrevious, onShuffleToggle = actions.onShuffleToggle, onRepeatToggle = actions.onRepeatToggle, dominantColors = dominantColors, progressProvider = progressProvider)
+                PlaybackControls(isPlaying = playerState.isPlaying, shuffleEnabled = playerState.shuffleEnabled, repeatMode = playerState.repeatMode, onPlayPause = actions.onPlayPause, onNext = actions.onNext, onPrevious = actions.onPrevious, onShuffleToggle = actions.onShuffleToggle, onRepeatToggle = actions.onRepeatToggle, dominantColors = dominantColors)
             }
             
             Spacer(modifier = Modifier.height(12.dp))

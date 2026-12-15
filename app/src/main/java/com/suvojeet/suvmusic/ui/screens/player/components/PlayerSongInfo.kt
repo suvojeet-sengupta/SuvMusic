@@ -523,7 +523,9 @@ fun TimeLabelsWithQuality(
     currentPositionProvider: () -> Long,
     durationProvider: () -> Long,
     dominantColors: DominantColors,
-    horizontalPadding: androidx.compose.ui.unit.Dp = 8.dp
+    horizontalPadding: androidx.compose.ui.unit.Dp = 8.dp,
+    // YouTube Music shows the total length on the right; other styles count down.
+    showTotal: Boolean = false
 ) {
     // Derive the formatted strings so recomposition only happens when the
     // second-resolution text actually changes, not every ~400ms position tick.
@@ -531,7 +533,10 @@ fun TimeLabelsWithQuality(
         derivedStateOf { formatDuration(currentPositionProvider()) }
     }
     val remainingText by remember {
-        derivedStateOf { "-${formatDuration(durationProvider() - currentPositionProvider())}" }
+        derivedStateOf {
+            if (showTotal) formatDuration(durationProvider())
+            else "-${formatDuration(durationProvider() - currentPositionProvider())}"
+        }
     }
 
     Row(
