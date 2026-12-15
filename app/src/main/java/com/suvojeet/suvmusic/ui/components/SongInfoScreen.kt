@@ -84,8 +84,18 @@ fun SongInfoScreen(
     val card = ink.copy(alpha = if (isDarkTheme) 0.07f else 0.05f)
     val accent = finalDominantColors.accent
 
-    val sourceLabel = if (matchedRemoteId != null) "HQ Audio" else song.source.name.lowercase().replaceFirstChar { it.titlecase() }
-    val codecLabel = audioCodec ?: "Opus"
+    val sourceLabel = if (matchedRemoteId != null) "HQ Audio" else when (song.source) {
+        com.suvojeet.suvmusic.core.model.SongSource.YOUTUBE -> "YouTube"
+        com.suvojeet.suvmusic.core.model.SongSource.YOUTUBE_MUSIC -> "YouTube Music"
+        com.suvojeet.suvmusic.core.model.SongSource.LOCAL -> "Local"
+        com.suvojeet.suvmusic.core.model.SongSource.DOWNLOADED -> "Downloaded"
+        com.suvojeet.suvmusic.core.model.SongSource.REMOTE -> "Remote"
+    }
+    // Codecs read as acronyms (OPUS, AAC, MP3); the raw value arrives lower-case.
+    val codecLabel = (audioCodec ?: "Opus").uppercase()
+    // YouTube video results carry their view count in the album slot ("83M views"),
+    // which then showed up as the album twice. Only a real album name is shown.
+    val albumName = song.album?.takeIf { it.isNotBlank() && !ViewCountPattern.matches(it.trim()) }
     val bitrateLabel = audioBitrate?.let { "$it kbps" } ?: "Variable"
     val year = (song.releaseDate ?: releaseDate)?.take(4)?.takeIf { it.all(Char::isDigit) }
 
@@ -170,7 +180,7 @@ fun SongInfoScreen(
                     }
                     .padding(horizontal = 8.dp, vertical = 2.dp)
             )
-            val albumLine = listOfNotNull(song.album.takeIf { it.isNotBlank() }, year).joinToString(" · ")
+            val albumLine = listOfNotNull(albumName, year).joinToString(" · ")
             if (albumLine.isNotBlank()) {
                 Text(
                     text = albumLine,
@@ -189,7 +199,7 @@ fun SongInfoScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                FactPill(formatDurationForCredits(song.duration), ink, filled = true)
+                FactPill(formatDurationForCredits(song.duration), ink)
                 FactPill(sourceLabel, ink)
                 FactPill(codecLabel, ink)
                 FactPill(bitrateLabel, ink)
@@ -209,10 +219,10 @@ fun SongInfoScreen(
             InfoSection("Release", ink)
             InfoCardBox(card, padded = true) {
                 InfoBullet("Released", song.releaseDate ?: releaseDate ?: "Unknown", ink, muted)
-                if (!song.album.isNullOrBlank()) {
+                if (albumName != null) {
                     InfoBullet(
                         label = "Album",
-                        value = song.album,
+                        value = albumName,
                         ink = ink,
                         muted = muted,
                         trailing = albumId != null,
@@ -264,6 +274,8 @@ fun SongInfoScreen(
         )
     }
 }
+
+private val ViewCountPattern = Regex("""^[\d.,]+\s*[KMB]?\s+views?$""", RegexOption.IGNORE_CASE)
 
 @Composable
 private fun FactPill(text: String, ink: Color, filled: Boolean = false) {

@@ -249,8 +249,8 @@ fun SongActionsSheet(
                         }
                     )
                     
-                    val speedLabel = if (currentSpeed == 1.0f) "" else "($currentSpeed x)"
-                    ModernActionItem(Icons.Default.Speed, "Playback Speed $speedLabel", contentColor, { handleAction(onPlaybackSpeed) })
+                    val speedLabel = if (currentSpeed == 1.0f) "" else " (${currentSpeed}×)"
+                    ModernActionItem(Icons.Default.Speed, "Playback Speed$speedLabel", contentColor, { handleAction(onPlaybackSpeed) })
                     ModernActionItem(Icons.Default.Tune, "Equalizer", contentColor, { handleAction(onEqualizerClick) })
                     ModernActionItem(Icons.Default.Nightlight, "Sleep Timer", contentColor, { handleAction(onSleepTimer) })
                     ModernActionItem(Icons.Default.RingVolume, "Set as Ringtone", contentColor, { handleAction(onSetRingtone) })

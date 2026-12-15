@@ -447,8 +447,15 @@ fun LiquidGlassBottomBar(
                         },
                         onDrawSurface = {
                             val progress = dampedDragAnimation.pressProgress
+                            // A 10% tint let busy artwork scrolling under the bar wash out the
+                            // accent-coloured selected label. A frosted base plus a light accent
+                            // wash keeps the selected tab readable over any content.
                             drawRect(
-                                color = if (!isInDark) Color.Black.copy(alpha = 0.1f) else Color.White.copy(alpha = 0.1f),
+                                color = if (!isInDark) Color.White.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.35f),
+                                alpha = 1f - progress,
+                            )
+                            drawRect(
+                                color = accentColor.copy(alpha = if (isInDark) 0.18f else 0.12f),
                                 alpha = 1f - progress,
                             )
                             drawRect(Color.Black.copy(alpha = 0.03f * progress))
