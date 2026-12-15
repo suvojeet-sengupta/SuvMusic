@@ -354,7 +354,7 @@ class YouTubePlaylistService @Inject constructor(
                 author = try { extractor.uploaderName } catch (e: Exception) { null } ?: "YouTube",
                 thumbnailUrl = try { extractor.thumbnails.lastOrNull()?.url } catch (e: Exception) { null },
                 songs = emptyList(),
-                description = try { extractor.description.content } catch (e: Exception) { null }
+                description = try { extractor.description.content() } catch (e: Exception) { null }
             )
 
             val songs = mutableListOf<Song>()
