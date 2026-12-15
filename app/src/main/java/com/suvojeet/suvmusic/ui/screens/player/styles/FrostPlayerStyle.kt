@@ -6,13 +6,9 @@ import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -140,13 +136,14 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private val FrostInk = Color.White
-private val FrostSoft = Color.White.copy(alpha = 0.62f)
+private val FrostSoft = Color.White.copy(alpha = 0.78f)
 private val FrostFill = Color.White.copy(alpha = 0.11f)
 private val FrostFillLit = Color.White.copy(alpha = 0.2f)
 private val LineThin = 6.dp
 private val LineThick = 12.dp
 private val LineStretch = 24.dp
 private const val FrostBlurPx = 90f
+private const val FrostDriftMillis = 14_000
 
 @Composable
 fun FrostPlayerStyle(
@@ -237,6 +234,7 @@ fun FrostPlayerStyle(
             url = song?.thumbnailUrl,
             dominantColors = dominantColors,
             coverSide = coverSide,
+            isPlaying = playerState.isPlaying,
             swipe = swipe,
             nextUrl = nextArt,
             previousUrl = previousArt,
@@ -348,8 +346,11 @@ fun FrostPlayerStyle(
 
             Spacer(Modifier.height(if (compact) 8.dp else 14.dp))
 
+            // Only the output pill is weighted: a second weighted Spacer used to take half
+            // of the free width and cut device names down to "Ech…".
             Row(
                 modifier = Modifier.fillMaxWidth().height(40.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 FrostOutputPill(
@@ -357,7 +358,6 @@ fun FrostPlayerStyle(
                     onClick = onShowDevices,
                     modifier = Modifier.weight(1f, fill = false)
                 )
-                Spacer(Modifier.weight(1f))
                 Spacer(Modifier.width(12.dp))
                 FrostPagesPill(onLyrics = onShowLyrics, onQueue = onShowQueue)
             }
@@ -372,6 +372,7 @@ private fun FrostBackdrop(
     url: String?,
     dominantColors: DominantColors,
     coverSide: Dp,
+    isPlaying: Boolean,
     swipe: SongSwipeState,
     nextUrl: String?,
     previousUrl: String?,
@@ -388,13 +389,20 @@ private fun FrostBackdrop(
         } else null
     }
 
-    val drift = rememberInfiniteTransition(label = "frostDrift")
-    val phase by drift.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(14_000, easing = LinearEasing), RepeatMode.Reverse),
-        label = "frostPhase"
-    )
+    // The drift only runs while music plays. An always-on infinite transition kept
+    // the whole screen redrawing at the display rate (120 Hz) even when paused.
+    // It resumes from where it stopped, so pausing never makes the blobs jump.
+    val phase = remember { Animatable(0f) }
+    val forward = remember { booleanArrayOf(true) }
+    LaunchedEffect(isPlaying) {
+        if (!isPlaying) return@LaunchedEffect
+        while (true) {
+            val target = if (forward[0]) 1f else 0f
+            val millis = (FrostDriftMillis * abs(target - phase.value)).roundToInt().coerceAtLeast(16)
+            phase.animateTo(target, tween(millis, easing = LinearEasing))
+            forward[0] = !forward[0]
+        }
+    }
     val glare = (dominantColors.artLuminance.coerceAtLeast(0f) - 0.55f).coerceIn(0f, 0.45f) / 0.45f
 
     Box(modifier) {
@@ -424,25 +432,22 @@ private fun FrostBackdrop(
             Box(Modifier.fillMaxSize().background(dominantColors.primary))
         }
 
-        Box(
-            Modifier
-                .fillMaxSize()
-                .drawWithCache {
-                    val w = size.width
-                    val h = size.height
-                    onDrawBehind {
-                        val a = Offset(w * (0.15f + 0.5f * phase), h * (0.62f + 0.12f * phase))
-                        val b = Offset(w * (0.9f - 0.55f * phase), h * (0.85f - 0.1f * phase))
-                        drawCircle(
-                            Brush.radialGradient(listOf(dominantColors.accent.copy(alpha = 0.34f), Color.Transparent), a, w * 0.75f),
-                            radius = w * 0.75f, center = a
-                        )
-                        drawCircle(
-                            Brush.radialGradient(listOf(dominantColors.secondary.copy(alpha = 0.38f), Color.Transparent), b, w * 0.8f),
-                            radius = w * 0.8f, center = b
-                        )
-                    }
-                }
+        // Each blob is drawn once into its own layer and moved with a layer translation,
+        // so a drift frame only recomposites on the GPU instead of re-rasterising two
+        // full-screen radial gradients.
+        FrostBlob(
+            color = dominantColors.accent.copy(alpha = 0.34f),
+            radiusOfWidth = 0.75f,
+            start = Offset(0.15f, 0.62f),
+            travel = Offset(0.5f, 0.12f),
+            phase = { phase.value }
+        )
+        FrostBlob(
+            color = dominantColors.secondary.copy(alpha = 0.38f),
+            radiusOfWidth = 0.8f,
+            start = Offset(0.9f, 0.85f),
+            travel = Offset(-0.55f, -0.1f),
+            phase = { phase.value }
         )
 
         AsyncImage(
@@ -479,10 +484,11 @@ private fun FrostBackdrop(
                 .fillMaxSize()
                 .drawWithCache {
                     val top = coverSide.toPx() * 0.7f
+                    // Bright covers wash out the white controls, so the shade deepens with the glare.
                     val shade = Brush.verticalGradient(
                         0f to Color.Transparent,
-                        0.35f to Color.Black.copy(alpha = 0.26f),
-                        1f to Color.Black.copy(alpha = 0.34f),
+                        0.35f to Color.Black.copy(alpha = 0.26f + 0.14f * glare),
+                        1f to Color.Black.copy(alpha = 0.34f + 0.16f * glare),
                         startY = top,
                         endY = size.height
                     )
@@ -499,6 +505,31 @@ private fun FrostBackdrop(
                 }
         )
     }
+}
+
+@Composable
+private fun FrostBlob(
+    color: Color,
+    radiusOfWidth: Float,
+    start: Offset,
+    travel: Offset,
+    phase: () -> Float
+) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                val p = phase()
+                translationX = size.width * travel.x * p
+                translationY = size.height * travel.y * p
+            }
+            .drawWithCache {
+                val radius = size.width * radiusOfWidth
+                val center = Offset(size.width * start.x, size.height * start.y)
+                val brush = Brush.radialGradient(listOf(color, Color.Transparent), center, radius)
+                onDrawBehind { drawCircle(brush, radius = radius, center = center) }
+            }
+    )
 }
 
 @Composable
