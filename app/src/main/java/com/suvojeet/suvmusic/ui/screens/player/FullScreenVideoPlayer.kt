@@ -506,16 +506,16 @@ fun FullScreenVideoPlayer(
                                 val activity = context as? Activity
                                 activity?.requestedOrientation = if (isLandscape) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
                             }) {
-                                Icon(Icons.Filled.ScreenRotation, "Rotate", tint = Color.White, modifier = Modifier.size(22.dp).padding(8.dp))
+                                Icon(Icons.Filled.ScreenRotation, "Rotate", tint = Color.White, modifier = Modifier.padding(10.dp).size(24.dp))
                             }
                             
                             BounceButton(onClick = {
                                 if (!videoDownloaded && !isVideoDownloading) showDownloadSheet = true
                             }) {
                                 when {
-                                    isVideoDownloading -> LoadingIndicator(color = dominantColors.primary, modifier = Modifier.size(18.dp))
-                                    videoDownloaded -> Icon(Icons.Filled.CheckCircle, "Done", tint = dominantColors.accent, modifier = Modifier.size(24.dp).padding(8.dp))
-                                    else -> Icon(Icons.Filled.SaveAlt, "Download", tint = Color.White, modifier = Modifier.size(24.dp).padding(8.dp))
+                                    isVideoDownloading -> LoadingIndicator(color = dominantColors.primary, modifier = Modifier.padding(10.dp).size(24.dp))
+                                    videoDownloaded -> Icon(Icons.Filled.CheckCircle, "Done", tint = dominantColors.accent, modifier = Modifier.padding(10.dp).size(24.dp))
+                                    else -> Icon(Icons.Filled.SaveAlt, "Download", tint = Color.White, modifier = Modifier.padding(10.dp).size(24.dp))
                                 }
                             }
                         }
@@ -561,10 +561,10 @@ fun FullScreenVideoPlayer(
                                 BounceButton(onClick = {
                                     resizeMode = if (resizeMode == AspectRatioFrameLayout.RESIZE_MODE_FIT) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
                                 }) {
-                                    Icon(Icons.Filled.AspectRatio, "Resize", tint = if (resizeMode == AspectRatioFrameLayout.RESIZE_MODE_ZOOM) dominantColors.primary else Color.White, modifier = Modifier.size(24.dp).padding(8.dp))
+                                    Icon(Icons.Filled.AspectRatio, "Resize", tint = if (resizeMode == AspectRatioFrameLayout.RESIZE_MODE_ZOOM) dominantColors.primary else Color.White, modifier = Modifier.padding(10.dp).size(24.dp))
                                 }
                                 BounceButton(onClick = { isLocked = true }) {
-                                    Icon(Icons.Filled.Lock, "Lock", tint = Color.White, modifier = Modifier.size(24.dp).padding(8.dp))
+                                    Icon(Icons.Filled.Lock, "Lock", tint = Color.White, modifier = Modifier.padding(10.dp).size(24.dp))
                                 }
                             }
                             

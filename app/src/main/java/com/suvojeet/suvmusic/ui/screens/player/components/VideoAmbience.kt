@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Fullscreen
@@ -167,6 +168,10 @@ fun AmbientVideoCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     showFullscreenIcon: Boolean = true,
+    // On a light backdrop a full-strength glow of the (usually dark) video reads as a
+    // grey smudge, so it is reduced to a faint tint there. Dark backdrops keep the
+    // full YouTube-style ambient light.
+    lightBackdrop: Boolean = false,
     overlay: @Composable BoxScope.() -> Unit = {}
 ) {
     var aspect by remember(player) { mutableFloatStateOf(aspectOf(player.videoSize)) }
@@ -191,7 +196,7 @@ fun AmbientVideoCard(
                     scaleX = 1.08f
                     scaleY = 1.25f
                 },
-            alpha = 0.9f
+            alpha = if (lightBackdrop) 0.32f else 0.9f
         )
         Box(
             modifier = Modifier
@@ -217,9 +222,9 @@ fun AmbientVideoCard(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(10.dp)
-                        .size(28.dp)
-                        .background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
-                        .padding(4.dp)
+                        .size(30.dp)
+                        .background(Color.Black.copy(alpha = 0.4f), CircleShape)
+                        .padding(5.dp)
                 )
             }
             overlay()

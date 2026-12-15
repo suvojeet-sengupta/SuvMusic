@@ -315,7 +315,8 @@ fun OrbitPlayerStyle(
                     player = player,
                     onClick = { onSetFullScreen(true) },
                     modifier = Modifier.fillMaxSize(),
-                    showFullscreenIcon = true
+                    showFullscreenIcon = true,
+                    lightBackdrop = dominantColors.onBackground.luminance() < 0.5f
                 ) {
                     M3ELoadingOverlay(isLoading = loading, dominantColors = dominantColors, modifier = Modifier.fillMaxSize())
                 }

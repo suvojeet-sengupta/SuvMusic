@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -229,7 +230,8 @@ private fun YTMusicPortraitContent(
                                 com.suvojeet.suvmusic.ui.screens.player.components.AmbientVideoCard(
                                     player = it,
                                     onClick = { onSetFullScreen(true) },
-                                    modifier = Modifier.fillMaxSize()
+                                    modifier = Modifier.fillMaxSize(),
+                                    lightBackdrop = dominantColors.onBackground.luminance() < 0.5f
                                 ) {
                                     M3ELoadingOverlay(isLoading = combinedLoading, dominantColors = dominantColors, modifier = Modifier.fillMaxSize())
                                 }
@@ -385,7 +387,8 @@ private fun YTMusicLandscapeContent(
                             com.suvojeet.suvmusic.ui.screens.player.components.AmbientVideoCard(
                                 player = it,
                                 onClick = { onSetFullScreen(true) },
-                                modifier = Modifier.fillMaxSize()
+                                modifier = Modifier.fillMaxSize(),
+                                lightBackdrop = dominantColors.onBackground.luminance() < 0.5f
                             ) {
                                 M3ELoadingOverlay(isLoading = combinedLoading, dominantColors = dominantColors, modifier = Modifier.fillMaxSize())
                             }

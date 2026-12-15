@@ -26,6 +26,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
@@ -215,7 +216,8 @@ private fun ClassicPortraitContent(
                                     player = it,
                                     onClick = { onSetFullScreen(true) },
                                     modifier = Modifier.fillMaxSize(),
-                                    showFullscreenIcon = false
+                                    showFullscreenIcon = false,
+                                    lightBackdrop = dominantColors.onBackground.luminance() < 0.5f
                                 ) {
                                     M3ELoadingOverlay(isLoading = combinedLoading, dominantColors = dominantColors, modifier = Modifier.fillMaxSize())
                                 }
