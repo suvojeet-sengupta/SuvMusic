@@ -626,23 +626,30 @@ private fun OrbitTopBar(
         verticalAlignment = Alignment.CenterVertically
     ) {
         OrbitGlassButton(Icons.Default.KeyboardArrowDown, "Close", ink, onBack, iconSize = 28.dp)
-        Spacer(Modifier.weight(1f))
-        if (!albumName.isNullOrBlank()) {
-            Text(
-                text = albumName.uppercase(),
-                color = ink,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.6.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .weight(1f, fill = false)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.28f))
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
-            )
+        // The album pill owns all the free width; it used to share it with a weighted
+        // Spacer, which cut names down to "12M …". The fill follows the ink so the
+        // label stays readable on light and dark covers alike.
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 10.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            if (!albumName.isNullOrBlank()) {
+                Text(
+                    text = albumName.uppercase(),
+                    color = ink,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.2.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(ink.copy(alpha = 0.12f))
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                )
+            }
         }
         if (showModeSwitch) {
             MediaModeSwitch(isVideoMode = isVideoMode, ink = ink, onToggle = onToggleVideo, height = 42.dp)

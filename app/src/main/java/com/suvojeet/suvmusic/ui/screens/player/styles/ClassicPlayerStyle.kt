@@ -22,7 +22,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -525,7 +524,7 @@ private fun ClassicBottomActions(
             }
 
             IconButton(onClick = onRelatedClick, modifier = Modifier.weight(1f)) {
-                Icon(imageVector = androidx.compose.material.icons.Icons.AutoMirrored.Filled.QueueMusic, contentDescription = "Related", tint = dominantColors.onBackground.copy(alpha = 0.7f), modifier = Modifier.size(iconSize))
+                Icon(imageVector = Icons.Default.Explore, contentDescription = "Related", tint = dominantColors.onBackground.copy(alpha = 0.7f), modifier = Modifier.size(iconSize))
             }
 
             IconButton(
