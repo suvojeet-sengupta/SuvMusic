@@ -31,6 +31,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -194,7 +195,8 @@ fun LyricsScreen(
         DynamicLyricsBackground(
             artworkUrl = artworkUrl,
             style = currentStyle,
-            isDarkTheme = isDarkTheme
+            isDarkTheme = isDarkTheme,
+            animate = isPlaying
         )
 
         Column(
@@ -215,7 +217,7 @@ fun LyricsScreen(
                     BounceButton(
                         onClick = { showSettingsSheet = true },
                         modifier = Modifier.size(40.dp),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = CircleShape
                     ) { isPressed ->
                         Box(
                             modifier = Modifier
@@ -235,7 +237,7 @@ fun LyricsScreen(
                     BounceButton(
                         onClick = { showShareSheet = true },
                         modifier = Modifier.size(40.dp),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = CircleShape
                     ) { isPressed ->
                         Box(
                             modifier = Modifier
@@ -287,7 +289,7 @@ fun LyricsScreen(
                 BounceButton(
                     onClick = onClose,
                     modifier = Modifier.size(40.dp),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = CircleShape
                 ) { isPressed ->
                     Box(
                         modifier = Modifier
@@ -502,12 +504,12 @@ fun LyricsScreen(
                         BounceButton(
                             onClick = onPlayPause,
                             modifier = Modifier.size(60.dp),
-                            shape = RoundedCornerShape(20.dp)
+                            shape = CircleShape
                         ) { isPressed ->
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .background(animatedTextColor, RoundedCornerShape(20.dp)),
+                                    .background(animatedTextColor, CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(

@@ -329,11 +329,16 @@ fun PlayerScreen(
         label = "bgLoadingDim"
     )
 
-    DisposableEffect(isAppInDarkTheme) {
+    // Frost always paints a dark glass backdrop with white ink, whatever the app theme.
+    // The status bar and every sheet opened from the player (lyrics, queue, related,
+    // actions) follow it, so they don't flash white over a dark Frost player.
+    val playerSurfacesDark = isAppInDarkTheme || playerStyle == com.suvojeet.suvmusic.core.model.PlayerStyle.FROST
+
+    DisposableEffect(playerSurfacesDark) {
         val window = (view.context as Activity).window
         val insetsController = WindowCompat.getInsetsController(window, view)
         val previousLightStatusBars = insetsController.isAppearanceLightStatusBars
-        insetsController.isAppearanceLightStatusBars = !isAppInDarkTheme
+        insetsController.isAppearanceLightStatusBars = !playerSurfacesDark
         // Defensive: make sure the status bar is visible whenever the player screen is
         // shown. A prior full-screen video session uses immersive mode and could leave the
         // bars hidden if its restore was interrupted — this guarantees they come back.
@@ -655,7 +660,7 @@ fun PlayerScreen(
                                 onOverlayChange = { activeOverlay = it }, dominantColors = dominantColors,
                                 playerViewModel = playerViewModel, playlistViewModel = playlistViewModel,
                                 upNextSongs = upNextSongs, selectedQueueIndices = selectedQueueIndices,
-                                isAppInDarkTheme = isAppInDarkTheme, animatedBackgroundEnabled = animatedBackgroundEnabled,
+                                isAppInDarkTheme = playerSurfacesDark, animatedBackgroundEnabled = animatedBackgroundEnabled,
                                 lyricsTextPosition = lyricsTextPosition, lyricsAnimationType = lyricsAnimationType,
                                 lyricsLineSpacing = lyricsLineSpacing, lyricsFontSize = lyricsFontSize, lyricsBlur = lyricsBlur,
                                 sessionManager = sessionManager, coroutineScope = coroutineScope,
@@ -693,7 +698,7 @@ fun PlayerScreen(
                     dominantColors = dominantColors, playerViewModel = playerViewModel, playlistViewModel = playlistViewModel,
                     ringtoneViewModel = koinViewModel<RingtoneViewModel>(), // Explicit type for clarity and to fix inference errors
                     upNextSongs = upNextSongs, selectedQueueIndices = selectedQueueIndices,
-                    isAppInDarkTheme = isAppInDarkTheme, animatedBackgroundEnabled = animatedBackgroundEnabled,
+                    isAppInDarkTheme = playerSurfacesDark, animatedBackgroundEnabled = animatedBackgroundEnabled,
                     volumeSliderEnabled = volumeSliderEnabled, volumeKeyEvents = volumeKeyEvents,
                     lyricsTextPosition = lyricsTextPosition, lyricsAnimationType = lyricsAnimationType,
                     lyricsLineSpacing = lyricsLineSpacing, lyricsFontSize = lyricsFontSize, lyricsBlur = lyricsBlur,
