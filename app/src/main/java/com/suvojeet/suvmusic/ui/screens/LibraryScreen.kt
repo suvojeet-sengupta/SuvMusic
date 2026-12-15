@@ -348,7 +348,7 @@ fun LibraryScreen(
             isVisible = showPlaylistMenu,
             onDismiss = { showPlaylistMenu = false },
             title = playlist.name,
-            subtitle = if (playlist.songCount > 0) "${playlist.songCount} songs" else "Playlist",
+            subtitle = if (playlist.songCount > 0) com.suvojeet.suvmusic.util.TimeUtil.songCount(playlist.songCount) else "Playlist",
             thumbnailUrl = playlist.thumbnailUrl,
             onShuffle = { viewModel.shufflePlay(playlist.id) },
             onStartRadio = { viewModel.shufflePlay(playlist.id) }, // You might want a real radio here
@@ -711,7 +711,7 @@ fun PlaylistsGrid(
             SmartPlaylistCard(
                 title = "Liked",
                 icon = Icons.Default.FavoriteBorder,
-                count = "${uiState.likedSongsCount} songs",
+                count = com.suvojeet.suvmusic.util.TimeUtil.songCount(uiState.likedSongsCount),
                 onClick = { onSmartPlaylistClick(SmartPlaylistType.LIKED) }
             )
         }
@@ -719,7 +719,7 @@ fun PlaylistsGrid(
              SmartPlaylistCard(
                 title = "Downloaded",
                 icon = Icons.Outlined.FileDownload,
-                count = "${uiState.downloadedSongs.size} songs",
+                count = com.suvojeet.suvmusic.util.TimeUtil.songCount(uiState.downloadedSongs.size),
                 onClick = { onSmartPlaylistClick(SmartPlaylistType.DOWNLOADED) }
             )
         }
@@ -727,7 +727,7 @@ fun PlaylistsGrid(
              SmartPlaylistCard(
                 title = "Device files",
                 icon = Icons.Default.MusicNote,
-                count = "${uiState.localSongs.size} songs",
+                count = com.suvojeet.suvmusic.util.TimeUtil.songCount(uiState.localSongs.size),
                 onClick = { onSmartPlaylistClick(SmartPlaylistType.DEVICE_SONGS) }
             )
         }
@@ -735,7 +735,7 @@ fun PlaylistsGrid(
              SmartPlaylistCard(
                 title = "My top 50",
                 icon = Icons.AutoMirrored.Filled.TrendingUp,
-                count = "${uiState.top50SongCount} songs",
+                count = com.suvojeet.suvmusic.util.TimeUtil.songCount(uiState.top50SongCount),
                 onClick = { onSmartPlaylistClick(SmartPlaylistType.TOP_50) }
             )
         }
@@ -743,7 +743,7 @@ fun PlaylistsGrid(
              SmartPlaylistCard(
                 title = "Cached",
                 icon = Icons.Default.Cached,
-                count = "${uiState.cachedSongCount} songs",
+                count = com.suvojeet.suvmusic.util.TimeUtil.songCount(uiState.cachedSongCount),
                 onClick = { onSmartPlaylistClick(SmartPlaylistType.CACHED) }
             )
         }
@@ -941,7 +941,7 @@ fun PlaylistsList(
              SmartPlaylistListItem(
                  title = "Liked",
                  icon = Icons.Default.FavoriteBorder,
-                 count = "${uiState.likedSongsCount} songs",
+                 count = com.suvojeet.suvmusic.util.TimeUtil.songCount(uiState.likedSongsCount),
                  onClick = { onSmartPlaylistClick(SmartPlaylistType.LIKED) }
              )
          }
@@ -949,7 +949,7 @@ fun PlaylistsList(
              SmartPlaylistListItem(
                  title = "Downloaded",
                  icon = Icons.Outlined.FileDownload,
-                 count = "${uiState.downloadedSongs.size} songs",
+                 count = com.suvojeet.suvmusic.util.TimeUtil.songCount(uiState.downloadedSongs.size),
                  onClick = { onSmartPlaylistClick(SmartPlaylistType.DOWNLOADED) }
              )
          }
@@ -957,7 +957,7 @@ fun PlaylistsList(
              SmartPlaylistListItem(
                  title = "Device files",
                  icon = Icons.Default.MusicNote,
-                 count = "${uiState.localSongs.size} songs",
+                 count = com.suvojeet.suvmusic.util.TimeUtil.songCount(uiState.localSongs.size),
                  onClick = { onSmartPlaylistClick(SmartPlaylistType.DEVICE_SONGS) }
              )
          }
@@ -965,7 +965,7 @@ fun PlaylistsList(
              SmartPlaylistListItem(
                  title = "My top 50",
                  icon = Icons.AutoMirrored.Filled.TrendingUp,
-                 count = "${uiState.top50SongCount} songs",
+                 count = com.suvojeet.suvmusic.util.TimeUtil.songCount(uiState.top50SongCount),
                  onClick = { onSmartPlaylistClick(SmartPlaylistType.TOP_50) }
              )
          }
@@ -973,7 +973,7 @@ fun PlaylistsList(
              SmartPlaylistListItem(
                  title = "Cached",
                  icon = Icons.Default.Cached,
-                 count = "${uiState.cachedSongCount} songs",
+                 count = com.suvojeet.suvmusic.util.TimeUtil.songCount(uiState.cachedSongCount),
                  onClick = { onSmartPlaylistClick(SmartPlaylistType.CACHED) }
              )
          }
@@ -1004,7 +1004,7 @@ fun PlaylistsList(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         com.suvojeet.suvmusic.ui.components.PlaylistSourceTag(playlist.id, modifier = Modifier.padding(end = 6.dp))
                         Text(
-                            text = if (playlist.songCount > 0) "${playlist.songCount} songs" else "Playlist",
+                            text = if (playlist.songCount > 0) com.suvojeet.suvmusic.util.TimeUtil.songCount(playlist.songCount) else "Playlist",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1140,7 +1140,7 @@ fun OtherContentList(
 fun getCountForFilter(uiState: com.suvojeet.suvmusic.ui.viewmodel.LibraryUiState): String {
     return when(uiState.selectedFilter) {
         LibraryFilter.PLAYLISTS -> "${uiState.playlists.size} playlists"
-        LibraryFilter.SONGS -> "${uiState.likedSongsCount + uiState.localSongs.size} songs"
+        LibraryFilter.SONGS -> com.suvojeet.suvmusic.util.TimeUtil.songCount(uiState.likedSongsCount + uiState.localSongs.size)
         LibraryFilter.ALBUMS ->
             "${(uiState.savedAlbums + uiState.libraryAlbums + uiState.localAlbums).distinctBy { it.id }.size} albums"
         LibraryFilter.ARTISTS -> "${uiState.libraryArtists.size + uiState.localArtists.size} artists"

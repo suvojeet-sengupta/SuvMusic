@@ -93,7 +93,10 @@ class YouTubeContentParser @Inject constructor(
                             album = "",
                             duration = duration,
                             thumbnailUrl = json.extractThumbnail(item),
-                            setVideoId = item.optJSONObject("playlistItemData")?.optString("videoId"),
+                            // The per-entry id YouTube needs to remove or move an item. It is not the video
+                            // id: the same video can sit in a playlist twice, each with its own entry id.
+                            setVideoId = item.optJSONObject("playlistItemData")
+                                ?.optString("playlistSetVideoId")?.takeIf { it.isNotBlank() },
                             releaseDate = json.extractYear(item)
                         )?.copy(removalFeedbackToken = extractRemovalFeedbackToken(item))
                             ?.let { songs.add(it) }

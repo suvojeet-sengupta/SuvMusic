@@ -416,7 +416,9 @@ fun PlaylistScreen(
                             song = song,
                             isSelected = isSelected,
                             isSelectionMode = uiState.isSelectionMode,
-                            onReorder = if (playlistSearchQuery.isBlank()) {
+                            // Only where the order is really saved: on a mix or someone else's
+                            // playlist the handle moved rows that snapped back on reload.
+                            onReorder = if (playlistSearchQuery.isBlank() && uiState.isEditable && uiState.sortType == SortType.CUSTOM) {
                                 { fromIndex, toIndex -> viewModel.reorderSong(fromIndex, toIndex) }
                             } else null,
                             index = originalIndex,
@@ -811,7 +813,18 @@ private fun PlaylistHeader(
         
         Spacer(modifier = Modifier.height(4.dp))
         
-        // Staged Loading Progress
+        if (playlist.author.isNotBlank()) {
+            Text(
+                text = playlist.author,
+                style = MaterialTheme.typography.bodyMedium,
+                color = secondaryContentColor,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        // Staged loading progress, under the author instead of in place of it
         if (isLoadingMore) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -821,24 +834,14 @@ private fun PlaylistHeader(
                 CircularProgressIndicator(
                     modifier = Modifier.size(14.dp),
                     strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.primary
+                    color = secondaryContentColor
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Loading more songs... (${playlist.songs.size}${totalSongCount?.let { " / $it" } ?: ""})",
+                    text = "Loading songs… ${playlist.songs.size}${totalSongCount?.let { " of $it" } ?: ""}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Medium
-                )
-            }
-        } else {
-            // Author - only show if available
-            if (playlist.author.isNotBlank()) {
-                Text(
-                    text = playlist.author,
-                    style = MaterialTheme.typography.bodyMedium,
                     color = secondaryContentColor,
-                    textAlign = TextAlign.Center
+                    fontWeight = FontWeight.Medium
                 )
             }
         }
@@ -854,7 +857,7 @@ private fun PlaylistHeader(
             Text(
                 text = com.suvojeet.suvmusic.util.TimeUtil.formatSongCountAndDuration(playlist.songs),
                 style = MaterialTheme.typography.bodySmall,
-                color = secondaryContentColor.copy(alpha = 0.5f),
+                color = secondaryContentColor,
                 textAlign = TextAlign.Center
             )
 
@@ -863,8 +866,8 @@ private fun PlaylistHeader(
             Box {
                 Row(
                     modifier = Modifier
-                        .clip(SquircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f))
+                        .clip(PillShape)
+                        .background(contentColor.copy(alpha = if (isDarkTheme) 0.1f else 0.06f))
                         .clickable { showSortMenu = true }
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -872,15 +875,15 @@ private fun PlaylistHeader(
                     Icon(
                         imageVector = Icons.Default.Sort,
                         contentDescription = "Sort",
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = contentColor,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = sortType.name.replace("_", " ").lowercase().replaceFirstChar { it.uppercase() },
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.ExtraBold
+                        style = MaterialTheme.typography.labelMedium,
+                        color = contentColor,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
 
@@ -915,12 +918,12 @@ private fun PlaylistHeader(
             if (sortType != SortType.CUSTOM) {
                 IconButton(
                     onClick = onToggleSortOrder,
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier.size(36.dp)
                 ) {
                     Icon(
                         imageVector = if (sortOrder == SortOrder.ASCENDING) Icons.Default.ArrowUpward else Icons.Default.ArrowDownward,
                         contentDescription = "Toggle sort order",
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = contentColor,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -1035,9 +1038,9 @@ private fun PlaylistHeader(
             if (playlist.id != "LM") {
                 ActionButton(
                     icon = if (isSaved) Icons.Default.Bookmark else Icons.Outlined.BookmarkBorder,
-                    label = "Library",
+                    label = if (isSaved) "Saved" else "Save",
                     onClick = onToggleSave,
-                    contentColor = if (isSaved) MaterialTheme.colorScheme.primary else contentColor,
+                    contentColor = contentColor,
                     isDarkTheme = isDarkTheme
                 )
             }

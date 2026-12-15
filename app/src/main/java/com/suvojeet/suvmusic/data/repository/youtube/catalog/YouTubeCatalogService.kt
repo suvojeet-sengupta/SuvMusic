@@ -41,13 +41,17 @@ class YouTubeCatalogService @Inject constructor(
         // Album ids come in two shapes: OLAK… from search (needs the VL prefix) and MPRE…
         // from browse (already addressable).
         val effectiveBrowseId = if (browseId.startsWith("OLAK")) "VL$browseId" else browseId
+        // Signed when there is a session, anonymous otherwise: albums are public, and
+        // the internal-only call returned nothing at all for logged-out users.
         try {
-            parser.parseAlbum(apiClient.fetchInternalApi(effectiveBrowseId), browseId)
+            parser.parseAlbum(apiClient.fetchBrowseSignedIfAvailable(effectiveBrowseId), browseId)
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             e.printStackTrace()
             try {
-                parser.parseAlbum(apiClient.fetchInternalApi(browseId), browseId)
+                parser.parseAlbum(apiClient.fetchBrowseSignedIfAvailable(browseId), browseId)
             } catch (e2: Exception) {
+                if (e2 is kotlinx.coroutines.CancellationException) throw e2
                 e2.printStackTrace()
                 null
             }

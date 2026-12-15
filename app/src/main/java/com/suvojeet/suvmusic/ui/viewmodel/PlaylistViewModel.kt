@@ -173,21 +173,30 @@ class PlaylistViewModel @Inject constructor(
      * Public refresh method for pull-to-refresh and post-modification reloads.
      */
     fun refreshPlaylist() {
-        viewModelScope.launch {
+        // One load at a time: an older load still paging would otherwise overwrite
+        // this one's newer result (e.g. bring back a song that was just removed).
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
             _uiState.update { it.copy(isRefreshing = true) }
             try {
                 loadPlaylistInternal()
             } finally {
-                _uiState.update { it.copy(isRefreshing = false) }
+                _uiState.update { it.copy(isRefreshing = false, isLoadingMore = false) }
             }
         }
     }
 
+    private var loadJob: Job? = null
+
     private fun loadPlaylist() {
-        checkEditable()
-        viewModelScope.launch {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
-            loadPlaylistInternal()
+            try {
+                loadPlaylistInternal()
+            } finally {
+                _uiState.update { it.copy(isLoadingMore = false) }
+            }
         }
     }
 
@@ -235,9 +244,10 @@ class PlaylistViewModel @Inject constructor(
                     thumbnailUrl = initialThumbnail ?: songs.firstOrNull()?.thumbnailUrl,
                     songs = songs
                 )
-            } else if (localVersion != null) {
-                // We already have a local version, which means this is an imported or local playlist.
-                // Re-fetch songs to ensure they are up to date, but keep it as a local playlist.
+            } else if (localVersion != null && youTubeRepository.isLocalPlaylist(playlistId)) {
+                // A playlist that only exists on this device: the database is the source.
+                // YouTube playlists saved to the library also have a row, but that is just a
+                // snapshot shown above while the fresh copy loads below.
                 val songs = libraryRepository.getCachedPlaylistSongs(playlistId)
                 localVersion.copy(songs = songs)
             } else if (playlistId == "CACHED_ALL") {
@@ -315,15 +325,16 @@ class PlaylistViewModel @Inject constructor(
                         }
                         
                         if (!emitted) {
-                            _uiState.update { it.copy(isLoading = false) }
+                            // Nothing came back (offline with no cache, private or deleted
+                            // playlist). Without this the screen sat empty with no Retry.
+                            throw IllegalStateException("Couldn't load this playlist")
                         }
                         
                         // Re-check editability now that we have author info
                         checkEditable()
                         return // Collected all, exit method
-                    } catch (e: Exception) {
-                        // Fallback to RemoteAudio if YouTube fails
-                        remoteAudioRepository.getPlaylist(playlistId) ?: throw e
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
                     }
                 }
             }
@@ -346,6 +357,8 @@ class PlaylistViewModel @Inject constructor(
             checkEditable()
             // Re-apply current sort if any
             applySort()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             // Only show error if we don't even have cached content
             if (_uiState.value.playlist == null || _uiState.value.playlist?.songs?.isEmpty() == true) {
@@ -409,15 +422,15 @@ class PlaylistViewModel @Inject constructor(
         if (playlistId == REPLAY_MIX_ID) return
         viewModelScope.launch {
             try {
-                val isLocal = libraryRepository.getPlaylistById(playlistId) != null
+                // A library row alone does not make a playlist ours: saved YouTube playlists have one too.
+                val isLocal = youTubeRepository.isLocalPlaylist(playlistId)
                 val userPlaylists = youTubeRepository.getUserEditablePlaylists()
                 val isYtEditable = userPlaylists.any { it.id == playlistId }
                 
                 // Fallback: If not in the "editable" list but uploader is "You", it's likely editable
                 val playlistAuthor = _uiState.value.playlist?.author
-                val isAuthorYou = playlistAuthor == "You" || 
-                                 playlistAuthor == "YouTube User" || 
-                                 playlistAuthor?.contains("You", ignoreCase = true) == true
+                // Exact match: "contains You" also matched "YouTube Music" auto playlists.
+                val isAuthorYou = playlistAuthor == "You" || playlistAuthor == "YouTube User"
 
                 _uiState.update {
                     it.copy(isEditable = isLocal || isYtEditable || isAuthorYou || playlistId == "LM" || hasRemovableSongs())
@@ -425,9 +438,7 @@ class PlaylistViewModel @Inject constructor(
             } catch (e: Exception) {
                 // If uploader is "You", still try to enable editing even if API check fails
                 val playlistAuthor = _uiState.value.playlist?.author
-                val isAuthorYou = playlistAuthor == "You" ||
-                                 playlistAuthor == "YouTube User" ||
-                                 playlistAuthor?.contains("You", ignoreCase = true) == true
+                val isAuthorYou = playlistAuthor == "You" || playlistAuthor == "YouTube User"
                 _uiState.update { it.copy(isEditable = isAuthorYou || playlistId == "LM" || hasRemovableSongs()) }
             }
         }

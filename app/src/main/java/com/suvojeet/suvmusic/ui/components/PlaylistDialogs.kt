@@ -318,7 +318,7 @@ fun AddToPlaylistSheet(
                                         Text(
                                             text = listOfNotNull(
                                                 playlist.uploaderName.takeIf { it.isNotBlank() },
-                                                "${playlist.songCount} songs".takeIf { playlist.songCount > 0 }
+                                                com.suvojeet.suvmusic.util.TimeUtil.songCount(playlist.songCount).takeIf { playlist.songCount > 0 }
                                             ).joinToString(" • "),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -151,10 +151,14 @@ class AlbumViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         album = albumWithSongContext,
-                        isLoading = false
+                        isLoading = false,
+                        // An album with no tracks is a failed load, not an empty album:
+                        // say so and offer Retry instead of a header over a blank list.
+                        error = if (albumWithSongContext?.songs.isNullOrEmpty()) "Couldn't load this album" else null
                     )
                 }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 _uiState.update { 
                     it.copy(
                         error = e.message,

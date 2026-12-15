@@ -906,7 +906,7 @@ fun CommunityPlaylistCard(
                     )
                      if (item.playlist.songCount > 0) {
                          Text(
-                            text = "${item.playlist.songCount} songs",
+                            text = com.suvojeet.suvmusic.util.TimeUtil.songCount(item.playlist.songCount),
                             style = MaterialTheme.typography.bodySmall,
                             color = onSurfaceVariant.copy(alpha = 0.7f),
                             maxLines = 1,

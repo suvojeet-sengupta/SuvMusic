@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.last
+import kotlinx.coroutines.flow.lastOrNull
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.schabi.newpipe.extractor.ListExtractor
@@ -169,7 +170,10 @@ class YouTubePlaylistService @Inject constructor(
     }
 
     suspend fun getPlaylist(playlistId: String, autoSave: Boolean = false): Playlist =
-        withContext(Dispatchers.IO) { getPlaylistFlow(playlistId, autoSave).last() }
+        withContext(Dispatchers.IO) {
+            getPlaylistFlow(playlistId, autoSave).lastOrNull()
+                ?: throw IllegalStateException("Could not load playlist")
+        }
 
     /**
      * Emits the playlist as it loads — first page first, then each continuation — so a long
@@ -318,7 +322,11 @@ class YouTubePlaylistService @Inject constructor(
                 }
 
                 currentJson = JSONObject(continuationResponse)
-                continuationToken = jsonParser.extractContinuationToken(currentJson)
+                val next = jsonParser.extractContinuationToken(currentJson)
+                // A degraded response can echo its own token; paging on would repeat the
+                // same request up to maxPages times.
+                if (next == continuationToken) break
+                continuationToken = next
                 pageCount++
             }
 

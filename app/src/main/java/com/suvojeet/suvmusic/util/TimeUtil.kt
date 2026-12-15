@@ -67,10 +67,26 @@ object TimeUtil {
         if (count == 0) return "0 songs"
         
         val totalDuration = songs.fold(0L) { acc, song -> acc + song.duration }
-        val durationString = formatDurationVerbose(totalDuration)
-        
-        val songString = if (count == 1) "song" else "songs"
-        
-        return "$count $songString • $durationString"
+        if (totalDuration <= 0L) return songCount(count)
+        return "${songCount(count)} • ${formatTotalLength(totalDuration)}"
+    }
+
+    /** "1 song", "12 songs". */
+    fun songCount(count: Int): String = if (count == 1) "1 song" else "$count songs"
+
+    /**
+     * Length of a whole collection, the way music apps print it: "2 hr 54 min",
+     * "38 min", and seconds only when it is under a minute.
+     */
+    fun formatTotalLength(durationMillis: Long): String {
+        val totalMinutes = TimeUnit.MILLISECONDS.toMinutes(durationMillis)
+        val hours = totalMinutes / 60
+        val minutes = totalMinutes % 60
+        return when {
+            hours > 0 && minutes > 0 -> "$hours hr $minutes min"
+            hours > 0 -> "$hours hr"
+            minutes > 0 -> "$minutes min"
+            else -> "${TimeUnit.MILLISECONDS.toSeconds(durationMillis)} sec"
+        }
     }
 }

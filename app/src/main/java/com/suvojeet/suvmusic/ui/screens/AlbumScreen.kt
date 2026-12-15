@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -265,7 +266,8 @@ fun AlbumScreen(
                             isSelected = isSelected,
                             isCurrentlyPlaying = song.id == currentSong?.id,
                             isSelectionMode = uiState.isSelectionMode,
-                            onReorder = { from, to -> viewModel.reorderSong(from, to) },
+                            // Album track order is fixed; reordering here was never saved.
+                            onReorder = null,
                             onClick = { 
                                 if (uiState.isSelectionMode) {
                                     viewModel.toggleSongSelection(song)
@@ -326,18 +328,14 @@ fun AlbumScreen(
                         isVisible = showMenu,
                         onDismiss = { showMenu = false },
                         title = album.title,
-                        subtitle = "${album.songs.size} songs",
+                        subtitle = com.suvojeet.suvmusic.util.TimeUtil.songCount(album.songs.size),
                         thumbnailUrl = album.thumbnailUrl,
                         onShuffle = { onShufflePlay(album.songs) },
                         onStartRadio = { onShufflePlay(album.songs) },
                         onPlayNext = { viewModel.playNext(album.songs) },
                         onAddToQueue = { viewModel.addToQueue(album.songs) },
-                        onAddToPlaylist = { 
-                             selectedSong = album.songs.firstOrNull()
-                             selectedSong?.let { song ->
-                                 playlistViewModel.showAddToPlaylistSheet(song)
-                             }
-                        },
+                        // The whole album, not just its first track.
+                        onAddToPlaylist = { playlistViewModel.showAddToPlaylistSheet(album.songs) },
                         onDownload = { viewModel.downloadAlbum(album) },
                         onShare = { shareAlbum(album) }
                     )
@@ -528,12 +526,16 @@ private fun AlbumHeader(
         Spacer(modifier = Modifier.height(4.dp))
         
         // Artist
-        Text(
-            text = album.artist,
-            style = MaterialTheme.typography.bodyMedium,
-            color = secondaryContentColor,
-            textAlign = TextAlign.Center
-        )
+        if (album.artist.isNotBlank()) {
+            Text(
+                text = album.artist,
+                style = MaterialTheme.typography.bodyMedium,
+                color = secondaryContentColor,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
         
         // Year and song count
         Text(
@@ -542,7 +544,7 @@ private fun AlbumHeader(
                 append(com.suvojeet.suvmusic.util.TimeUtil.formatSongCountAndDuration(album.songs))
             },
             style = MaterialTheme.typography.bodySmall,
-            color = secondaryContentColor.copy(alpha = 0.5f),
+            color = secondaryContentColor,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 4.dp)
         )
@@ -667,10 +669,11 @@ private fun AlbumHeader(
 
             // Save Button (Heart)
             ActionButton(
-                icon = if (isSaved) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                label = "Library",
+                // Same save control as the playlist screen: a bookmark, not a like.
+                icon = if (isSaved) Icons.Default.Bookmark else Icons.Outlined.BookmarkBorder,
+                label = if (isSaved) "Saved" else "Save",
                 onClick = onToggleSave,
-                contentColor = if (isSaved) MaterialTheme.colorScheme.primary else contentColor,
+                contentColor = contentColor,
                 isDarkTheme = isDarkTheme
             )
             
