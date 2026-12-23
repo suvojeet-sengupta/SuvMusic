@@ -9,6 +9,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -24,7 +29,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
 import com.suvojeet.suvmusic.ui.theme.SquircleShape
 import com.suvojeet.suvmusic.util.dpadFocusable
 
@@ -111,7 +118,7 @@ fun SettingsSwitchRow(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     subtitle: String? = null,
-    subtitleMaxLines: Int = 1,
+    subtitleMaxLines: Int = 3,
     enabled: Boolean = true,
     style: SettingsRowStyle = SettingsRowStyle.Boxed
 ) {
@@ -129,6 +136,7 @@ fun SettingsSwitchRow(
                 Text(
                     it,
                     maxLines = subtitleMaxLines,
+                    overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha)
                 )
             }
@@ -147,16 +155,7 @@ fun SettingsSwitchRow(
         },
         trailingContent = {
             when (style) {
-                SettingsRowStyle.Boxed -> Switch(
-                    checked = checked,
-                    onCheckedChange = onCheckedChange,
-                    enabled = enabled,
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                        checkedTrackColor = MaterialTheme.colorScheme.primary
-                    )
-                )
-                SettingsRowStyle.Plain -> Switch(
+                SettingsRowStyle.Boxed, SettingsRowStyle.Plain -> SettingsSwitch(
                     checked = checked,
                     onCheckedChange = onCheckedChange,
                     enabled = enabled
@@ -173,6 +172,46 @@ fun SettingsSwitchRow(
         colors = ListItemDefaults.colors(containerColor = Color.Transparent)
     )
 }
+
+/**
+ * The switch used by every settings row: a check mark in the "on" thumb (Material 3
+ * guidance; in dark themes the on-thumb is dark, and without the icon it read as a black
+ * blob), and an outlined "off" state that stays visible on tinted cards.
+ */
+@Composable
+fun SettingsSwitch(
+    checked: Boolean,
+    onCheckedChange: ((Boolean) -> Unit)?,
+    enabled: Boolean = true
+) {
+    Switch(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        enabled = enabled,
+        thumbContent = if (checked) {
+            {
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(SwitchDefaults.IconSize)
+                )
+            }
+        } else null,
+        colors = SwitchDefaults.colors(
+            uncheckedThumbColor = MaterialTheme.colorScheme.outline,
+            uncheckedBorderColor = MaterialTheme.colorScheme.outline,
+            uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+        )
+    )
+}
+
+/**
+ * Bottom content padding for settings screens: the system bar inset plus room for the
+ * floating mini player, so the last rows can scroll clear of it instead of ending under it.
+ */
+@Composable
+fun settingsBottomPadding(extra: Dp = 0.dp): Dp =
+    WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 112.dp + extra
 
 /**
  * Small heading that labels a group of settings rows.

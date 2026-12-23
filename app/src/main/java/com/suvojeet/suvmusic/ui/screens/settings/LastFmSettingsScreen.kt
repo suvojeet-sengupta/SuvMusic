@@ -3,6 +3,7 @@ package com.suvojeet.suvmusic.ui.screens.settings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -59,7 +60,7 @@ fun LastFmSettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Last.fm") },
+                title = { Text("Last.fm", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -77,7 +78,7 @@ fun LastFmSettingsScreen(
                 .padding(paddingValues)
         ) {
             LazyColumn(
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = com.suvojeet.suvmusic.ui.components.settingsBottomPadding()),
                 verticalArrangement = Arrangement.spacedBy(24.dp)
             ) {
                 // Connection Status
@@ -99,16 +100,45 @@ fun LastFmSettingsScreen(
                                 colors = ListItemDefaults.colors(containerColor = Color.Transparent)
                             )
                         } else {
+                            // Logged out this was one line of text and a small button; say what
+                            // connecting actually gets you.
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(16.dp),
+                                    .padding(horizontal = 20.dp, vertical = 24.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(16.dp)
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Text("Connect to Last.fm to scrobble your music.", style = MaterialTheme.typography.bodyMedium)
-                                Button(onClick = { showLoginDialog = true }) {
-                                    Text("Log In")
+                                androidx.compose.foundation.layout.Box(
+                                    modifier = Modifier
+                                        .size(64.dp)
+                                        .clip(androidx.compose.foundation.shape.CircleShape)
+                                        .background(MaterialTheme.colorScheme.primaryContainer),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        Icons.Default.MusicNote,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.size(32.dp)
+                                    )
+                                }
+                                Text(
+                                    "Scrobble to Last.fm",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                                )
+                                Text(
+                                    "Every song you finish is added to your Last.fm profile, and your taste can power recommendations on Home.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                )
+                                Button(
+                                    onClick = { showLoginDialog = true },
+                                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+                                ) {
+                                    Text("Connect Last.fm")
                                 }
                             }
                         }

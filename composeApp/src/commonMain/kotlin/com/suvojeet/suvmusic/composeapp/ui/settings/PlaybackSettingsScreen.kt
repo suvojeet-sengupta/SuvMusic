@@ -647,7 +647,7 @@ private fun NavigationRow(
 ) {
     ListItem(
         headlineContent = { Text(title, fontWeight = FontWeight.Medium) },
-        supportingContent = subtitle?.let { { Text(it, maxLines = 1) } },
+        supportingContent = subtitle?.let { { Text(it, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) } },
         leadingContent = { LeadingIconBox(icon) },
         trailingContent = {
             Icon(

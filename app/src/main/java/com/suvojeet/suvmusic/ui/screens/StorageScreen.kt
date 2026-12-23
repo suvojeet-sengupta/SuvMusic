@@ -160,7 +160,7 @@ fun StorageScreen(
 
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(bottom = 96.dp)
+            contentPadding = PaddingValues(bottom = com.suvojeet.suvmusic.ui.components.settingsBottomPadding())
         ) {
             item(key = "overview") {
                 Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {

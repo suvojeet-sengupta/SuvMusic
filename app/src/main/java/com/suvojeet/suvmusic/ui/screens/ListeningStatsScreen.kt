@@ -147,7 +147,7 @@ private fun StatsContent(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 48.dp)
+        contentPadding = PaddingValues(bottom = com.suvojeet.suvmusic.ui.components.settingsBottomPadding())
     ) {
         item(key = "title") {
             Column(Modifier.padding(horizontal = 24.dp)) {

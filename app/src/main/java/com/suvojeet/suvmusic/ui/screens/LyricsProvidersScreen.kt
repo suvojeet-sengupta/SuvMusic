@@ -191,14 +191,7 @@ private fun LyricsProviderItem(
             headlineContent = { Text(title, fontWeight = FontWeight.Medium) },
             supportingContent = { Text(subtitle) },
             trailingContent = {
-                Switch(
-                    checked = enabled,
-                    onCheckedChange = onEnabledChange,
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                        checkedTrackColor = MaterialTheme.colorScheme.primary
-                    )
-                )
+                com.suvojeet.suvmusic.ui.components.SettingsSwitch(checked = enabled, onCheckedChange = onEnabledChange)
             },
             modifier = Modifier.clickable { onEnabledChange(!enabled) },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent)

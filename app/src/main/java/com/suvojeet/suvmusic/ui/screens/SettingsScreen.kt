@@ -55,6 +55,16 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.WifiOff
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Brush
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.BluetoothAudio
+import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.Insights
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -174,7 +184,7 @@ fun SettingsScreen(
                 modifier = Modifier
                     .widthIn(max = 640.dp)
                     .fillMaxSize(),
-                contentPadding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 80.dp)
+                contentPadding = PaddingValues(bottom = com.suvojeet.suvmusic.ui.components.settingsBottomPadding(extra = 72.dp))
             ) {
             item {
                 Text(
@@ -356,20 +366,6 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(24.dp))
             }
 
-            // --- Appearance Section ---
-            item {
-                SettingsSectionTitle("Appearance")
-                SettingsCard(flat = true, modifier = Modifier.padding(horizontal = 16.dp)) {
-                    SettingsNavigationItem(
-                        icon = Icons.Default.DarkMode,
-                        title = "Appearance",
-                        subtitle = "Theme, dark mode, colors",
-                        onClick = onAppearanceClick
-                    )
-                }
-                Spacer(modifier = Modifier.height(24.dp))
-            }
-
             // --- General Section ---
             item {
                 SettingsSectionTitle("General")
@@ -397,12 +393,59 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(24.dp))
             }
 
+            // --- Look & feel ---
+            item {
+                SettingsSectionTitle("Look & feel")
+                SettingsCard(flat = true, modifier = Modifier.padding(horizontal = 16.dp)) {
+                    SettingsNavigationItem(
+                        icon = Icons.Default.Palette,
+                        title = "Appearance",
+                        subtitle = "Theme, dark mode, colors, lyrics",
+                        onClick = onAppearanceClick
+                    )
+
+                    HorizontalDivider()
+
+                    SettingsNavigationItem(
+                        icon = Icons.Default.Brush,
+                        title = "Customization",
+                        subtitle = "Player style, artwork, mini player, nav bar",
+                        onClick = onCustomizationClick
+                    )
+                }
+                Spacer(modifier = Modifier.height(24.dp))
+            }
+
+            // --- Sound ---
+            item {
+                SettingsSectionTitle("Sound")
+                SettingsCard(flat = true, modifier = Modifier.padding(horizontal = 16.dp)) {
+                    SettingsNavigationItem(
+                        icon = Icons.Default.GraphicEq,
+                        title = "Playback",
+                        subtitle = "Audio quality, gapless, equalizer",
+                        onClick = onPlaybackClick
+                    )
+
+                    HorizontalDivider()
+
+                    SettingsNavigationItem(
+                        icon = Icons.Default.AutoAwesome,
+                        title = "Sound Tuner",
+                        subtitle = "AI-tuned equalizer for what you play",
+                        badge = { BetaBadge() },
+                        onClick = onAISettingsClick
+                    )
+                }
+                Spacer(modifier = Modifier.height(24.dp))
+            }
+
             // --- Bluetooth Section ---
             item {
-                SettingsSectionTitle("Bluetooth")
+                SettingsSectionTitle("Bluetooth & announcements")
                 SettingsCard(flat = true, modifier = Modifier.padding(horizontal = 16.dp)) {
                     SettingsSwitchRow(
-                        icon = Icons.Default.HeadsetMic,
+                        icon = Icons.Default.BluetoothAudio,
                         title = "Bluetooth Autoplay",
                         subtitle = "Resume when connecting to devices",
                         checked = uiState.bluetoothAutoplayEnabled,
@@ -412,7 +455,7 @@ fun SettingsScreen(
                     HorizontalDivider()
 
                     SettingsSwitchRow(
-                        icon = Icons.Default.Lyrics,
+                        icon = Icons.Default.RecordVoiceOver,
                         title = "Announce Songs",
                         subtitle = "Speak title when song changes (TTS)",
                         checked = uiState.speakSongDetailsEnabled,
@@ -422,7 +465,7 @@ fun SettingsScreen(
                     if (uiState.speakSongDetailsEnabled) {
                         HorizontalDivider()
                         SettingsSwitchRow(
-                            icon = Icons.Default.HeadsetMic,
+                            icon = Icons.Default.Bluetooth,
                             title = "Bluetooth only",
                             subtitle = "Only announce while a Bluetooth output is connected",
                             checked = uiState.announceBluetoothOnly,
@@ -431,7 +474,7 @@ fun SettingsScreen(
 
                         HorizontalDivider()
                         SettingsSliderItem(
-                            icon = Icons.Default.Lyrics,
+                            icon = Icons.Default.RecordVoiceOver,
                             title = "Announcement volume",
                             subtitle = "${uiState.announceTtsVolume}% — voice loudness",
                             value = uiState.announceTtsVolume.toFloat(),
@@ -455,40 +498,6 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(24.dp))
             }
 
-            // --- Player & Audio ---
-            item {
-                SettingsSectionTitle("Player & Audio")
-                SettingsCard(flat = true, modifier = Modifier.padding(horizontal = 16.dp)) {
-                    SettingsNavigationItem(
-                        icon = Icons.Default.GraphicEq,
-                        title = "Playback",
-                        subtitle = "Audio quality, gapless, equalizer",
-                        onClick = onPlaybackClick
-                    )
-                    
-                    HorizontalDivider()
-                    
-                    SettingsNavigationItem(
-                        icon = Icons.Default.Tune,
-                        title = "Customization",
-                        subtitle = "Player UI, artwork style",
-                        onClick = onCustomizationClick
-                    )
-
-                    HorizontalDivider()
-
-                    SettingsNavigationItem(
-                        icon = Icons.Default.Tune,
-                        title = "Sound Tuner",
-                        subtitle = "OpenAI, Anthropic, Gemini",
-                        badge = { BetaBadge() },
-                        onClick = onAISettingsClick
-                    )
-                    }
-
-                Spacer(modifier = Modifier.height(24.dp))
-            }
-
             // --- Integrations ---
             item {
                 SettingsSectionTitle("Integrations")
@@ -504,7 +513,7 @@ fun SettingsScreen(
                     if (sponsorBlockEnabled) {
                         HorizontalDivider()
                         SettingsNavigationItem(
-                            icon = Icons.Default.FastForward,
+                            icon = Icons.Default.Tune,
                             title = "SponsorBlock Settings",
                             subtitle = "Configure segment types to skip",
                             onClick = onSponsorBlockClick
@@ -525,23 +534,9 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(24.dp))
             }
 
-            // --- Misc Section ---
-            item {
-                SettingsSectionTitle("Advanced")
-                SettingsCard(flat = true, modifier = Modifier.padding(horizontal = 16.dp)) {
-                    SettingsNavigationItem(
-                        icon = Icons.Default.Tune,
-                        title = "Advanced",
-                        subtitle = "Diagnostics, experimental & extra options",
-                        onClick = onMiscClick
-                    )
-                }
-                Spacer(modifier = Modifier.height(24.dp))
-            }
-
             // --- Storage & Data ---
             item {
-                SettingsSectionTitle("Storage & Data")
+                SettingsSectionTitle("Data & advanced")
                 SettingsCard(flat = true, modifier = Modifier.padding(horizontal = 16.dp)) {
                     SettingsNavigationItem(
                         icon = Icons.Default.Storage,
@@ -553,10 +548,19 @@ fun SettingsScreen(
                     HorizontalDivider()
                     
                     SettingsNavigationItem(
-                        icon = Icons.Default.Info,
+                        icon = Icons.Default.Insights,
                         title = "Listening stats",
-                        subtitle = "Your listening activity",
+                        subtitle = "Minutes, top artists and habits",
                         onClick = onStatsClick
+                    )
+
+                    HorizontalDivider()
+
+                    SettingsNavigationItem(
+                        icon = Icons.Default.Build,
+                        title = "Advanced",
+                        subtitle = "Diagnostics, backup & restore, lyrics providers",
+                        onClick = onMiscClick
                     )
                 }
                 Spacer(modifier = Modifier.height(24.dp))
@@ -586,7 +590,7 @@ fun SettingsScreen(
                     HorizontalDivider()
 
                      SettingsNavigationItem(
-                        icon = Icons.Default.Person,
+                        icon = Icons.Default.Groups,
                         title = "Credits",
                         subtitle = "Developers & Libraries",
                         onClick = onCreditsClick
@@ -595,7 +599,7 @@ fun SettingsScreen(
                     HorizontalDivider()
                     
                     SettingsNavigationItem(
-                        icon = Icons.Default.Album,
+                        icon = Icons.Default.Info,
                         title = "About SuvMusic",
                         subtitle = "Version ${uiState.currentVersion}",
                         onClick = onAboutClick
@@ -615,7 +619,7 @@ fun SettingsScreen(
                     HorizontalDivider()
 
                     SettingsNavigationItem(
-                        icon = Icons.Default.SystemUpdate,
+                        icon = Icons.Default.NewReleases,
                         title = "Update Channel",
                         subtitle = uiState.updateChannel.label,
                         onClick = { showUpdateChannelSheet = true }
@@ -626,7 +630,7 @@ fun SettingsScreen(
                     SettingsNavigationItem(
                         icon = Icons.Default.SystemUpdate,
                         title = "Check for Updates",
-                        subtitle = "Check for app updates and changelogs",
+                        subtitle = "Get the latest version and changelog",
                         onClick = onUpdaterClick
                     )
                 }
@@ -932,7 +936,7 @@ private fun SettingsNavigationItem(
                 }
             }
         },
-        supportingContent = subtitle?.let { { Text(it, maxLines = 1) } },
+        supportingContent = subtitle?.let { { Text(it, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) } },
         leadingContent = {
             Box(
                 modifier = Modifier

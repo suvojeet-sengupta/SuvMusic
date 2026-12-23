@@ -109,7 +109,7 @@ fun AppearanceSettingsScreen(
                 .fillMaxSize()
                 .padding(paddingValues),
             contentPadding = PaddingValues(
-                bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 20.dp,
+                bottom = com.suvojeet.suvmusic.ui.components.settingsBottomPadding(),
             ),
             brandingSection = {
                 com.suvojeet.suvmusic.ui.components.LogoPickerSection(

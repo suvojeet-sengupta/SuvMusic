@@ -182,7 +182,7 @@ fun CustomizationScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues),
-            contentPadding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 20.dp)
+            contentPadding = PaddingValues(bottom = com.suvojeet.suvmusic.ui.components.settingsBottomPadding())
         ) {
             // --- Preview Section ---
             item {
@@ -250,7 +250,7 @@ fun CustomizationScreen(
                         title = "Album Art Color Pulse",
                         subtitle = if (uiState.albumArtColorFlashingEnabled) "Enhanced" else "Off",
                         trailingContent = {
-                            Switch(
+                            com.suvojeet.suvmusic.ui.components.SettingsSwitch(
                                 checked = uiState.albumArtColorFlashingEnabled,
                                 onCheckedChange = viewModel::setAlbumArtColorFlashingEnabled
                             )
@@ -312,7 +312,7 @@ fun CustomizationScreen(
                             else -> "Off — classic nav bar and your mini player style"
                         },
                         trailingContent = {
-                            Switch(
+                            com.suvojeet.suvmusic.ui.components.SettingsSwitch(
                                 checked = liquidGlassNavBar && isLiquidGlassSupported,
                                 enabled = isLiquidGlassSupported,
                                 onCheckedChange = { enabled ->
@@ -604,7 +604,7 @@ private fun CustomizationNavigationItem(
 ) {
     ListItem(
         headlineContent = { Text(title, fontWeight = FontWeight.Medium) },
-        supportingContent = subtitle?.let { { Text(it, maxLines = 1) } },
+        supportingContent = subtitle?.let { { Text(it, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) } },
         leadingContent = {
             Box(
                 modifier = Modifier
