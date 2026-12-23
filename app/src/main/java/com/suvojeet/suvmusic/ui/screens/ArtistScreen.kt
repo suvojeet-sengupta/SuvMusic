@@ -626,7 +626,23 @@ private fun FollowButtonContent(isLoading: Boolean, label: String, color: Color)
 
 /** YouTube sends "6.66M" or "6.66M subscribers"; always show it labelled as subscribers. */
 private fun formatSubscribers(raw: String): String =
-    if (raw.contains("subscriber", ignoreCase = true)) raw else "$raw subscribers"
+    when {
+        raw.contains("subscriber", ignoreCase = true) -> raw
+        // HQ artists report fans as a bare count ("4107555 Fans").
+        raw.contains("fan", ignoreCase = true) -> raw.filter(Char::isDigit).toLongOrNull()
+            ?.let { "${compactCount(it)} fans" } ?: raw
+        else -> "$raw subscribers"
+    }
+
+private fun compactCount(n: Long): String {
+    fun one(v: Double) = String.format(java.util.Locale.US, "%.1f", v).removeSuffix(".0")
+    return when {
+        n >= 1_000_000_000 -> one(n / 1e9) + "B"
+        n >= 1_000_000 -> one(n / 1e6) + "M"
+        n >= 1_000 -> one(n / 1e3) + "K"
+        else -> n.toString()
+    }
+}
 
 /** Four-digit year out of an album subtitle like "Single • 2026" or "2024". */
 private fun releaseYearOf(album: Album): Int =

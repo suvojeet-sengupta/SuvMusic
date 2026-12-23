@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -115,6 +116,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
@@ -123,18 +126,49 @@ import org.koin.core.qualifier.named
 import java.io.File
 import java.text.DateFormatSymbols
 import java.text.NumberFormat
-import kotlin.math.cos
-import kotlin.math.sin
+import kotlin.math.roundToInt
 
 class RecapViewModel(
-    private val generator: RecapGenerator
+    private val generator: RecapGenerator,
+    private val youTubeRepository: YouTubeRepository,
+    private val remoteAudioRepository: RemoteAudioRepository
 ) : ViewModel() {
     private val _report = MutableStateFlow<RecapReport?>(null)
     val report: StateFlow<RecapReport?> = _report.asStateFlow()
 
     init {
-        viewModelScope.launch { _report.value = generator.generate(RecapSchedule.availableYear()) }
+        viewModelScope.launch {
+            val report = generator.generate(RecapSchedule.availableYear())
+            _report.value = report
+            if (report.topArtists.isNotEmpty()) {
+                val artists = withArtistPhotos(report.topArtists)
+                _report.value = _report.value?.copy(topArtists = artists)
+            }
+        }
     }
+
+    /**
+     * Listening history only keeps song covers, so an artist would otherwise be shown with
+     * one of their album covers. Looks up each top artist's own photo, matching the name
+     * exactly so a similarly named channel never stands in for them.
+     */
+    private suspend fun withArtistPhotos(artists: List<RecapArtist>): List<RecapArtist> =
+        withContext(Dispatchers.IO) {
+            artists.map { artist ->
+                async {
+                    val photo = runCatching {
+                        val wanted = artist.name.trim()
+                        val yt = youTubeRepository.searchArtists(wanted)
+                            .firstOrNull { it.name.trim().equals(wanted, ignoreCase = true) }
+                            ?.thumbnailUrl
+                        yt ?: remoteAudioRepository.searchArtists(wanted)
+                            .firstOrNull { it.name.trim().equals(wanted, ignoreCase = true) }
+                            ?.thumbnailUrl
+                    }.getOrNull()
+                    if (photo.isNullOrBlank()) artist else artist.copy(imageUrl = photo)
+                }
+            }.awaitAll()
+        }
 }
 
 private const val PAGE_SECONDS = 10f
@@ -156,13 +190,13 @@ fun RecapScreen(
         when {
             current == null -> RecapMessage(
                 palette = Palettes.intro,
-                headline = "Building your Recap…",
-                body = "Counting every play, artist and late-night session."
+                headline = "Getting your Recap ready",
+                body = "This only takes a few seconds."
             )
             !current.hasData -> RecapMessage(
                 palette = Palettes.minutes,
-                headline = "Your ${current.year} Recap is waiting",
-                body = "Play a few more songs and come back — your year in music will show up here."
+                headline = "Your ${current.year} Recap isn't ready yet",
+                body = "Listen to a bit more music and check back later."
             )
             else -> RecapStory(current, onBack)
         }
@@ -557,44 +591,55 @@ private fun ExportOverlay(content: @Composable () -> Unit) {
     }
 }
 
+/** The one accent colour of the page being shown. */
+private val LocalAccent = compositionLocalOf { Color.White }
+
+/** YouTube's dark surface and secondary text grey. */
+private val Base = Color(0xFF0F0F0F)
+private val Muted = Color(0xFFAAAAAA)
+private val Hairline = Color.White.copy(alpha = 0.12f)
+
 @Composable
 private fun RecapPageContent(page: RecapPage, r: RecapReport, onReplay: () -> Unit, onDownload: () -> Unit) {
-    when (page) {
-        RecapPage.Intro -> IntroPage(r)
-        RecapPage.Minutes -> MinutesPage(r)
-        RecapPage.Days -> DaysPage(r)
-        is RecapPage.FirstSong -> SongHeroPage(
-            label = if (r.firstSongIsDiscovery) "Your first new find of ${r.year}" else "Your ${r.year} started with",
-            song = page.song,
-            footer = if (r.firstSongIsDiscovery) "The first song you discovered this year." else "The very first play of your year."
-        )
-        RecapPage.Genres -> GenresPage(r)
-        is RecapPage.TopArtist -> TopArtistPage(page.artist, r)
-        RecapPage.Artists -> ArtistsPage(r)
-        is RecapPage.TopSong -> SongHeroPage(
-            label = "Your song of the year",
-            song = page.song,
-            footer = "Played ${formatNumber(page.song.plays)} times · ${formatNumber(page.song.minutes)} minutes"
-        )
-        RecapPage.Songs -> SongsPage(r)
-        is RecapPage.Album -> AlbumPage(page.album)
-        RecapPage.Months -> MonthsPage(r)
-        RecapPage.Clock -> ClockPage(r)
-        RecapPage.Discovery -> DiscoveryPage(r)
-        is RecapPage.OldFavourite -> SongHeroPage(
-            label = "Still on repeat",
-            song = page.song,
-            footer = page.song.firstHeardYear?.let {
-                "First heard in $it — and you still played it ${formatNumber(page.song.plays)} times this year."
-            } ?: "An old favourite you kept coming back to."
-        )
-        is RecapPage.Skipped -> SongHeroPage(
-            label = "The one you kept skipping",
-            song = page.song,
-            footer = "Skipped again and again, yet it never left your queue."
-        )
-        RecapPage.Personality -> PersonalityPage(r)
-        RecapPage.Summary -> SummaryPage(r, onReplay, onDownload)
+    CompositionLocalProvider(LocalAccent provides page.palette[1]) {
+        when (page) {
+            RecapPage.Intro -> IntroPage(r)
+            RecapPage.Minutes -> MinutesPage(r)
+            RecapPage.Days -> DaysPage(r)
+            is RecapPage.FirstSong -> SongHeroPage(
+                label = if (r.firstSongIsDiscovery) "Your first new song of ${r.year}" else "The first song of your ${r.year}",
+                song = page.song,
+                footer = "${plural(page.song.plays, "play")} this year"
+            )
+            RecapPage.Genres -> GenresPage(r)
+            is RecapPage.TopArtist -> TopArtistPage(page.artist, r)
+            RecapPage.Artists -> ArtistsPage(r)
+            is RecapPage.TopSong -> SongHeroPage(
+                label = "Your top song",
+                song = page.song,
+                footer = "${plural(page.song.plays, "play")} · ${plural(page.song.minutes, "minute")}"
+            )
+            RecapPage.Songs -> SongsPage(r)
+            is RecapPage.Album -> AlbumPage(page.album)
+            RecapPage.Months -> MonthsPage(r)
+            RecapPage.Clock -> ClockPage(r)
+            RecapPage.Discovery -> DiscoveryPage(r)
+            is RecapPage.OldFavourite -> SongHeroPage(
+                label = "An old favourite",
+                song = page.song,
+                footer = listOfNotNull(
+                    page.song.firstHeardYear?.let { "First played in $it" },
+                    "${plural(page.song.plays, "play")} this year"
+                ).joinToString(" · ")
+            )
+            is RecapPage.Skipped -> SongHeroPage(
+                label = "Your most skipped song",
+                song = page.song,
+                footer = "Skipped ${plural(page.song.skips, "time")}"
+            )
+            RecapPage.Personality -> PersonalityPage(r)
+            RecapPage.Summary -> SummaryPage(r, onReplay, onDownload)
+        }
     }
 }
 
@@ -605,64 +650,52 @@ private fun RecapPageContent(page: RecapPage, r: RecapReport, onReplay: () -> Un
 @Composable
 private fun IntroPage(r: RecapReport) {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
-        Reveal(0) { Text("SUVMUSIC", color = Color.White.copy(alpha = 0.8f), fontSize = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = 6.sp) }
-        Reveal(150) { Text("Recap", color = Color.White, fontSize = 64.sp, fontWeight = FontWeight.Black, lineHeight = 64.sp) }
-        Reveal(350) {
-            Text(
-                "${r.year}",
-                style = TextStyle(
-                    brush = Brush.linearGradient(listOf(Color(0xFFFFD54F), Color(0xFFFF4081), Color(0xFF7C4DFF))),
-                    fontSize = 120.sp,
-                    fontWeight = FontWeight.Black,
-                    lineHeight = 120.sp
-                )
-            )
+        val covers = r.topSongs.mapNotNull { it.thumbnailUrl }.distinct().take(4)
+        if (covers.size >= 2) {
+            Reveal(0) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    covers.forEach { Artwork(it, Modifier.size(72.dp).clip(RoundedCornerShape(8.dp))) }
+                }
+            }
+            Spacer(Modifier.height(36.dp))
         }
-        Spacer(Modifier.height(16.dp))
-        Reveal(700) {
-            Text(
-                "${formatNumber(r.totalPlays)} plays. ${formatNumber(r.uniqueSongs)} songs. ${formatNumber(r.uniqueArtists)} artists. One year.",
-                color = Color.White,
-                fontSize = 19.sp,
-                fontWeight = FontWeight.Medium
-            )
+        Reveal(150) {
+            Text("${r.year}", color = Color.White, fontSize = 112.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 112.sp, letterSpacing = (-4).sp)
         }
-        Spacer(Modifier.height(36.dp))
-        Reveal(1100) { Text("Tap to begin  →", color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp) }
+        Reveal(300) {
+            Text("Your Recap", color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Bold, lineHeight = 44.sp)
+        }
+        Spacer(Modifier.height(20.dp))
+        Reveal(600) {
+            Body("${plural(r.totalPlays, "play")}, ${plural(r.uniqueSongs, "song")} and ${plural(r.uniqueArtists, "artist")}. Here's how your year sounded.")
+        }
+        Spacer(Modifier.height(40.dp))
+        Reveal(1000) { Text("Tap to continue", color = Muted, fontSize = 14.sp, fontWeight = FontWeight.Medium) }
     }
 }
 
 @Composable
 private fun MinutesPage(r: RecapReport) {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
-        Reveal(0) { Label("This year you listened for") }
-        Reveal(150) { CountUpText(r.totalMinutes, 88.sp) }
-        Reveal(250) { Text("minutes", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold) }
-        Spacer(Modifier.height(20.dp))
+        Reveal(0) { Label("Minutes listened") }
+        Reveal(150) { CountUpText(r.totalMinutes, 96.sp) }
         val hours = r.totalMinutes / 60
-        val days = r.totalMinutes / (60 * 24)
-        Reveal(900) {
-            Body(
-                if (days >= 1) "That's ${formatNumber(hours)} hours — more than $days full ${if (days == 1L) "day" else "days"} of nonstop music."
-                else "That's ${formatNumber(hours)} hours of pure music."
+        if (hours >= 1) {
+            Spacer(Modifier.height(8.dp))
+            Reveal(700) { Body("That's about ${plural(hours, "hour")} of music.") }
+        }
+        Spacer(Modifier.height(40.dp))
+        Reveal(1000) {
+            StatLine(
+                formatNumber(r.totalPlays) to "plays",
+                formatNumber(r.uniqueSongs) to "songs",
+                formatNumber(r.uniqueArtists) to "artists"
             )
         }
-        Spacer(Modifier.height(24.dp))
-        Reveal(1200) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                StatPill(formatNumber(r.totalPlays), "plays")
-                StatPill(formatNumber(r.uniqueSongs), "songs")
-                StatPill(formatNumber(r.uniqueArtists), "artists")
-            }
-        }
         if (r.isEstimated) {
-            Spacer(Modifier.height(20.dp))
-            Reveal(1500) {
-                Text(
-                    "Early-year numbers are estimated from your listening history.",
-                    color = Color.White.copy(alpha = 0.55f),
-                    fontSize = 12.sp
-                )
+            Spacer(Modifier.height(28.dp))
+            Reveal(1300) {
+                Text("Early-year numbers are estimated from your listening history.", color = Muted, fontSize = 12.sp)
             }
         }
     }
@@ -671,16 +704,14 @@ private fun MinutesPage(r: RecapReport) {
 @Composable
 private fun DaysPage(r: RecapReport) {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
-        Reveal(0) { Label("You pressed play on") }
-        Reveal(150) { CountUpText((r.daysListened ?: 0).toLong(), 96.sp) }
-        Reveal(250) { Text("days this year", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold) }
-        Spacer(Modifier.height(28.dp))
+        Reveal(0) { Label("Days you listened") }
+        Reveal(150) { CountUpText((r.daysListened ?: 0).toLong(), 112.sp) }
+        Spacer(Modifier.height(36.dp))
         r.longestStreak?.takeIf { it > 1 }?.let {
-            Reveal(800) { FactRow("Longest streak", "$it days in a row") }
+            Reveal(700) { FactRow("Longest streak", "$it days in a row") }
         }
         r.biggestDay?.let { d ->
-            Spacer(Modifier.height(12.dp))
-            Reveal(1050) { FactRow("Biggest day", "${monthShort(d.month)} ${d.day} · ${formatNumber(d.minutes)} min") }
+            Reveal(900) { FactRow("Most listened day", "${monthShort(d.month)} ${d.day} · ${formatNumber(d.minutes)} min") }
         }
     }
 }
@@ -689,65 +720,40 @@ private fun DaysPage(r: RecapReport) {
 private fun GenresPage(r: RecapReport) {
     val top = r.topGenres.first()
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
-        Reveal(0) { Label("Your sound was") }
-        Reveal(200) {
-            Text(
-                genreLabel(top.name),
-                style = TextStyle(
-                    brush = Brush.linearGradient(listOf(Color.White, Color(0xFFFF80AB))),
-                    fontSize = 64.sp,
-                    fontWeight = FontWeight.Black,
-                    lineHeight = 66.sp
-                )
-            )
-        }
-        Spacer(Modifier.height(32.dp))
-        r.topGenres.forEachIndexed { i, g ->
-            Reveal(600 + i * 200) { GenreBar(genreLabel(g.name), g.share, i == 0, 600 + i * 200) }
-            Spacer(Modifier.height(16.dp))
+        Reveal(0) { Label("Your top genre") }
+        Reveal(150) { BigTitle(genreLabel(top.name)) }
+        if (r.topGenres.size > 1) {
+            Spacer(Modifier.height(36.dp))
+            r.topGenres.forEachIndexed { i, g ->
+                Reveal(500 + i * 150) { GenreBar(genreLabel(g.name), g.share, i == 0, 500 + i * 150) }
+                Spacer(Modifier.height(18.dp))
+            }
+        } else {
+            Spacer(Modifier.height(12.dp))
+            Reveal(500) { Body("${percent(top.share)} of everything you played.") }
         }
     }
 }
 
 @Composable
 private fun TopArtistPage(artist: RecapArtist, r: RecapReport) {
-    Column(
-        Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
         Reveal(0) { Label("Your top artist") }
-        Spacer(Modifier.height(24.dp))
-        Reveal(150) {
-            Box(
-                Modifier
-                    .size(232.dp)
-                    .border(4.dp, Brush.sweepGradient(listOf(Color(0xFFFFC400), Color(0xFFFF3D00), Color(0xFFFF4081), Color(0xFFFFC400))), CircleShape)
-                    .padding(8.dp)
-            ) {
-                Artwork(artist.imageUrl, Modifier.fillMaxSize().clip(CircleShape))
-            }
-        }
-        Spacer(Modifier.height(24.dp))
-        Reveal(450) {
-            Text(
-                artist.name,
-                color = Color.White,
-                fontSize = 42.sp,
-                fontWeight = FontWeight.Black,
-                textAlign = TextAlign.Center,
-                lineHeight = 44.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Spacer(Modifier.height(8.dp))
-        Reveal(700) { Body("${formatNumber(artist.plays)} plays · ${formatNumber(artist.minutes)} minutes", center = true) }
         Spacer(Modifier.height(20.dp))
-        Reveal(1000) {
-            Body(
-                "That's ${percent(r.topArtistShare)} of everything you played. Your favourite: “${artist.topSongTitle}”.",
-                center = true
+        Reveal(150) {
+            Artwork(artist.imageUrl, Modifier.fillMaxWidth(0.72f).aspectRatio(1f).clip(CircleShape))
+        }
+        Spacer(Modifier.height(24.dp))
+        Reveal(400) { BigTitle(artist.name, size = 40.sp) }
+        Spacer(Modifier.height(6.dp))
+        Reveal(600) { Body("${plural(artist.plays, "play")} · ${plural(artist.minutes, "minute")}") }
+        Spacer(Modifier.height(4.dp))
+        Reveal(800) {
+            Text(
+                "${percent(r.topArtistShare)} of all your plays · Most played: ${artist.topSongTitle}",
+                color = Muted,
+                fontSize = 15.sp,
+                lineHeight = 21.sp
             )
         }
     }
@@ -759,15 +765,8 @@ private fun ArtistsPage(r: RecapReport) {
         Reveal(0) { Headline("Your top artists") }
         Spacer(Modifier.height(24.dp))
         r.topArtists.forEachIndexed { i, a ->
-            Reveal(250 + i * 140) {
-                RankRow(
-                    rank = i + 1,
-                    imageUrl = a.imageUrl,
-                    title = a.name,
-                    subtitle = "${formatNumber(a.plays)} plays",
-                    circle = true,
-                    highlight = i == 0
-                )
+            Reveal(200 + i * 120) {
+                RankRow(i + 1, a.imageUrl, a.name, plural(a.plays, "play"), circle = true)
             }
             Spacer(Modifier.height(14.dp))
         }
@@ -780,15 +779,8 @@ private fun SongsPage(r: RecapReport) {
         Reveal(0) { Headline("Your top songs") }
         Spacer(Modifier.height(20.dp))
         r.topSongs.take(8).forEachIndexed { i, s ->
-            Reveal(200 + i * 110) {
-                RankRow(
-                    rank = i + 1,
-                    imageUrl = s.thumbnailUrl,
-                    title = s.title,
-                    subtitle = "${s.artist} · ${formatNumber(s.plays)} plays",
-                    circle = false,
-                    highlight = i == 0
-                )
+            Reveal(200 + i * 100) {
+                RankRow(i + 1, s.thumbnailUrl, s.title, "${s.artist} · ${plural(s.plays, "play")}", circle = false)
             }
             Spacer(Modifier.height(10.dp))
         }
@@ -797,84 +789,49 @@ private fun SongsPage(r: RecapReport) {
 
 @Composable
 private fun SongHeroPage(label: String, song: RecapSong, footer: String) {
-    Column(
-        Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
         Reveal(0) { Label(label) }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(20.dp))
         Reveal(150) {
             Artwork(
                 song.thumbnailUrl,
                 Modifier
-                    .size(260.dp)
-                    .shadow(32.dp, RoundedCornerShape(24.dp))
-                    .clip(RoundedCornerShape(24.dp))
+                    .fillMaxWidth(0.82f)
+                    .aspectRatio(1f)
+                    .shadow(24.dp, RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(12.dp))
             )
         }
-        Spacer(Modifier.height(28.dp))
-        Reveal(450) {
-            Text(
-                song.title,
-                color = Color.White,
-                fontSize = 32.sp,
-                fontWeight = FontWeight.Black,
-                textAlign = TextAlign.Center,
-                lineHeight = 36.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Reveal(600) { Body(song.artist, center = true) }
-        Spacer(Modifier.height(20.dp))
-        Reveal(900) { Body(footer, center = true) }
+        Spacer(Modifier.height(24.dp))
+        Reveal(400) { BigTitle(song.title, size = 32.sp, maxLines = 2) }
+        Spacer(Modifier.height(4.dp))
+        Reveal(550) { Text(song.artist, color = Muted, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        Spacer(Modifier.height(16.dp))
+        Reveal(800) { Body(footer) }
     }
 }
 
 @Composable
 private fun AlbumPage(album: RecapAlbum) {
-    Column(
-        Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Reveal(0) { Label("Album on heavy rotation") }
-        Spacer(Modifier.height(24.dp))
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
+        Reveal(0) { Label("Your top album") }
+        Spacer(Modifier.height(20.dp))
         Reveal(150) {
-            Box(contentAlignment = Alignment.CenterEnd) {
-                Box(
-                    Modifier
-                        .padding(start = 60.dp)
-                        .size(220.dp)
-                        .clip(CircleShape)
-                        .background(Brush.radialGradient(listOf(Color(0xFF333333), Color(0xFF0A0A0A))))
-                )
-                Artwork(
-                    album.thumbnailUrl,
-                    Modifier
-                        .padding(end = 60.dp)
-                        .size(240.dp)
-                        .shadow(28.dp, RoundedCornerShape(12.dp))
-                        .clip(RoundedCornerShape(12.dp))
-                )
-            }
-        }
-        Spacer(Modifier.height(28.dp))
-        Reveal(450) {
-            Text(
-                album.title,
-                color = Color.White,
-                fontSize = 32.sp,
-                fontWeight = FontWeight.Black,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+            Artwork(
+                album.thumbnailUrl,
+                Modifier
+                    .fillMaxWidth(0.82f)
+                    .aspectRatio(1f)
+                    .shadow(24.dp, RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(12.dp))
             )
         }
-        Reveal(600) { Body(album.artist, center = true) }
+        Spacer(Modifier.height(24.dp))
+        Reveal(400) { BigTitle(album.title, size = 32.sp, maxLines = 2) }
+        Spacer(Modifier.height(4.dp))
+        Reveal(550) { Text(album.artist, color = Muted, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         Spacer(Modifier.height(16.dp))
-        Reveal(850) { Body("${formatNumber(album.plays)} plays across the album", center = true) }
+        Reveal(800) { Body("${plural(album.plays, "play")} across the album") }
     }
 }
 
@@ -884,12 +841,14 @@ private fun MonthsPage(r: RecapReport) {
     val top = r.topMonth ?: return
     val max = (months.maxOrNull() ?: 1L).coerceAtLeast(1L)
     val grow = animatedGrow(1f, 400, 1200)
+    val accent = LocalAccent.current
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
-        Reveal(0) { Label("Your year, month by month") }
-        Reveal(150) { Headline("${monthLong(top)} was your month") }
-        Spacer(Modifier.height(32.dp))
+        Reveal(0) { Label("Your biggest month") }
+        Reveal(150) { BigTitle(monthLong(top)) }
+        Reveal(350) { Body("${formatNumber(months[top])} minutes") }
+        Spacer(Modifier.height(40.dp))
         Row(
-            Modifier.fillMaxWidth().height(220.dp),
+            Modifier.fillMaxWidth().height(200.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.Bottom
         ) {
@@ -899,20 +858,20 @@ private fun MonthsPage(r: RecapReport) {
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .height((196f * h).coerceAtLeast(4f).dp)
-                            .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
-                            .background(
-                                if (i == top) Brush.verticalGradient(listOf(Color(0xFFFFEA00), Color(0xFFFF4081)))
-                                else Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.25f)))
-                            )
+                            .height((176f * h).coerceAtLeast(3f).dp)
+                            .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                            .background(if (i == top) accent else Color.White.copy(alpha = 0.22f))
                     )
-                    Spacer(Modifier.height(6.dp))
-                    Text(monthShort(i).take(1), color = Color.White.copy(alpha = if (i == top) 1f else 0.6f), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        monthShort(i).take(1),
+                        color = if (i == top) Color.White else Muted,
+                        fontSize = 12.sp,
+                        fontWeight = if (i == top) FontWeight.Bold else FontWeight.Medium
+                    )
                 }
             }
         }
-        Spacer(Modifier.height(24.dp))
-        Reveal(1200) { Body("${formatNumber(months[top])} minutes in ${monthLong(top)} alone.") }
     }
 }
 
@@ -921,21 +880,15 @@ private fun ClockPage(r: RecapReport) {
     val peak = r.peakHour ?: return
     val grow = animatedGrow(1f, 500, 1100)
     val maxShare = (r.hourlyShare.maxOrNull() ?: 1f).coerceAtLeast(0.0001f)
+    val accent = LocalAccent.current
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
-        Reveal(0) { Label("Your music peaked around") }
-        Reveal(150) { Text(hourLabel(peak), color = Color.White, fontSize = 88.sp, fontWeight = FontWeight.Black) }
-        Spacer(Modifier.height(16.dp))
+        Reveal(0) { Label("You listened most around") }
+        Reveal(150) { Text(hourLabel(peak), color = Color.White, fontSize = 96.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 100.sp, letterSpacing = (-3).sp) }
+        Spacer(Modifier.height(8.dp))
         Reveal(400) {
-            Body(
-                when (peak) {
-                    in 5..11 -> "You started your days with music."
-                    in 12..16 -> "Afternoons were made for music."
-                    in 17..21 -> "Evenings were your prime time."
-                    else -> "Late-night sessions were your thing."
-                }
-            )
+            Body("${percent(r.hourlyShare.getOrElse(peak) { 0f })} of your listening happened between ${hourLabel(peak)} and ${hourLabel((peak + 1) % 24)}.")
         }
-        Spacer(Modifier.height(36.dp))
+        Spacer(Modifier.height(40.dp))
         Row(
             Modifier.fillMaxWidth().height(120.dp),
             horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -946,14 +899,14 @@ private fun ClockPage(r: RecapReport) {
                     Modifier
                         .weight(1f)
                         .height((110f * (share / maxShare) * grow).coerceAtLeast(3f).dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(if (h == peak) Color(0xFF00E5FF) else Color.White.copy(alpha = 0.35f))
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(if (h == peak) accent else Color.White.copy(alpha = 0.22f))
                 )
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             listOf("12 AM", "6 AM", "12 PM", "6 PM", "11 PM").forEach {
-                Text(it, color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
+                Text(it, color = Muted, fontSize = 11.sp)
             }
         }
     }
@@ -963,63 +916,69 @@ private fun ClockPage(r: RecapReport) {
 private fun DiscoveryPage(r: RecapReport) {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
         Reveal(0) { Label("New to you in ${r.year}") }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
         Reveal(150) {
             Row(verticalAlignment = Alignment.Bottom) {
-                CountUpText(r.newSongs.toLong(), 80.sp)
+                CountUpText(r.newSongs.toLong(), 88.sp)
                 Spacer(Modifier.width(12.dp))
-                Text("new songs", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 18.dp))
+                Text("songs", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 14.dp))
             }
         }
         if (r.newArtists > 0) {
-            Reveal(450) {
+            Reveal(400) {
                 Row(verticalAlignment = Alignment.Bottom) {
                     CountUpText(r.newArtists.toLong(), 64.sp)
                     Spacer(Modifier.width(12.dp))
-                    Text("new artists", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 14.dp))
+                    Text("artists", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 10.dp))
                 }
             }
         }
-        Spacer(Modifier.height(24.dp))
-        Reveal(900) { Body("${percent(r.discoveryShare)} of the songs you played this year were brand new to you.") }
+        Spacer(Modifier.height(20.dp))
+        Reveal(800) { Body("${percent(r.discoveryShare)} of the songs you played were new to you.") }
         if (r.likedSongs > 0 || r.playlistsAdded > 0) {
-            Spacer(Modifier.height(20.dp))
-            Reveal(1200) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (r.likedSongs > 0) StatPill(formatNumber(r.likedSongs), "liked")
-                    if (r.playlistsAdded > 0) StatPill(formatNumber(r.playlistsAdded), "playlists")
-                }
+            Spacer(Modifier.height(36.dp))
+            Reveal(1100) {
+                StatLine(
+                    *listOfNotNull(
+                        r.likedSongs.takeIf { it > 0 }?.let { formatNumber(it) to "songs liked" },
+                        r.playlistsAdded.takeIf { it > 0 }?.let { formatNumber(it) to "playlists saved" }
+                    ).toTypedArray()
+                )
             }
         }
     }
+}
+
+/** A plain, checkable reason for the listening type instead of a slogan. */
+private fun personalityReason(r: RecapReport): String = when (r.personality) {
+    RecapPersonality.DEVOTEE -> r.topArtists.firstOrNull()
+        ?.let { "${percent(r.topArtistShare)} of your plays were ${it.name}." }
+        ?: "Most of your plays went to one artist."
+    RecapPersonality.EXPLORER -> "${percent(r.discoveryShare)} of the songs you played were new to you."
+    RecapPersonality.REPLAYER -> "You played each song about ${(r.totalPlays.toFloat() / r.uniqueSongs.coerceAtLeast(1)).roundToInt()} times."
+    RecapPersonality.NIGHT_OWL, RecapPersonality.EARLY_RISER ->
+        r.peakHour?.let { "You listened most around ${hourLabel(it)}." } ?: r.personality.tagline
+    RecapPersonality.GENRE_HOPPER -> r.topGenres.firstOrNull()
+        ?.let { "No genre took more than ${percent(it.share)} of your listening." }
+        ?: r.personality.tagline
+    RecapPersonality.CURATOR -> "${plural(r.uniqueSongs, "song")} from ${plural(r.uniqueArtists, "artist")}, nothing dominating."
 }
 
 @Composable
 private fun PersonalityPage(r: RecapReport) {
     val p = r.personality
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
-        Reveal(0) { Label("Your listening personality") }
-        Spacer(Modifier.height(8.dp))
-        Reveal(250) {
-            Text(
-                p.title,
-                style = TextStyle(
-                    brush = Brush.linearGradient(listOf(Color(0xFFFFFFFF), Color(0xFFFF80DF), Color(0xFFB388FF))),
-                    fontSize = 58.sp,
-                    fontWeight = FontWeight.Black,
-                    lineHeight = 60.sp
-                )
-            )
-        }
-        Spacer(Modifier.height(16.dp))
-        Reveal(600) { Text(p.tagline, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, lineHeight = 28.sp) }
-        Spacer(Modifier.height(32.dp))
-        Reveal(1000) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                r.topArtists.firstOrNull()?.let { FactRow("Top artist", "${it.name} · ${percent(r.topArtistShare)}") }
+        Reveal(0) { Label("Your listening type") }
+        Reveal(150) { BigTitle(p.title) }
+        Spacer(Modifier.height(10.dp))
+        Reveal(450) { Body(personalityReason(r)) }
+        Spacer(Modifier.height(36.dp))
+        Reveal(800) {
+            Column {
+                r.topArtists.firstOrNull()?.let { FactRow("Top artist", it.name) }
+                r.topSongs.firstOrNull()?.let { FactRow("Top song", it.title) }
                 r.topGenres.firstOrNull()?.let { FactRow("Top genre", genreLabel(it.name)) }
-                r.peakHour?.let { FactRow("Peak hour", hourLabel(it)) }
-                FactRow("New discoveries", percent(r.discoveryShare))
+                r.peakHour?.let { FactRow("Busiest hour", hourLabel(it)) }
             }
         }
     }
@@ -1047,7 +1006,7 @@ private fun SummaryPage(r: RecapReport, onReplay: () -> Unit, onDownload: () -> 
             )
         }
         if (LocalRecapInstant.current) return@Column
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(24.dp))
         Reveal(400) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Button(
@@ -1083,22 +1042,26 @@ private fun SummaryPage(r: RecapReport, onReplay: () -> Unit, onDownload: () -> 
                 ) {
                     Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Share your Recap", fontWeight = FontWeight.Bold)
+                    Text("Share", fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.width(8.dp))
-                TextButton(onClick = onReplay) {
-                    Icon(Icons.Default.Refresh, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Replay", color = Color.White)
+                OutlinedButton(
+                    onClick = onDownload,
+                    shape = RoundedCornerShape(50),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.3f))
+                ) {
+                    Icon(Icons.Default.Download, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Save video", color = Color.White, fontWeight = FontWeight.Bold)
                 }
             }
         }
-        Spacer(Modifier.height(10.dp))
-        Reveal(700) {
-            OutlinedButton(onClick = onDownload, shape = RoundedCornerShape(50)) {
-                Icon(Icons.Default.Download, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Download video", color = Color.White, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(4.dp))
+        Reveal(600) {
+            TextButton(onClick = onReplay) {
+                Icon(Icons.Default.Refresh, contentDescription = null, tint = Muted, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Watch again", color = Muted)
             }
         }
     }
@@ -1106,62 +1069,58 @@ private fun SummaryPage(r: RecapReport, onReplay: () -> Unit, onDownload: () -> 
 
 @Composable
 private fun RecapShareCard(r: RecapReport, modifier: Modifier = Modifier) {
+    val accent = LocalAccent.current
+    val heroImage = r.topArtists.firstOrNull()?.imageUrl ?: r.topSongs.firstOrNull()?.thumbnailUrl
     Box(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(28.dp))
-            .background(Brush.linearGradient(listOf(Color(0xFF1A0B2E), Color(0xFF3A0CA3), Color(0xFFF72585))))
+            .clip(RoundedCornerShape(20.dp))
+            .background(Color(0xFF1C1C1C))
     ) {
-        Column(Modifier.fillMaxWidth().padding(22.dp)) {
+        Box(
+            Modifier
+                .matchParentSize()
+                .background(Brush.verticalGradient(listOf(accent.copy(alpha = 0.45f), Color.Transparent)))
+        )
+        Column(Modifier.fillMaxWidth().padding(20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Artwork(
-                    r.topArtists.firstOrNull()?.imageUrl ?: r.topSongs.firstOrNull()?.thumbnailUrl,
-                    Modifier.size(64.dp).clip(RoundedCornerShape(14.dp))
-                )
+                Artwork(heroImage, Modifier.size(56.dp).clip(CircleShape))
                 Spacer(Modifier.width(14.dp))
                 Column {
-                    Text("SUVMUSIC RECAP", color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
-                    Text("${r.year}", color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Black, lineHeight = 42.sp)
+                    Text("SuvMusic Recap", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Text("${r.year}", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 36.sp)
                 }
             }
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(20.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Column(Modifier.weight(1f)) {
-                    CardHeading("Top Artists")
+                    CardHeading("Top artists")
                     r.topArtists.take(5).forEachIndexed { i, a -> CardLine(i + 1, a.name) }
                 }
                 Column(Modifier.weight(1f)) {
-                    CardHeading("Top Songs")
+                    CardHeading("Top songs")
                     r.topSongs.take(5).forEachIndexed { i, s -> CardLine(i + 1, s.title) }
                 }
             }
             Spacer(Modifier.height(18.dp))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
+            Spacer(Modifier.height(14.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Column(Modifier.weight(1f)) {
                     CardHeading("Minutes")
-                    Text(formatNumber(r.totalMinutes), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Black)
+                    Text(formatNumber(r.totalMinutes), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                 }
                 Column(Modifier.weight(1f)) {
-                    CardHeading("Top Genre")
+                    CardHeading("Top genre")
                     Text(
-                        r.topGenres.firstOrNull()?.let { genreLabel(it.name) } ?: "Eclectic",
+                        r.topGenres.firstOrNull()?.let { genreLabel(it.name) } ?: "Mixed",
                         color = Color.White,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Black,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-            }
-            Spacer(Modifier.height(14.dp))
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color.White.copy(alpha = 0.14f))
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
-            ) {
-                Text(r.personality.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -1169,14 +1128,14 @@ private fun RecapShareCard(r: RecapReport, modifier: Modifier = Modifier) {
 
 @Composable
 private fun CardHeading(text: String) {
-    Text(text.uppercase(), color = Color.White.copy(alpha = 0.65f), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+    Text(text, color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
     Spacer(Modifier.height(6.dp))
 }
 
 @Composable
 private fun CardLine(rank: Int, text: String) {
     Row(Modifier.padding(vertical = 2.dp)) {
-        Text("$rank", color = Color(0xFFFFD54F), fontSize = 14.sp, fontWeight = FontWeight.Black, modifier = Modifier.width(18.dp))
+        Text("$rank", color = Muted, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(18.dp))
         Text(text, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -1185,16 +1144,14 @@ private fun CardLine(rank: Int, text: String) {
 
 // region Building blocks
 
+/**
+ * YouTube-dark backdrop: the page's artwork, heavily blurred, or a single soft glow of the
+ * page's accent colour — never a mix of colours.
+ */
 @Composable
 internal fun RecapBackdrop(palette: List<Color>, imageUrl: String?) {
-    val transition = rememberInfiniteTransition(label = "recapBlobs")
-    val t by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2 * Math.PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(16_000, easing = LinearEasing), RepeatMode.Restart),
-        label = "recapBlobPhase"
-    )
-    Box(Modifier.fillMaxSize().background(palette[0])) {
+    val accent = palette[1]
+    Box(Modifier.fillMaxSize().background(Base)) {
         if (!imageUrl.isNullOrBlank()) {
             val context = LocalContext.current
             val request = remember(imageUrl) {
@@ -1204,32 +1161,28 @@ internal fun RecapBackdrop(palette: List<Color>, imageUrl: String?) {
                 model = request,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                alpha = 0.6f,
+                alpha = 0.55f,
                 modifier = Modifier
                     .fillMaxSize()
-                    .then(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(36.dp) else Modifier)
+                    .then(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(60.dp) else Modifier)
             )
-        }
-        Canvas(Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            val r = maxOf(w, h) * 0.55f
-            val blobs = listOf(
-                Triple(palette[1], Offset(w * (0.25f + 0.15f * cos(t)), h * (0.25f + 0.08f * sin(t))), r),
-                Triple(palette[2], Offset(w * (0.8f + 0.12f * sin(t * 1.3f)), h * (0.7f + 0.1f * cos(t))), r * 0.9f),
-                Triple(palette[1].copy(alpha = 0.7f), Offset(w * (0.6f + 0.2f * cos(t + 2f)), h * (1.0f + 0.05f * sin(t))), r * 0.8f)
-            )
-            blobs.forEach { (color, center, radius) ->
+        } else {
+            Canvas(Modifier.fillMaxSize()) {
+                val r = size.maxDimension * 0.75f
                 drawCircle(
-                    brush = Brush.radialGradient(listOf(color.copy(alpha = color.alpha * 0.75f), Color.Transparent), center, radius),
-                    radius = radius,
-                    center = center
+                    brush = Brush.radialGradient(
+                        listOf(accent.copy(alpha = 0.55f), accent.copy(alpha = 0.12f), Color.Transparent),
+                        center = Offset(size.width * 0.15f, size.height * 0.1f),
+                        radius = r
+                    ),
+                    radius = r,
+                    center = Offset(size.width * 0.15f, size.height * 0.1f)
                 )
             }
         }
         Box(
             Modifier.fillMaxSize().background(
-                Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.15f), Color.Transparent, Color.Black.copy(alpha = 0.45f)))
+                Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.25f), Color.Black.copy(alpha = 0.1f), Color.Black.copy(alpha = 0.7f)))
             )
         )
     }
@@ -1248,7 +1201,7 @@ private fun Reveal(delayMs: Int, content: @Composable () -> Unit) {
     }
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(900)) + slideInVertically(tween(1100, easing = FastOutSlowInEasing)) { it / 4 }
+        enter = fadeIn(tween(700)) + slideInVertically(tween(800, easing = FastOutSlowInEasing)) { it / 6 }
     ) {
         content()
     }
@@ -1260,14 +1213,15 @@ private fun CountUpText(target: Long, fontSize: TextUnit) {
     val anim = remember { Animatable(if (instant) target.toFloat() else 0f) }
     LaunchedEffect(target, instant) {
         if (instant) anim.snapTo(target.toFloat())
-        else anim.animateTo(target.toFloat(), tween(2800, easing = FastOutSlowInEasing))
+        else anim.animateTo(target.toFloat(), tween(1800, easing = FastOutSlowInEasing))
     }
     Text(
         formatNumber(anim.value.toLong()),
         color = Color.White,
         fontSize = fontSize,
-        fontWeight = FontWeight.Black,
-        lineHeight = fontSize
+        fontWeight = FontWeight.ExtraBold,
+        lineHeight = fontSize * 1.05f,
+        letterSpacing = (-0.03f * fontSize.value).sp
     )
 }
 
@@ -1289,99 +1243,110 @@ private fun animatedGrow(target: Float, delayMs: Int, durationMs: Int): Float {
 
 @Composable
 private fun Label(text: String) {
-    Text(text, color = Color.White.copy(alpha = 0.85f), fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+    Text(text, color = Color.White.copy(alpha = 0.75f), fontSize = 18.sp, fontWeight = FontWeight.Medium)
 }
 
 @Composable
 private fun Headline(text: String) {
-    Text(text, color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.Black, lineHeight = 40.sp)
+    Text(text, color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold, lineHeight = 38.sp)
+}
+
+@Composable
+private fun BigTitle(text: String, size: TextUnit = 56.sp, maxLines: Int = 2) {
+    Text(
+        text,
+        color = Color.White,
+        fontSize = size,
+        fontWeight = FontWeight.ExtraBold,
+        lineHeight = size * 1.08f,
+        letterSpacing = (-0.02f * size.value).sp,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis
+    )
 }
 
 @Composable
 private fun Body(text: String, center: Boolean = false) {
     Text(
         text,
-        color = Color.White.copy(alpha = 0.9f),
-        fontSize = 18.sp,
-        lineHeight = 25.sp,
+        color = Color.White.copy(alpha = 0.88f),
+        fontSize = 17.sp,
+        lineHeight = 24.sp,
         textAlign = if (center) TextAlign.Center else TextAlign.Start
     )
 }
 
 @Composable
-private fun StatPill(value: String, label: String) {
-    Column(
-        Modifier
-            .clip(RoundedCornerShape(18.dp))
-            .background(Color.White.copy(alpha = 0.16f))
-            .padding(horizontal = 16.dp, vertical = 10.dp)
-    ) {
-        Text(value, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black)
-        Text(label, color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
+private fun StatLine(vararg stats: Pair<String, String>) {
+    Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+        stats.forEach { (value, label) ->
+            Column {
+                Text(value, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Text(label, color = Muted, fontSize = 13.sp)
+            }
+        }
     }
 }
 
 @Composable
 private fun FactRow(label: String, value: String) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color.White.copy(alpha = 0.14f))
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(label, color = Color.White.copy(alpha = 0.75f), fontSize = 14.sp, modifier = Modifier.weight(1f))
-        Text(value, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Column {
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(label, color = Muted, fontSize = 15.sp, modifier = Modifier.weight(1f))
+            Spacer(Modifier.width(16.dp))
+            Text(value, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
     }
 }
 
 @Composable
 private fun GenreBar(name: String, share: Float, highlight: Boolean, delayMs: Int) {
-    val grow = animatedGrow(share.coerceIn(0.04f, 1f), delayMs + 200, 900)
+    val grow = animatedGrow(share.coerceIn(0.02f, 1f), delayMs + 200, 900)
+    val accent = LocalAccent.current
     Column {
         Row(Modifier.fillMaxWidth()) {
-            Text(name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Text(percent(share), color = Color.White.copy(alpha = 0.8f), fontSize = 15.sp)
+            Text(name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text(percent(share), color = Muted, fontSize = 15.sp)
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(12.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(Color.White.copy(alpha = 0.15f))
+                .height(6.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(Color.White.copy(alpha = 0.12f))
         ) {
             Box(
                 Modifier
                     .fillMaxHeight()
                     .fillMaxWidth(grow)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(
-                        if (highlight) Brush.horizontalGradient(listOf(Color(0xFFFF4081), Color(0xFFFFEA00)))
-                        else Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.7f), Color.White.copy(alpha = 0.45f)))
-                    )
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(if (highlight) accent else Color.White.copy(alpha = 0.45f))
             )
         }
     }
 }
 
 @Composable
-private fun RankRow(rank: Int, imageUrl: String?, title: String, subtitle: String, circle: Boolean, highlight: Boolean) {
+private fun RankRow(rank: Int, imageUrl: String?, title: String, subtitle: String, circle: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             "$rank",
-            color = if (highlight) Color(0xFFFFEA00) else Color.White,
-            fontSize = if (highlight) 30.sp else 24.sp,
-            fontWeight = FontWeight.Black,
-            modifier = Modifier.width(40.dp)
+            color = if (rank == 1) Color.White else Muted,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.width(32.dp)
         )
-        val shape = if (circle) CircleShape else RoundedCornerShape(10.dp)
-        Artwork(imageUrl, Modifier.size(if (highlight) 60.dp else 50.dp).clip(shape))
+        val shape = if (circle) CircleShape else RoundedCornerShape(6.dp)
+        Artwork(imageUrl, Modifier.size(56.dp).clip(shape))
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, color = Color.White, fontSize = if (highlight) 19.sp else 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(subtitle, color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, color = Muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -1398,7 +1363,10 @@ private fun Artwork(url: String?, modifier: Modifier) {
 private fun formatNumber(n: Long): String = NumberFormat.getIntegerInstance().format(n)
 private fun formatNumber(n: Int): String = formatNumber(n.toLong())
 
-private fun percent(share: Float): String = "${(share * 100).toInt().coerceIn(0, 100)}%"
+private fun plural(n: Long, unit: String): String = "${formatNumber(n)} ${if (n == 1L) unit else unit + "s"}"
+private fun plural(n: Int, unit: String): String = plural(n.toLong(), unit)
+
+private fun percent(share: Float): String = "${(share * 100).roundToInt().coerceIn(0, 100)}%"
 
 private fun monthShort(index: Int): String = DateFormatSymbols.getInstance().shortMonths[index.coerceIn(0, 11)]
 private fun monthLong(index: Int): String = DateFormatSymbols.getInstance().months[index.coerceIn(0, 11)]
@@ -1420,23 +1388,29 @@ private fun genreLabel(name: String): String = when (name) {
 
 // endregion
 
+/**
+ * Each page gets one accent; index 0 is the base and index 2 a darker shade, kept so
+ * callers can still read a three-colour palette.
+ */
 internal object Palettes {
-    val intro = listOf(Color(0xFF2B0A3D), Color(0xFFFF2E63), Color(0xFFFF8A00))
-    val minutes = listOf(Color(0xFF0B1E4A), Color(0xFF3D5AFE), Color(0xFF00E5FF))
-    val days = listOf(Color(0xFF0E2A1F), Color(0xFF00C853), Color(0xFFB2FF59))
-    val first = listOf(Color(0xFF001F3F), Color(0xFF40C4FF), Color(0xFFB388FF))
-    val genres = listOf(Color(0xFF2A0F3F), Color(0xFFD500F9), Color(0xFFFF4081))
-    val topArtist = listOf(Color(0xFF1A1A1A), Color(0xFFFF3D00), Color(0xFFFFC400))
-    val artists = listOf(Color(0xFF1B1035), Color(0xFF7C4DFF), Color(0xFF18FFFF))
-    val topSong = listOf(Color(0xFF140A0A), Color(0xFFFF1744), Color(0xFFFF9100))
-    val songs = listOf(Color(0xFF04232B), Color(0xFF00BFA5), Color(0xFF64FFDA))
-    val album = listOf(Color(0xFF2B1B00), Color(0xFFFFAB00), Color(0xFFFF6D00))
-    val months = listOf(Color(0xFF0A1931), Color(0xFF2979FF), Color(0xFFD500F9))
-    val clock = listOf(Color(0xFF0D0221), Color(0xFF6200EA), Color(0xFF00B0FF))
-    val discovery = listOf(Color(0xFF002B1F), Color(0xFF1DE9B6), Color(0xFFC6FF00))
-    val oldFavourite = listOf(Color(0xFF2D1600), Color(0xFFFF6E40), Color(0xFFFFD740))
-    val skipped = listOf(Color(0xFF1F1F1F), Color(0xFF757575), Color(0xFFFF5252))
-    val personality = listOf(Color(0xFF1A0033), Color(0xFFFF00A0), Color(0xFF7C4DFF))
-    val summary = listOf(Color(0xFF101010), Color(0xFFFF2E63), Color(0xFF3D5AFE))
-    val banner = listOf(Color(0xFF2B0A3D), Color(0xFFFF2E63), Color(0xFF7C4DFF))
+    private fun accent(c: Long) = Color(c).let { listOf(Color(0xFF0F0F0F), it, it.copy(alpha = 0.6f)) }
+
+    val intro = accent(0xFFFF0033)
+    val minutes = accent(0xFF3D7BFF)
+    val days = accent(0xFF00B884)
+    val first = accent(0xFF00A3FF)
+    val genres = accent(0xFFB04CFF)
+    val topArtist = accent(0xFFFF6A00)
+    val artists = accent(0xFF7C5CFF)
+    val topSong = accent(0xFFFF0033)
+    val songs = accent(0xFF00B3A1)
+    val album = accent(0xFFFFB300)
+    val months = accent(0xFF3D7BFF)
+    val clock = accent(0xFF00C2FF)
+    val discovery = accent(0xFF2BD96A)
+    val oldFavourite = accent(0xFFFF8A3D)
+    val skipped = accent(0xFF9E9E9E)
+    val personality = accent(0xFFFF3D8B)
+    val summary = accent(0xFFFF0033)
+    val banner = accent(0xFFFF0033)
 }

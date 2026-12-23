@@ -442,7 +442,8 @@ class PlayerViewModel @Inject constructor(
                         fetchArtistCredits(
                             song.artist,
                             song.source,
-                            known = song.remoteAudioMetadata?.artists.orEmpty()
+                            known = song.remoteAudioMetadata?.artists.orEmpty(),
+                            songId = song.id
                         )
                         
                         updateDiscordPresence()
@@ -1654,20 +1655,33 @@ class PlayerViewModel @Inject constructor(
     private fun fetchArtistCredits(
         artistString: String,
         source: com.suvojeet.suvmusic.core.model.SongSource = com.suvojeet.suvmusic.core.model.SongSource.YOUTUBE,
-        known: List<ArtistCreditInfo> = emptyList()
+        known: List<ArtistCreditInfo> = emptyList(),
+        songId: String? = null
     ) {
         // HQ songs already carry their artists with real ids and photos; a name search
         // would only guess (and the HQ artist search returns blank names).
         // Cast ("Starring") is credited too, but isn't who the song is by.
-        val credited = known.filter {
+        fun usable(list: List<ArtistCreditInfo>) = list.filter {
             it.name.isNotBlank() && !it.artistId.isNullOrBlank() &&
                 !it.role.startsWith("Starring", ignoreCase = true)
-        }
+        }.distinctBy { it.artistId }
+        val credited = usable(known)
         if (credited.isNotEmpty()) {
-            _artistCredits.value = credited.distinctBy { it.artistId }
+            _artistCredits.value = credited
             return
         }
         viewModelScope.launch {
+            // An HQ song restored from history has no metadata: its details (usually
+            // cached) still carry the real credits.
+            if (source == com.suvojeet.suvmusic.core.model.SongSource.REMOTE && songId != null) {
+                val fromDetails = runCatching {
+                    usable(remoteAudioRepository.getSongDetails(songId)?.remoteAudioMetadata?.artists.orEmpty())
+                }.getOrDefault(emptyList())
+                if (fromDetails.isNotEmpty()) {
+                    _artistCredits.value = fromDetails
+                    return@launch
+                }
+            }
             val artistNames = parseArtistNames(artistString)
             
             // Show placeholders immediately

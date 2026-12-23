@@ -81,6 +81,7 @@ data class RecapSong(
     val thumbnailUrl: String?,
     val plays: Int,
     val minutes: Long,
+    val skips: Int = 0,
     val firstHeardYear: Int?,
     val source: String = "YOUTUBE",
     val localUri: String? = null

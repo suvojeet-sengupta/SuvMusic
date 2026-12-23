@@ -134,6 +134,10 @@ object RecapAggregator {
         // Discovery
         val newSongs = songs.count { (it.firstPlayed ?: start) >= start }
         val discoveryShare = newSongs.toFloat() / songs.size
+        // When SuvMusic itself was first used this year, every song looks "new":
+        // that says nothing about the listener, so the discovery story is left out.
+        val historyStart = input.history.mapNotNull { h -> h.firstPlayed.takeIf { it > 0 } }.minOrNull()
+        val discoveryMeaningful = historyStart != null && historyStart < start
 
         // Days and months
         val perDay = HashMap<Int, Long>()
@@ -197,6 +201,7 @@ object RecapAggregator {
             .sortedByDescending { tally[it] }
             .take(3)
             .map { RecapGenre(input.genreNames[it], (tally[it] / tallySum).toFloat()) }
+            .filter { it.share >= 0.02f }
 
         // Album
         val topAlbum = songs
@@ -231,14 +236,18 @@ object RecapAggregator {
             .firstOrNull { it.ids.first() != topSongs.firstOrNull()?.id }
             ?.toRecap()
 
-        val mostSkipped = songs.filter { it.skips >= 3 }.maxByOrNull { it.skips }?.toRecap()
+        val topIds = topSongs.take(5).map { it.id }.toSet()
+        val mostSkipped = songs
+            .filter { it.skips >= 3 && it.ids.first() !in topIds && it.skips * 2 >= it.plays }
+            .maxByOrNull { it.skips }
+            ?.toRecap()
 
         val topArtistShare = artists.firstOrNull()?.let { it.plays.toFloat() / totalPlays } ?: 0f
         val uniqueSongs = songs.size
 
         val personality = when {
             artists.isNotEmpty() && topArtistShare >= 0.25f -> RecapPersonality.DEVOTEE
-            uniqueSongs >= 30 && discoveryShare >= 0.6f -> RecapPersonality.EXPLORER
+            discoveryMeaningful && uniqueSongs >= 30 && discoveryShare >= 0.6f -> RecapPersonality.EXPLORER
             totalPlays.toFloat() / uniqueSongs >= 5f -> RecapPersonality.REPLAYER
             peakHour != null && (peakHour >= 22 || peakHour <= 3) -> RecapPersonality.NIGHT_OWL
             peakHour != null && peakHour in 5..8 -> RecapPersonality.EARLY_RISER
@@ -263,8 +272,8 @@ object RecapAggregator {
             topArtists = artists.take(5),
             topAlbum = topAlbum,
             topGenres = topGenres,
-            newSongs = newSongs,
-            newArtists = newArtists,
+            newSongs = if (discoveryMeaningful) newSongs else 0,
+            newArtists = if (discoveryMeaningful) newArtists else 0,
             discoveryShare = discoveryShare,
             firstSong = firstSong,
             firstSongIsDiscovery = firstIsDiscovery,
@@ -319,10 +328,15 @@ object RecapAggregator {
     private fun yearOf(ms: Long): Int =
         Calendar.getInstance().apply { timeInMillis = ms }.get(Calendar.YEAR)
 
-    private val artistSeparators = Regex("\\s*(,|\\bfeat\\.?|\\bft\\.)\\s*", RegexOption.IGNORE_CASE)
+    private val artistSeparators = Regex("\\s*(,|\\bfeat\\.?|\\bft\\.|\\s•\\s)\\s*", RegexOption.IGNORE_CASE)
 
-    internal fun primaryArtist(artist: String): String =
-        artist.split(artistSeparators).firstOrNull { it.isNotBlank() }?.trim() ?: artist.trim()
+    /** YouTube search rows store "Song • Artist • Album"; the leading type word is not an artist. */
+    private val typePrefix = Regex("^(song|video|single|ep|album|episode)\\s*•\\s*", RegexOption.IGNORE_CASE)
+
+    internal fun primaryArtist(artist: String): String {
+        val clean = artist.trim().replace(typePrefix, "")
+        return clean.split(artistSeparators).firstOrNull { it.isNotBlank() }?.trim() ?: clean
+    }
 
     private fun mergeDuplicates(list: List<SongAcc>): List<MergedSong> =
         list.groupBy { "${it.title.trim().lowercase()}|${primaryArtist(it.artist).lowercase()}" }
@@ -351,6 +365,7 @@ object RecapAggregator {
         thumbnailUrl = thumbnailUrl,
         plays = plays,
         minutes = ms / 60_000L,
+        skips = skips,
         firstHeardYear = firstPlayed?.takeIf { it > 0 }?.let { yearOf(it) },
         source = source,
         localUri = localUri
