@@ -39,6 +39,8 @@ class YouTubeSearchService @Inject constructor(
         const val FILTER_ALBUMS = "music_albums"
         const val FILTER_PLAYLISTS = "music_playlists"
         const val FILTER_ARTISTS = "music_artists"
+
+        const val MUSIC_VIDEO_TYPE_ATV = "MUSIC_VIDEO_TYPE_ATV"
     }
 
     /**
@@ -307,6 +309,90 @@ class YouTubeSearchService @Inject constructor(
             emptyList()
         }
     }
+
+    /**
+     * What YouTube Music itself knows about [videoId]'s video side.
+     *
+     * @property videoType the track's `musicVideoType`: `MUSIC_VIDEO_TYPE_ATV` for an
+     *   audio "art track", `_OMV` for an official music video, `_UGC` for an upload, …
+     * @property counterpartVideoId the official video YouTube Music pairs with an art
+     *   track — the same link its own Song/Video toggle switches to.
+     */
+    data class MusicVideoInfo(val videoType: String?, val counterpartVideoId: String?) {
+        val isArtTrack: Boolean get() = videoType == MUSIC_VIDEO_TYPE_ATV
+    }
+
+    /**
+     * Asks YouTube Music's `next` endpoint for [videoId]'s type and its linked video
+     * counterpart. Null when the request fails or the track isn't in the response.
+     */
+    suspend fun getMusicVideoInfo(videoId: String): MusicVideoInfo? = withContext(Dispatchers.IO) {
+        try {
+            val jsonBody = JSONObject().apply {
+                put("context", JSONObject().apply {
+                    put("client", JSONObject().apply {
+                        put("clientName", YouTubeConfig.CLIENT_NAME)
+                        put("clientVersion", YouTubeConfig.CLIENT_VERSION)
+                        put("hl", "en")
+                        put("gl", "US")
+                    })
+                })
+                put("videoId", videoId)
+                put("playlistId", "RDAMVM$videoId")
+                put("enablePersistentPlaylistPanel", true)
+                put("isAudioOnly", true)
+            }
+            val request = okhttp3.Request.Builder()
+                .url("${YouTubeConfig.BASE_URL}/next")
+                .post(jsonBody.toString().toRequestBody("application/json".toMediaType()))
+                .apply { addYouTubeAuthHeaders(sessionManager.getCookies(), sessionManager.getAuthUserIndex()) }
+                .build()
+            okHttpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@withContext null
+                parseMusicVideoInfo(videoId, JSONObject(response.body.string()))
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w("YouTubeSearch", "musicVideoInfo($videoId) failed: ${e.javaClass.simpleName}: ${e.message}")
+            null
+        }
+    }
+
+    internal fun parseMusicVideoInfo(videoId: String, root: JSONObject): MusicVideoInfo? {
+        // An art track with a linked video arrives wrapped:
+        // playlistPanelVideoWrapperRenderer { primaryRenderer {…}, counterpart: [ { counterpartRenderer {…} } ] }
+        val wrappers = mutableListOf<JSONObject>()
+        jsonParser.findAllObjects(root, "playlistPanelVideoWrapperRenderer", wrappers)
+        for (wrapper in wrappers) {
+            val primary = wrapper.optJSONObject("primaryRenderer")
+                ?.optJSONObject("playlistPanelVideoRenderer") ?: continue
+            if (primary.optString("videoId") != videoId) continue
+            val counterpartArray = wrapper.optJSONArray("counterpart")
+            var counterpartId: String? = null
+            for (i in 0 until (counterpartArray?.length() ?: 0)) {
+                val id = counterpartArray?.optJSONObject(i)
+                    ?.optJSONObject("counterpartRenderer")
+                    ?.optJSONObject("playlistPanelVideoRenderer")
+                    ?.optString("videoId")
+                if (!id.isNullOrBlank() && id != videoId) { counterpartId = id; break }
+            }
+            return MusicVideoInfo(musicVideoTypeOf(primary), counterpartId)
+        }
+
+        val items = mutableListOf<JSONObject>()
+        jsonParser.findAllObjects(root, "playlistPanelVideoRenderer", items)
+        val self = items.firstOrNull { it.optString("videoId") == videoId } ?: return null
+        return MusicVideoInfo(musicVideoTypeOf(self), null)
+    }
+
+    private fun musicVideoTypeOf(renderer: JSONObject): String? =
+        renderer.optJSONObject("navigationEndpoint")
+            ?.optJSONObject("watchEndpoint")
+            ?.optJSONObject("watchEndpointMusicSupportedConfigs")
+            ?.optJSONObject("watchEndpointMusicConfig")
+            ?.optString("musicVideoType")
+            ?.takeIf { it.isNotBlank() }
 
     private fun parseSongsFromNextResponse(json: String): List<Song> {
         val songs = mutableListOf<Song>()

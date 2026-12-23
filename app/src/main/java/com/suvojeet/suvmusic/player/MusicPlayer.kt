@@ -2130,7 +2130,16 @@ class MusicPlayer @Inject constructor(
                                     val videoId = resolvedVideoIds[song.id] ?: youTubeRepository.getBestVideoId(song).also {
                                         resolvedVideoIds.put(song.id, it)
                                     }
-                                    val videoResult = youTubeRepository.getVideoStreamResult(videoId, _playerState.value.videoQuality)
+                                    var videoResult = youTubeRepository.getVideoStreamResult(videoId, _playerState.value.videoQuality)
+                                    // The matched video can be unplayable (age-gated, region-
+                                    // blocked, removed). Drop the bad match and use the song's
+                                    // own id, which still plays as a video (cover art) instead
+                                    // of failing video mode outright.
+                                    if (videoResult == null && videoId != song.id) {
+                                        android.util.Log.w("MusicPlayer", "Matched video $videoId unplayable for '${song.title}', using ${song.id}")
+                                        resolvedVideoIds.put(song.id, song.id)
+                                        videoResult = youTubeRepository.getVideoStreamResult(song.id, _playerState.value.videoQuality)
+                                    }
                                     if (videoResult != null) {
                                         Pair(videoResult.videoUrl, videoResult.audioUrl)
                                     } else {

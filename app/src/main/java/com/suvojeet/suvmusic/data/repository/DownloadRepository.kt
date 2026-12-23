@@ -1456,10 +1456,9 @@ class DownloadRepository @Inject constructor(
 
         var pendingMediaStoreUri: Uri? = null
         try {
-            val videoId = when (song.source) {
-                SongSource.YOUTUBE, SongSource.YOUTUBE_MUSIC -> song.id
-                else -> youTubeRepository.getBestVideoId(song)
-            }
+            // getBestVideoId also covers YouTube songs: an art track's own id only
+            // downloads a static cover image, its linked official video is the real one.
+            val videoId = youTubeRepository.getBestVideoId(song)
             val muxedUrl = youTubeRepository.getMuxedVideoStreamUrlForDownload(videoId, maxResolution)
             if (muxedUrl == null) {
                 downloadMutex.withLock { _downloadingIds.update { it - videoKey } }

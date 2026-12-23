@@ -7,6 +7,7 @@ import com.suvojeet.suvmusic.core.model.HomeSection
 import com.suvojeet.suvmusic.core.model.Playlist
 import com.suvojeet.suvmusic.core.model.PlaylistDisplayItem
 import com.suvojeet.suvmusic.core.model.Song
+import com.suvojeet.suvmusic.core.model.SongSource
 import com.suvojeet.suvmusic.core.model.VideoQuality
 import com.suvojeet.suvmusic.data.SessionManager
 import com.suvojeet.suvmusic.data.SessionManager.StoredAccount
@@ -198,14 +199,52 @@ class YouTubeRepository @Inject constructor(
     suspend fun getBestVideoId(song: Song): String = withContext(Dispatchers.IO) {
         if (!isOnline()) return@withContext song.id
 
-        if (song.title.contains("Official Video", ignoreCase = true) ||
+        // Already a video (search "Videos" tab, UGC upload, official MV).
+        if (song.isVideo ||
+            song.title.contains("Official Video", ignoreCase = true) ||
             song.title.contains("Music Video", ignoreCase = true)
         ) return@withContext song.id
 
         try {
-            search("${song.title} ${song.artist} Official Video", FILTER_VIDEOS).firstOrNull()?.id ?: song.id
+            // 1. Ask YouTube Music. Its art tracks carry a link to the official video —
+            //    the exact pairing behind its own Song/Video toggle — so no guessing.
+            val hasYouTubeId = song.source == SongSource.YOUTUBE ||
+                song.source == SongSource.YOUTUBE_MUSIC ||
+                song.originalSource == SongSource.YOUTUBE ||
+                song.originalSource == SongSource.YOUTUBE_MUSIC
+            if (hasYouTubeId) {
+                val info = searchService.getMusicVideoInfo(song.id)
+                if (info != null) {
+                    info.counterpartVideoId?.let {
+                        android.util.Log.d("VideoMatch", "'${song.title}' → counterpart $it")
+                        return@withContext it
+                    }
+                    // Not an art track (OMV/UGC/…): the id already plays as a real video.
+                    if (info.videoType != null && !info.isArtTrack) return@withContext song.id
+                }
+            }
+
+            // 2. No linked video: search and score candidates instead of trusting the
+            //    first hit, which was often a lyric edit, cover or a different song.
+            val queries = listOf(
+                "${song.title} ${song.artist} official video",
+                "${song.title} ${song.artist}"
+            ).map { it.trim() }.distinct()
+            val seen = LinkedHashMap<String, Song>()
+            for (query in queries) {
+                search(query, FILTER_VIDEOS).forEach { seen.putIfAbsent(it.id, it) }
+                val ranked = com.suvojeet.suvmusic.player.VideoMatcher.rank(song, seen.values.toList())
+                ranked.firstOrNull()?.let { best ->
+                    android.util.Log.d("VideoMatch", "'${song.title}' → ${best.song.id} '${best.song.title}' ${best.reason}")
+                    return@withContext best.song.id
+                }
+            }
+            android.util.Log.d("VideoMatch", "'${song.title}' → no confident video match, keeping ${song.id}")
+            song.id
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
-            e.printStackTrace()
+            android.util.Log.w("VideoMatch", "getBestVideoId failed for ${song.id}", e)
             song.id
         }
     }
