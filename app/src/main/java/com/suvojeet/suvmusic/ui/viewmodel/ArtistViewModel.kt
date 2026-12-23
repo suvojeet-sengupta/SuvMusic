@@ -256,7 +256,7 @@ class ArtistViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val isHq = primary.id.toLongOrNull() != null
-                val other = if (isHq) findYouTubeArtist(primary.name) else findHqArtist(primary.name)
+                val other = (if (isHq) findYouTubeArtist(primary.name) else findHqArtist(primary.name))
                     ?: return@launch
                 _uiState.update { state ->
                     val current = state.artist ?: return@update state
