@@ -208,10 +208,17 @@ fun LiquidGlassBottomBar(
     val colorScheme = MaterialTheme.colorScheme
     val isInDark = colorScheme.background.luminance() < 0.5f
     val pillShape = remember { CircleShape }
-    val accentColor = colorScheme.primary
+    // Light themes often get a pale primary (e.g. from artwork-based colours); the
+    // selected label in it was barely visible on the frosted pill. Darken it there.
+    val accentColor = if (isInDark) colorScheme.primary
+        else androidx.compose.ui.graphics.lerp(colorScheme.primary, Color.Black, 0.35f)
     val tabContentColor = colorScheme.onSurface
+    // 40% frosting with a 4dp blur left the cards' text scrolling underneath sharp enough
+    // to read straight through the tab labels. Denser frosting + stronger blur keep the
+    // glass look but make the labels the only legible text. The user's transparency
+    // slider still scales it.
     val containerColor = colorScheme.surfaceContainer.copy(
-        alpha = 0.4f * (1f - transparency.coerceIn(0f, 1f))
+        alpha = 0.75f * (1f - transparency.coerceIn(0f, 1f))
     )
 
     val tabsBackdrop = rememberLayerBackdrop()
@@ -356,7 +363,7 @@ fun LiquidGlassBottomBar(
                     effects = {
                         padding = maxOf(padding, 40.dp.toPx())
                         vibrancy()
-                        blur(4.dp.toPx(), 4.dp.toPx())
+                        blur(GLASS_BLUR.toPx(), GLASS_BLUR.toPx())
                         lens(
                             refractionHeight = 24.dp.toPx(),
                             refractionAmount = 24.dp.toPx(),
@@ -400,7 +407,7 @@ fun LiquidGlassBottomBar(
                         shape = { pillShape },
                         effects = {
                             vibrancy()
-                            blur(4.dp.toPx(), 4.dp.toPx())
+                            blur(GLASS_BLUR.toPx(), GLASS_BLUR.toPx())
                             lens(
                                 refractionHeight = 24.dp.toPx(),
                                 refractionAmount = 24.dp.toPx(),
@@ -451,7 +458,7 @@ fun LiquidGlassBottomBar(
                             // accent-coloured selected label. A frosted base plus a light accent
                             // wash keeps the selected tab readable over any content.
                             drawRect(
-                                color = if (!isInDark) Color.White.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.35f),
+                                color = if (!isInDark) Color.White.copy(alpha = 0.8f) else Color.Black.copy(alpha = 0.5f),
                                 alpha = 1f - progress,
                             )
                             drawRect(
@@ -474,3 +481,6 @@ fun LiquidGlassBottomBar(
         }
     }
 }
+
+/** Background blur behind the glass bar — enough that content under it can't be read. */
+private val GLASS_BLUR = 14.dp
