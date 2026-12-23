@@ -140,7 +140,10 @@ class SearchViewModel @Inject constructor(
     
     private fun observeMusicSource() {
         viewModelScope.launch {
-            sessionManager.musicSourceFlow.collect { source ->
+            // Only the first value or a real change of the default source moves the tab.
+            // A repeat of the same value must not undo the tab the user picked — that
+            // kicked YouTube Music searches back to HQ Audio a few seconds later.
+            sessionManager.musicSourceFlow.distinctUntilChanged().collect { source ->
                 val defaultTab = when (source) {
                     MusicSource.REMOTE -> SearchTab.REMOTE
                     else -> SearchTab.YOUTUBE_MUSIC

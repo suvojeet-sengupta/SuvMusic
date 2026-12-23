@@ -48,6 +48,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -2872,6 +2873,10 @@ class SessionManager @Inject constructor(
             try { MusicSource.valueOf(it) } catch (e: Exception) { MusicSource.REMOTE }
         } ?: MusicSource.REMOTE
     }
+        // DataStore re-emits on every write to any key (recent searches, playback
+        // state, …). Without this, collectors saw the "same" source again every few
+        // seconds and Search reset its tab back to the default.
+        .distinctUntilChanged()
     
     suspend fun setMusicSource(source: MusicSource) {
         context.dataStore.edit { preferences ->
