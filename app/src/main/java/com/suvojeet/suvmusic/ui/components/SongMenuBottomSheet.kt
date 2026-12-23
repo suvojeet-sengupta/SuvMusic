@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -68,6 +69,7 @@ fun SongMenuBottomSheet(
     onViewAlbum: (() -> Unit)? = null,
     onSongInfo: (() -> Unit)? = null,
     onListenTogether: () -> Unit = {},
+    onRemoveFromHome: (() -> Unit)? = null,
     showShare: Boolean = true,
     isCurrentlyPlaying: Boolean = false
 ) {
@@ -219,6 +221,15 @@ fun SongMenuBottomSheet(
                     )
                 }
                 
+                if (onRemoveFromHome != null) {
+                    MenuActionItem(
+                        icon = Icons.Default.VisibilityOff,
+                        title = "Remove from Home",
+                        subtitle = "Stop showing this song on Home",
+                        onClick = { onRemoveFromHome(); onDismiss() }
+                    )
+                }
+
                 if (onRemoveFromPlaylist != null) {
                     MenuActionItem(
                         icon = Icons.Default.Delete,

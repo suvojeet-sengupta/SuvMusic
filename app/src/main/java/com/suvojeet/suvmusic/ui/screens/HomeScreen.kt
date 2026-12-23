@@ -127,6 +127,19 @@ fun HomeScreen(
     var showSongMenu by remember { mutableStateOf(false) }
     var selectedSong: Song? by remember { mutableStateOf(null) }
 
+    // Long-pressed album or playlist waiting for "Remove from Home".
+    var removalTarget by remember { mutableStateOf<HomeItem?>(null) }
+    val removeFromHome: (String, String) -> Unit = remember(viewModel) {
+        { id, title ->
+            viewModel.hideHomeItem(id)
+            com.suvojeet.suvmusic.util.SnackbarUtil.showMessageWithAction(
+                message = "Removed \"$title\" from Home",
+                actionText = "Undo",
+                action = { viewModel.restoreHomeItem(id) }
+            )
+        }
+    }
+
     // Stable callback reference — avoids creating new lambdas per section item
     val onSongMoreClickHandler = remember {
         { song: Song ->
@@ -292,7 +305,14 @@ fun HomeScreen(
                 ) {
                     CompositionLocalProvider(
                         LocalIndication provides NoPressIndication,
-                        com.suvojeet.suvmusic.ui.components.LocalHomeReveal provides homeReveal
+                        com.suvojeet.suvmusic.ui.components.LocalHomeReveal provides homeReveal,
+                        com.suvojeet.suvmusic.ui.components.LocalHomeItemLongPress provides { item: HomeItem ->
+                            when (item) {
+                                is HomeItem.SongItem -> onSongMoreClickHandler(item.song)
+                                is HomeItem.AlbumItem, is HomeItem.PlaylistItem -> removalTarget = item
+                                else -> Unit
+                            }
+                        }
                     ) {
                         LazyColumn(
                             state = lazyListState,
@@ -540,9 +560,7 @@ fun HomeScreen(
                                             )
                                         }
                                         else -> {
-                                            // Personalized rows get the vinyl-disc treatment so
-                                            // they read distinctly from regular YouTube carousels.
-                                            com.suvojeet.suvmusic.ui.components.PersonalizedMixCarousel(
+                                            com.suvojeet.suvmusic.ui.components.HorizontalCarouselSection(
                                                 section = section,
                                                 onSongClick = onSongClick,
                                                 onPlaylistClick = onPlaylistClick,
@@ -557,29 +575,18 @@ fun HomeScreen(
 
                             // Genre-Based Discovery Sections ("Because you like Pop", "Your R&B Mix", etc.)
                             if (uiState.genreSections.isNotEmpty() && uiState.homeSectionsVisibility.contains("genres")) {
-                                item(key = "genre_header", contentType = "genre_header") {
-                                    SectionDividerHeader(
-                                        title = "Your Genres",
-                                        subtitle = "Because of your taste",
-                                        modifier = Modifier
-                                            .padding(horizontal = 16.dp)
-                                            .animateEnter(index = 0)
-                                    )
-                                }
-
                                 itemsIndexed(
                                     items = uiState.genreSections,
                                     key = { _, section -> "genre_${section.title}" },
                                     contentType = { _, section -> "genre_${section.type}" }
                                 ) { index, section ->
                                     val enterModifier = sectionEnterModifier("genre_${section.title}")
-                                    // Genre rows get a tinted ring + tag-chip header so each
-                                    // "Because you like X" feels visually labeled by genre.
-                                    com.suvojeet.suvmusic.ui.components.GenreCarousel(
+                                    com.suvojeet.suvmusic.ui.components.HorizontalCarouselSection(
                                         section = section,
                                         onSongClick = onSongClick,
                                         onPlaylistClick = onPlaylistClick,
                                         onAlbumClick = onAlbumClick,
+                                        onSongMoreClick = onSongMoreClickHandler,
                                         modifier = enterModifier,
                                     )
                                 }
@@ -726,7 +733,34 @@ fun HomeScreen(
                 onViewArtist = { viewModel.openArtist(song) },
                 onViewAlbum = { viewModel.openAlbum(song) },
                 onSongInfo = { onSongInfoClick(song) },
-                onListenTogether = onListenTogetherClick
+                onListenTogether = onListenTogetherClick,
+                onRemoveFromHome = { removeFromHome(song.id, song.title) }
+            )
+        }
+
+        removalTarget?.let { target ->
+            val (title, kind) = when (target) {
+                is HomeItem.AlbumItem -> target.album.title to "album"
+                is HomeItem.PlaylistItem -> target.playlist.name to "playlist"
+                else -> "" to "item"
+            }
+            com.suvojeet.suvmusic.ui.components.RemoveFromHomeSheet(
+                title = title,
+                kind = kind,
+                imageUrl = when (target) {
+                    is HomeItem.AlbumItem -> target.album.thumbnailUrl
+                    is HomeItem.PlaylistItem -> target.playlist.thumbnailUrl
+                    else -> null
+                },
+                onOpen = {
+                    when (target) {
+                        is HomeItem.AlbumItem -> onAlbumClick(target.album)
+                        is HomeItem.PlaylistItem -> onPlaylistClick(target.playlist)
+                        else -> Unit
+                    }
+                },
+                onRemove = { removeFromHome(target.id, title) },
+                onDismiss = { removalTarget = null }
             )
         }
 
@@ -1669,47 +1703,6 @@ private fun DetectedMoodBanner(
     }
 }
 
-/**
- * Section divider header with title and subtitle — used between major recommendation categories.
- */
-@Composable
-private fun SectionDividerHeader(
-    title: String,
-    subtitle: String,
-    modifier: Modifier = Modifier
-) {
-    Column(modifier = modifier.fillMaxWidth()) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            // Accent bar
-            Box(
-                modifier = Modifier
-                    .width(3.dp)
-                    .height(28.dp)
-                    .background(
-                        MaterialTheme.colorScheme.primary,
-                        RoundedCornerShape(2.dp)
-                    )
-            )
-            Column {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    letterSpacing = (-0.3).sp
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-    }
-}
 
 // -----------------------------------------------------------------------------
 // Existing Helpers & Footer (Refined)

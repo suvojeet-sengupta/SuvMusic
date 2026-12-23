@@ -38,6 +38,16 @@ class SongInfoViewModel @Inject constructor(
     private val _matchedRemoteId = MutableStateFlow<String?>(null)
     val matchedRemoteId: StateFlow<String?> = _matchedRemoteId.asStateFlow()
 
+    /** True when credits/release came from the same recording found on HQ Audio. */
+    private val _detailsFromHq = MutableStateFlow(false)
+    val detailsFromHq: StateFlow<Boolean> = _detailsFromHq.asStateFlow()
+
+    /** The YouTube video of an HQ song, when one matches confidently. */
+    private val _youTubeMatch = MutableStateFlow<YouTubeMatch?>(null)
+    val youTubeMatch: StateFlow<YouTubeMatch?> = _youTubeMatch.asStateFlow()
+
+    data class YouTubeMatch(val videoId: String, val title: String, val views: String?)
+
     private var lastArtistString: String? = null
     private var lastSongId: String? = null
     // Set once the song's own metadata supplied real credits (with artist ids). The
@@ -48,11 +58,18 @@ class SongInfoViewModel @Inject constructor(
         return sessionManager.getMatchedRemoteSongId(songId)
     }
 
-    fun fetchSongDetails(songId: String, source: SongSource, originalSource: SongSource? = null) {
+    fun fetchSongDetails(
+        songId: String,
+        source: SongSource,
+        originalSource: SongSource? = null,
+        shown: Song? = null
+    ) {
         if (songId == lastSongId) return
         lastSongId = songId
         _releaseDate.value = null
         _remoteAudioMetadata.value = null
+        _detailsFromHq.value = false
+        _youTubeMatch.value = null
         hasDetailedCredits = false
         _matchedRemoteId.value = sessionManager.getMatchedRemoteSongId(songId)
         
@@ -102,10 +119,53 @@ class SongInfoViewModel @Inject constructor(
                         }
                     }
                 }
+
+                // Fill in what this source lacks from the other one.
+                val target = shown ?: song ?: return@launch
+                val isYouTube = effectiveSource == SongSource.YOUTUBE || effectiveSource == SongSource.YOUTUBE_MUSIC
+                when {
+                    isYouTube && matchedRemoteId != null -> _detailsFromHq.value = song?.remoteAudioMetadata != null
+                    isYouTube -> mergeFromHq(target)
+                    effectiveSource == SongSource.REMOTE -> findYouTubeVideo(target)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 e.printStackTrace()
             }
         }
+    }
+
+    /**
+     * YouTube has no credits, label or exact release date. When HQ Audio holds the same
+     * recording (judged by [com.suvojeet.suvmusic.player.HqSongMatcher], the matcher
+     * playback uses), its catalogue entry fills those in.
+     */
+    private suspend fun mergeFromHq(song: Song) {
+        val title = song.title.replace(Regex("\\(.*?\\)|\\[.*?\\]"), " ").replace(Regex("\\s+"), " ").trim()
+        val artist = song.artist.split(",", "&", " feat", " ft.").firstOrNull()?.replace(Regex("(?i)-\\s*topic"), "")?.trim().orEmpty()
+        val candidates = remoteAudioRepository.search("$title $artist".trim())
+        val match = com.suvojeet.suvmusic.player.HqSongMatcher.pickBest(song, candidates) ?: return
+        val details = remoteAudioRepository.getSongDetails(match.id) ?: return
+        val metadata = details.remoteAudioMetadata ?: return
+        _remoteAudioMetadata.value = metadata
+        if (_releaseDate.value == null) {
+            _releaseDate.value = details.releaseDate?.takeIf { it.isNotBlank() } ?: metadata.year
+        }
+        val credits = metadata.artists.filter { it.name.isNotBlank() }
+        if (credits.isNotEmpty()) {
+            hasDetailedCredits = true
+            _artistCredits.value = credits
+        }
+        _detailsFromHq.value = true
+    }
+
+    /** HQ songs have no view count; the matching YouTube video supplies it. */
+    private suspend fun findYouTubeVideo(song: Song) {
+        val candidates = youTubeRepository.search("${song.title} ${song.artist}".trim(), YouTubeRepository.FILTER_VIDEOS)
+        val video = com.suvojeet.suvmusic.player.VideoMatcher.pickBest(song, candidates) ?: return
+        val views = video.album?.takeIf { it.contains("view", ignoreCase = true) }
+        _youTubeMatch.value = YouTubeMatch(video.id, video.title, views)
     }
     
     private fun formatDateString(isoDate: String): String {

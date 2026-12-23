@@ -36,6 +36,12 @@ import com.suvojeet.suvmusic.ui.theme.SquircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MoreVert
 
+/**
+ * Long-press on an album or playlist card on Home. Songs keep their own song menu
+ * (which carries "Remove from Home"); provided by HomeScreen, null elsewhere.
+ */
+val LocalHomeItemLongPress = staticCompositionLocalOf<((HomeItem) -> Unit)?> { null }
+
 @Composable
 fun HomeItemCard(
     item: HomeItem,
@@ -60,44 +66,29 @@ fun HomeItemCard(
             )
         }
         is HomeItem.PlaylistItem -> {
+            val longPress = LocalHomeItemLongPress.current
             PlaylistDisplayCard(
                 playlist = item.playlist,
-                onClick = { onPlaylistClick(item.playlist) }
+                onClick = { onPlaylistClick(item.playlist) },
+                onLongClick = longPress?.let { { it(item) } }
             )
         }
         is HomeItem.AlbumItem -> {
-            // Albums get a thin "CD spine" sliver on the leading edge so they
-            // read as physical media (album, not playlist) at a glance.
-            Row(verticalAlignment = Alignment.Top) {
-                Box(
-                    modifier = Modifier
-                        .padding(top = 6.dp, bottom = 60.dp)
-                        .width(5.dp)
-                        .height(170.dp)
-                        .clip(RoundedCornerShape(topStart = 2.dp, bottomStart = 2.dp))
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    Color(0xFF2A2A2A),
-                                    Color(0xFF1A1A1A),
-                                    Color(0xFF2A2A2A)
-                                )
-                            )
-                        )
-                )
-                PlaylistDisplayCard(
-                    playlist = PlaylistDisplayItem(
-                        id = item.album.id,
-                        name = item.album.title,
-                        url = "",
-                        uploaderName = item.album.artist,
-                        thumbnailUrl = item.album.thumbnailUrl
-                    ),
-                    onClick = {
-                        onAlbumClick(item.album)
-                    }
-                )
-            }
+            val longPress = LocalHomeItemLongPress.current
+            PlaylistDisplayCard(
+                playlist = PlaylistDisplayItem(
+                    id = item.album.id,
+                    name = item.album.title,
+                    url = "",
+                    uploaderName = listOfNotNull(
+                        "Album",
+                        item.album.artist.takeIf { it.isNotBlank() && !it.equals("Album", ignoreCase = true) }
+                    ).joinToString(" • "),
+                    thumbnailUrl = item.album.thumbnailUrl
+                ),
+                onClick = { onAlbumClick(item.album) },
+                onLongClick = longPress?.let { { it(item) } }
+            )
         }
         is HomeItem.ArtistItem -> {
             // Placeholder for Artist
@@ -111,7 +102,8 @@ fun HomeItemCard(
 @Composable
 fun PlaylistDisplayCard(
     playlist: PlaylistDisplayItem,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
 
@@ -124,7 +116,7 @@ fun PlaylistDisplayCard(
     Column(
         modifier = Modifier
             .width(170.dp)
-            .bounceClick(onClick = onClick)
+            .bounceClick(onLongClick = onLongClick, onClick = onClick)
     ) {
         Surface(
             modifier = Modifier.size(170.dp),

@@ -287,6 +287,7 @@ class SessionManager @Inject constructor(
         private val PLAYLIST_SORT_TYPE_KEY = stringPreferencesKey("playlist_sort_type")
         private val PLAYLIST_SORT_ORDER_KEY = booleanPreferencesKey("playlist_sort_order")
         private val HOME_SECTIONS_VISIBILITY_KEY = stringSetPreferencesKey("home_sections_visibility")
+        private val HOME_HIDDEN_ITEMS_KEY = stringSetPreferencesKey("home_hidden_items")
         private val LIBRARY_VIEW_MODE_KEY = stringPreferencesKey("library_view_mode")
         
         private val FILTER_LOCAL_BY_DURATION_ENABLED_KEY = booleanPreferencesKey("filter_local_by_duration_enabled")
@@ -322,6 +323,28 @@ class SessionManager @Inject constructor(
     private fun withNewHomeSections(saved: Set<String>): Set<String> =
         if (HOME_SECTION_RECENTLY_PLAYED_KNOWN in saved) saved
         else saved + HOME_SECTION_RECENTLY_PLAYED + HOME_SECTION_RECENTLY_PLAYED_KNOWN
+
+    /** Songs, albums and playlists the user removed from Home (by id). */
+    val hiddenHomeItemsFlow: Flow<Set<String>> = context.dataStore.data
+        .map { it[HOME_HIDDEN_ITEMS_KEY] ?: emptySet() }
+        .distinctUntilChanged()
+
+    suspend fun hideHomeItem(id: String) {
+        if (id.isBlank()) return
+        context.dataStore.edit { prefs ->
+            prefs[HOME_HIDDEN_ITEMS_KEY] = (prefs[HOME_HIDDEN_ITEMS_KEY] ?: emptySet()) + id
+        }
+    }
+
+    suspend fun unhideHomeItem(id: String) {
+        context.dataStore.edit { prefs ->
+            prefs[HOME_HIDDEN_ITEMS_KEY] = (prefs[HOME_HIDDEN_ITEMS_KEY] ?: emptySet()) - id
+        }
+    }
+
+    suspend fun clearHiddenHomeItems() {
+        context.dataStore.edit { it.remove(HOME_HIDDEN_ITEMS_KEY) }
+    }
 
     suspend fun setHomeSectionsVisibility(sections: Set<String>) {
         val finalSections = if (sections.isEmpty()) DEFAULT_HOME_SECTIONS else sections

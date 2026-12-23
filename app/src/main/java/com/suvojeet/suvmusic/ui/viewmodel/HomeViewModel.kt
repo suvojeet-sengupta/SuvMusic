@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -89,7 +90,22 @@ class HomeViewModel @Inject constructor(
 ) : ViewModel() {
     
     private val _uiState = MutableStateFlow(HomeUiState())
-    val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
+
+    /** The home feed minus anything the user removed with a long press. */
+    val uiState: StateFlow<HomeUiState> = kotlinx.coroutines.flow.combine(
+        _uiState,
+        sessionManager.hiddenHomeItemsFlow
+    ) { state, hidden -> state.withoutHidden(hidden) }
+        .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, HomeUiState())
+
+    /** Removes a song, album or playlist from Home; [restoreHomeItem] undoes it. */
+    fun hideHomeItem(id: String) {
+        viewModelScope.launch { sessionManager.hideHomeItem(id) }
+    }
+
+    fun restoreHomeItem(id: String) {
+        viewModelScope.launch { sessionManager.unhideHomeItem(id) }
+    }
 
     private val _events = MutableSharedFlow<HomeEvent>()
     val events: SharedFlow<HomeEvent> = _events.asSharedFlow()
@@ -653,4 +669,27 @@ class HomeViewModel @Inject constructor(
         const val RECENTLY_PLAYED_TILES = 6
         const val SONGS_PER_PICKS_REFRESH = 3
     }
+}
+
+
+private fun HomeUiState.withoutHidden(hidden: Set<String>): HomeUiState {
+    if (hidden.isEmpty()) return this
+    fun List<HomeSection>.clean() = mapNotNull { section ->
+        val kept = section.items.filterNot { it.id in hidden }
+        when {
+            kept.size == section.items.size -> section
+            kept.isEmpty() -> null
+            else -> section.copy(items = kept)
+        }
+    }
+    return copy(
+        homeSections = homeSections.clean(),
+        filteredSections = filteredSections.clean(),
+        personalizedSections = personalizedSections.clean(),
+        genreSections = genreSections.clean(),
+        contextSections = contextSections.clean(),
+        moreSections = moreSections.clean(),
+        recommendations = recommendations.filterNot { it.id in hidden },
+        recentlyPlayed = recentlyPlayed.filterNot { it.id in hidden }
+    )
 }

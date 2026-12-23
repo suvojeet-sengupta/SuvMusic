@@ -55,6 +55,8 @@ fun SongInfoScreen(
     val releaseDate by viewModel.releaseDate.collectAsState()
     val remoteAudioMetadata by viewModel.remoteAudioMetadata.collectAsState()
     val matchedRemoteId by viewModel.matchedRemoteId.collectAsState()
+    val detailsFromHq by viewModel.detailsFromHq.collectAsState()
+    val youTubeMatch by viewModel.youTubeMatch.collectAsState()
     
     // Get high resolution thumbnail URL
     val highResThumbnail = remember(song.thumbnailUrl, song.id) {
@@ -73,7 +75,7 @@ fun SongInfoScreen(
             if (artistCredits.isEmpty() || song.artist != (viewModel.artistCredits.value.firstOrNull()?.name ?: "")) {
                 viewModel.fetchArtistCredits(song.artist, effectiveSource)
             }
-            viewModel.fetchSongDetails(song.id, song.source, song.originalSource)
+            viewModel.fetchSongDetails(song.id, song.source, song.originalSource, song)
     }
 
     val hasGlassBackdrop =
@@ -214,6 +216,14 @@ fun SongInfoScreen(
                         ArtistRow(artist = artist, onArtistClick = onArtistClick, ink = ink, muted = muted, accent = accent)
                     }
                 }
+                if (detailsFromHq) {
+                    Text(
+                        "Credits and release details from HQ Audio",
+                        color = muted,
+                        fontSize = 12.sp,
+                        modifier = Modifier.fillMaxWidth().padding(start = 6.dp, top = 8.dp)
+                    )
+                }
             }
 
             InfoSection("Release", ink)
@@ -242,6 +252,14 @@ fun SongInfoScreen(
                 StatLine("Content ID", matchedRemoteId ?: song.id, ink, muted)
                 StatLine("Provider", sourceLabel, ink, muted)
             }
+            youTubeMatch?.let { yt ->
+                CardLink(card)
+                InfoCardBox(card, padded = true) {
+                    CardTitle("On YouTube", ink)
+                    StatLine("Video ID", yt.videoId, ink, muted)
+                    yt.views?.let { StatLine("Views", it.replace(Regex("(?i)\\s*views?$"), ""), ink, muted) }
+                }
+            }
             CardLink(card)
             InfoCardBox(card, padded = true) {
                 CardTitle("Format", ink)
@@ -265,7 +283,13 @@ fun SongInfoScreen(
         TopAppBar(
             title = {},
             navigationIcon = {
-                IconButton(onClick = onBack) {
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier
+                        .padding(start = 4.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.55f))
+                ) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                 }
             },

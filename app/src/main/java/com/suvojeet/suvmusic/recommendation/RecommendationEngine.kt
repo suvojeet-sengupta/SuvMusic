@@ -217,7 +217,7 @@ class RecommendationEngine @Inject constructor(
                         val unique = deduplicate(scored, seenIds, seenFingerprints).take(12)
                         if (unique.isNotEmpty()) {
                             HomeSection(
-                                title = "Because you like $genreName",
+                                title = "Because you like ${displayGenre(genreName)}",
                                 items = unique.map { HomeItem.SongItem(it) },
                                 type = HomeSectionType.HorizontalCarousel
                             )
@@ -1493,4 +1493,15 @@ class RecommendationEngine @Inject constructor(
             else -> "Into the deep night"
         }
     }
+}
+
+/** Genre keys are stored lower-case ("bollywood", "lo-fi"); titles show them properly. */
+internal fun displayGenre(name: String): String = when (name.lowercase()) {
+    "r&b" -> "R&B"
+    "k-pop" -> "K-Pop"
+    "j-pop" -> "J-Pop"
+    "lo-fi" -> "Lo-Fi"
+    "hip-hop" -> "Hip-Hop"
+    "edm" -> "EDM"
+    else -> name.split(" ").joinToString(" ") { w -> w.replaceFirstChar { it.titlecase() } }
 }

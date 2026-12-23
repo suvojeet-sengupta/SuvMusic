@@ -144,9 +144,8 @@ fun HorizontalCarouselSection(
 }
 
 /**
- * Wraps a card with a small top-end status badge (clock for recent, flame for
- * trending). Badges are a recognisable Spotify/Apple Music idiom — they tell
- * the user *why* a row is here, not just *what* is in it.
+ * Kept as a pass-through: corner badges (clock, flame) were decoration on every
+ * card, and YouTube Music shows the plain card.
  */
 @Composable
 private fun SectionCardWithBadge(
@@ -154,56 +153,7 @@ private fun SectionCardWithBadge(
     showTrending: Boolean,
     content: @Composable () -> Unit
 ) {
-    if (!showRecent && !showTrending) {
-        content()
-        return
-    }
-    Box {
-        content()
-        if (showTrending) {
-            CardCornerBadge(
-                tint = Color(0xFFFF5722),
-                background = Color(0xFFFFE0B2)
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.LocalFireDepartment,
-                    contentDescription = "Trending",
-                    tint = Color(0xFFFF5722),
-                    modifier = Modifier.size(14.dp)
-                )
-            }
-        } else if (showRecent) {
-            CardCornerBadge(
-                tint = MaterialTheme.colorScheme.primary,
-                background = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Schedule,
-                    contentDescription = "Recently played",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(14.dp)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun BoxScope.CardCornerBadge(
-    tint: Color,
-    background: Color,
-    icon: @Composable () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .align(Alignment.TopEnd)
-            .padding(8.dp)
-            .size(24.dp)
-            .clip(CircleShape)
-            .background(background)
-            .border(1.dp, tint.copy(alpha = 0.35f), CircleShape),
-        contentAlignment = Alignment.Center
-    ) { icon() }
+    content()
 }
 
 @Composable
@@ -287,9 +237,11 @@ fun VerticalListSection(
                                     duration = 0L,
                                     source = com.suvojeet.suvmusic.core.model.SongSource.YOUTUBE
                                 )
+                                val longPress = LocalHomeItemLongPress.current
                                 MusicCard(
                                     song = tempSong,
                                     onClick = { onPlaylistClick(item.playlist) },
+                                    onMoreClick = { longPress?.invoke(item) },
                                     backgroundColor = Color.Transparent
                                 )
                             }
@@ -303,9 +255,11 @@ fun VerticalListSection(
                                     duration = 0L,
                                     source = com.suvojeet.suvmusic.core.model.SongSource.YOUTUBE
                                 )
+                                val longPress = LocalHomeItemLongPress.current
                                 MusicCard(
                                     song = tempSong,
                                     onClick = { onAlbumClick(item.album) },
+                                    onMoreClick = { longPress?.invoke(item) },
                                     backgroundColor = Color.Transparent
                                 )
                             }
@@ -425,9 +379,11 @@ fun LargeCardWithListSection(
                                  Song(item.playlist.id, item.playlist.name, item.playlist.uploaderName, "Playlist", 0L, item.playlist.thumbnailUrl, com.suvojeet.suvmusic.core.model.SongSource.YOUTUBE)
                              }
                              val onPlaylistCardClick = remember(item.playlist) { { onPlaylistClick(item.playlist) } }
+                             val longPress = LocalHomeItemLongPress.current
                              MusicCard(
                                 song = tempSong,
                                 onClick = onPlaylistCardClick,
+                                onMoreClick = { longPress?.invoke(item) },
                                 backgroundColor = MaterialTheme.colorScheme.surfaceContainer,
                                 modifier = Modifier.height(60.dp)
                             )
@@ -437,9 +393,11 @@ fun LargeCardWithListSection(
                                  Song(item.album.id, item.album.title, item.album.artist, "Album", 0L, item.album.thumbnailUrl, com.suvojeet.suvmusic.core.model.SongSource.YOUTUBE)
                              }
                              val onAlbumCardClick = remember(item.album) { { onAlbumClick(item.album) } }
+                             val longPress = LocalHomeItemLongPress.current
                              MusicCard(
                                 song = tempSong,
                                 onClick = onAlbumCardClick,
+                                onMoreClick = { longPress?.invoke(item) },
                                 backgroundColor = MaterialTheme.colorScheme.surfaceContainer,
                                 modifier = Modifier.height(60.dp)
                             )
@@ -762,7 +720,7 @@ fun HomeItemCardLarge(
         },
         onMoreClick = if (item is HomeItem.SongItem) {
             { onSongMoreClick(item.song) }
-        } else null,
+        } else LocalHomeItemLongPress.current?.let { longPress -> { longPress(item) } },
         modifier = Modifier.fillMaxSize()
     )
 }
@@ -819,52 +777,18 @@ fun CommunityPlaylistCard(
     val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
     val primaryColor = MaterialTheme.colorScheme.primary
     val tertiaryColor = MaterialTheme.colorScheme.tertiary
-    // Cassette-leader gradient depends on theme colors — remembered keyed on
-    // those so it isn't rebuilt on every recomposition.
-    val leaderBrush = remember(primaryColor, tertiaryColor) {
-        Brush.horizontalGradient(
-            listOf(
-                primaryColor.copy(alpha = 0.28f),
-                tertiaryColor.copy(alpha = 0.28f),
-                primaryColor.copy(alpha = 0.28f)
-            )
-        )
-    }
-
     Box(
         modifier = Modifier
             .width(320.dp)
             .clip(RoundedCornerShape(24.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .clickable { onPlaylistClick(item.playlist) }
+            .combinedClickable(
+                onClick = { onPlaylistClick(item.playlist) },
+                onLongClick = LocalHomeItemLongPress.current?.let { { it(item) } }
+            )
     ) {
-        // Cassette-tape leader stripe — repeating dashes pinned to the very
-        // top edge of the card. Anchors the community card visually as a
-        // mixtape sleeve, distinct from regular playlist cards.
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(8.dp)
-                .background(leaderBrush)
-                .padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            repeat(28) {
-                Box(
-                    modifier = Modifier
-                        .height(2.dp)
-                        .weight(1f)
-                        .background(
-                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
-                            RoundedCornerShape(50)
-                        )
-                )
-            }
-        }
-
         Column(
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp, top = 18.dp),
+            modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Header
@@ -1055,34 +979,26 @@ fun ExploreGridSection(
     ) {
         HomeSectionHeader(title = section.title)
 
+        // YouTube Music style: a plain two-column grid of equal buttons.
         Column(
             modifier = Modifier.padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             val items = section.items.filterIsInstance<HomeItem.ExploreItem>()
             val isLandscape = com.suvojeet.suvmusic.ui.utils.isLandscape()
-            val chunkCount = if (isLandscape) 1 else 2
-            val rows = items.chunked(chunkCount)
-
-            rows.forEachIndexed { rowIndex, rowItems ->
+            items.chunked(if (isLandscape) 4 else 2).forEach { rowItems ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalAlignment = Alignment.Top
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    rowItems.forEachIndexed { colIndex, item ->
-                        // Stagger pattern: each row flips which column is tall,
-                        // landscape-mode rows fall back to the standard short tile.
-                        val isTall = !isLandscape && ((rowIndex + colIndex) % 2 == 0)
+                    rowItems.forEach { item ->
                         ExploreItemCard(
                             item = item,
                             modifier = Modifier.weight(1f),
-                            isTall = isTall,
-                            tileIndex = rowIndex * 10 + colIndex,
                             onClick = { onExploreItemClick(item.browseId, item.title) }
                         )
                     }
-                    if (rowItems.size == 1) {
+                    repeat((if (isLandscape) 4 else 2) - rowItems.size) {
                         Spacer(modifier = Modifier.weight(1f))
                     }
                 }
@@ -1095,70 +1011,32 @@ fun ExploreGridSection(
 fun ExploreItemCard(
     item: HomeItem.ExploreItem,
     modifier: Modifier = Modifier,
-    isTall: Boolean = false,
-    tileIndex: Int = 0,
     onClick: () -> Unit
 ) {
-    // Title-hash-derived hue gives each tile a unique tint while staying
-    // tonally compatible with the active color scheme.
-    val accentSeed = remember(item.title) { (item.title.hashCode() and 0xFFFF) / 65535f }
-    val baseAccent = MaterialTheme.colorScheme.primary
-    val tilePalette = listOf(
-        baseAccent,
-        MaterialTheme.colorScheme.tertiary,
-        MaterialTheme.colorScheme.secondary
-    )
-    val accent = tilePalette[(tileIndex + (accentSeed * 1000).toInt()) % tilePalette.size]
-    val shape = when (tileIndex % 3) {
-        0 -> RoundedCornerShape(20.dp)
-        1 -> RoundedCornerShape(topStart = 24.dp, bottomEnd = 24.dp, topEnd = 8.dp, bottomStart = 8.dp)
-        else -> RoundedCornerShape(14.dp)
-    }
-
-    Box(
+    Row(
         modifier = modifier
-            .height(if (isTall) 120.dp else 84.dp)
-            .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        accent.copy(alpha = 0.18f),
-                        MaterialTheme.colorScheme.surfaceContainer
-                    )
-                )
-            )
+            .height(56.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .clickable(onClick = onClick)
-            .padding(14.dp)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.SpaceBetween,
-            horizontalAlignment = Alignment.Start
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .background(accent.copy(alpha = 0.22f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painter = painterResource(id = item.iconRes),
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-
-            Text(
-                text = item.title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = if (isTall) 2 else 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+        Icon(
+            painter = painterResource(id = item.iconRes),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(22.dp)
+        )
+        Text(
+            text = item.title,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
