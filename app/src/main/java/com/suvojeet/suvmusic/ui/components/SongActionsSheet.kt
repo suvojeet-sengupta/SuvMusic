@@ -223,7 +223,9 @@ fun SongActionsSheet(
                         ModernActionItem(Icons.Default.AddToQueue, "Add to Queue", contentColor, { handleAction(onAddToQueue) })
                     }
                     ModernActionItem(Icons.Default.Radio, "Start Radio", contentColor, { handleAction(onStartRadio) })
-                    ModernActionItem(Icons.Default.Group, "Listen Together", contentColor, { handleAction(onListenTogether) })
+                    if (com.suvojeet.suvmusic.util.FeatureFlags.LISTEN_TOGETHER) {
+                        ModernActionItem(Icons.Default.Group, "Listen Together", contentColor, { handleAction(onListenTogether) })
+                    }
                     
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(

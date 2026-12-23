@@ -94,6 +94,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
@@ -710,7 +711,22 @@ private fun FrostLine(
                     val first = awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
                         change.consume()
                         travelled = over
-                    } ?: return@awaitEachGesture
+                    }
+                    if (first == null) {
+                        // No drag: a plain tap jumps straight to the tapped spot.
+                        val up = currentEvent.changes.firstOrNull { it.id == down.id }
+                        if (up != null && up.changedToUp() && !up.isConsumed) {
+                            up.consume()
+                            val tapped = (up.position.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
+                            latestDrag(tapped)
+                            latestRelease(tapped)
+                            scope.launch {
+                                held.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 700f))
+                                held.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 380f))
+                            }
+                        }
+                        return@awaitEachGesture
+                    }
                     scope.launch { held.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 500f)) }
                     val track = size.width.toFloat().coerceAtLeast(1f)
                     val start = latestValue().coerceIn(0f, 1f)

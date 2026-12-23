@@ -210,12 +210,14 @@ fun SongMenuBottomSheet(
                     onClick = { onDownload(); onDismiss() }
                 )
 
-                MenuActionItem(
-                    icon = Icons.Default.Group,
-                    title = "Listen Together",
-                    subtitle = "Sync music with others in real-time",
-                    onClick = { onListenTogether(); onDismiss() }
-                )
+                if (com.suvojeet.suvmusic.util.FeatureFlags.LISTEN_TOGETHER) {
+                    MenuActionItem(
+                        icon = Icons.Default.Group,
+                        title = "Listen Together",
+                        subtitle = "Sync music with others in real-time",
+                        onClick = { onListenTogether(); onDismiss() }
+                    )
+                }
                 
                 if (onRemoveFromPlaylist != null) {
                     MenuActionItem(

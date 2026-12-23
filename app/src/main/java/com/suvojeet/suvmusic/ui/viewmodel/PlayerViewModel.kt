@@ -439,7 +439,11 @@ class PlayerViewModel @Inject constructor(
 
                         fetchLyrics(song.id, rememberedProvider)
                         fetchRelatedSongs(song.id)
-                        fetchArtistCredits(song.artist, song.source)
+                        fetchArtistCredits(
+                            song.artist,
+                            song.source,
+                            known = song.remoteAudioMetadata?.artists.orEmpty()
+                        )
                         
                         updateDiscordPresence()
                     } else {
@@ -1647,7 +1651,22 @@ class PlayerViewModel @Inject constructor(
         // Don't release player here - it's shared
     }
 
-    private fun fetchArtistCredits(artistString: String, source: com.suvojeet.suvmusic.core.model.SongSource = com.suvojeet.suvmusic.core.model.SongSource.YOUTUBE) {
+    private fun fetchArtistCredits(
+        artistString: String,
+        source: com.suvojeet.suvmusic.core.model.SongSource = com.suvojeet.suvmusic.core.model.SongSource.YOUTUBE,
+        known: List<ArtistCreditInfo> = emptyList()
+    ) {
+        // HQ songs already carry their artists with real ids and photos; a name search
+        // would only guess (and the HQ artist search returns blank names).
+        // Cast ("Starring") is credited too, but isn't who the song is by.
+        val credited = known.filter {
+            it.name.isNotBlank() && !it.artistId.isNullOrBlank() &&
+                !it.role.startsWith("Starring", ignoreCase = true)
+        }
+        if (credited.isNotEmpty()) {
+            _artistCredits.value = credited.distinctBy { it.artistId }
+            return
+        }
         viewModelScope.launch {
             val artistNames = parseArtistNames(artistString)
             
@@ -1674,9 +1693,11 @@ class PlayerViewModel @Inject constructor(
                     // and sort by subscribers if possible (though searchResults is usually already ranked by relevance)
                     val matchingArtist = searchResults.find { 
                         (it.name.equals(name, ignoreCase = true)) && (it.subscribers != null)
-                    } ?: searchResults.firstOrNull { 
-                        it.name.contains(name, ignoreCase = true) || 
-                        name.contains(it.name, ignoreCase = true)
+                    } ?: searchResults.firstOrNull {
+                        it.name.isNotBlank() && (
+                            it.name.contains(name, ignoreCase = true) ||
+                                name.contains(it.name, ignoreCase = true)
+                            )
                     } ?: searchResults.firstOrNull()
                     
                     ArtistCreditInfo(

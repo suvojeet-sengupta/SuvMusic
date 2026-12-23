@@ -892,11 +892,13 @@ private fun ProfileHeader(
                 .padding(horizontal = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            TopBarAction(
-                icon = Icons.Default.Group,
-                contentDescription = "Listen Together",
-                onClick = onListenTogetherClick
-            )
+            if (com.suvojeet.suvmusic.util.FeatureFlags.LISTEN_TOGETHER) {
+                TopBarAction(
+                    icon = Icons.Default.Group,
+                    contentDescription = "Listen Together",
+                    onClick = onListenTogetherClick
+                )
+            }
             TopBarAction(
                 icon = Icons.Default.History,
                 contentDescription = "Recent activity",

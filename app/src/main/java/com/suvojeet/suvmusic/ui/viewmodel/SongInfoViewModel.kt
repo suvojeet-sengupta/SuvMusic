@@ -40,6 +40,9 @@ class SongInfoViewModel @Inject constructor(
 
     private var lastArtistString: String? = null
     private var lastSongId: String? = null
+    // Set once the song's own metadata supplied real credits (with artist ids). The
+    // name-based artist search runs in parallel and must never overwrite those.
+    @Volatile private var hasDetailedCredits = false
     
     fun getMatchedRemoteId(songId: String): String? {
         return sessionManager.getMatchedRemoteSongId(songId)
@@ -50,6 +53,7 @@ class SongInfoViewModel @Inject constructor(
         lastSongId = songId
         _releaseDate.value = null
         _remoteAudioMetadata.value = null
+        hasDetailedCredits = false
         _matchedRemoteId.value = sessionManager.getMatchedRemoteSongId(songId)
         
         viewModelScope.launch {
@@ -78,7 +82,9 @@ class SongInfoViewModel @Inject constructor(
                 
                 if (song != null) {
                     val date = song.releaseDate
-                    if (date != null) {
+                    if (date.isNullOrBlank()) {
+                        _releaseDate.value = song.remoteAudioMetadata?.year?.takeIf { it.isNotBlank() }
+                    } else {
                         _releaseDate.value = if (date.contains("T")) {
                             formatDateString(date)
                         } else {
@@ -89,8 +95,10 @@ class SongInfoViewModel @Inject constructor(
                     val metadata = song.remoteAudioMetadata
                     if (metadata != null) {
                         _remoteAudioMetadata.value = metadata
-                        if (metadata.artists.isNotEmpty()) {
-                            _artistCredits.value = metadata.artists
+                        val credits = metadata.artists.filter { it.name.isNotBlank() }
+                        if (credits.isNotEmpty()) {
+                            hasDetailedCredits = true
+                            _artistCredits.value = credits
                         }
                     }
                 }
@@ -164,9 +172,13 @@ class SongInfoViewModel @Inject constructor(
                             youTubeRepository.searchArtists(name)
                         }
                         
-                        val matchingArtist = searchResults.firstOrNull { 
-                            it.name.contains(name, ignoreCase = true) || 
-                            name.contains(it.name, ignoreCase = true)
+                        // A blank result name would "contain" every query, so only
+                        // named results take part in matching.
+                        val matchingArtist = searchResults.firstOrNull {
+                            it.name.isNotBlank() && (
+                                it.name.contains(name, ignoreCase = true) ||
+                                    name.contains(it.name, ignoreCase = true)
+                                )
                         } ?: searchResults.firstOrNull()
                         
                         ArtistCreditInfo(
@@ -185,8 +197,8 @@ class SongInfoViewModel @Inject constructor(
                     }
                 }
             }.awaitAll()
-            
-            _artistCredits.value = updatedCredits
+
+            if (!hasDetailedCredits) _artistCredits.value = updatedCredits
         }
     }
     
