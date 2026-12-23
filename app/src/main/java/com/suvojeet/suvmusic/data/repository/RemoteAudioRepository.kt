@@ -8,6 +8,8 @@ import com.suvojeet.suvmusic.core.model.Song
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import javax.crypto.Cipher
@@ -124,22 +126,15 @@ class RemoteAudioRepository @Inject constructor(
 
     private fun selectStreamUrl(
         downloadUrls: Map<String, String>,
-        quality: AudioQuality,
-        fallback: String?
+        quality: AudioQuality
     ): String? {
-        val target = when (quality) {
-            AudioQuality.LOW -> "96kbps"
-            AudioQuality.MEDIUM -> "160kbps"
-            AudioQuality.HIGH -> "320kbps"
-            AudioQuality.AUTO -> "160kbps"
+        val targetKbps = when (quality) {
+            AudioQuality.LOW -> 96
+            AudioQuality.MEDIUM -> 160
+            AudioQuality.HIGH -> 320
+            AudioQuality.AUTO -> 160
         }
-        return downloadUrls[target]
-            ?: downloadUrls["320kbps"]
-            ?: downloadUrls["160kbps"]
-            ?: downloadUrls["96kbps"]
-            ?: downloadUrls["48kbps"]
-            ?: downloadUrls["12kbps"]
-            ?: fallback
+        return pickStreamUrl(downloadUrls, targetKbps)
     }
 
     private fun formatArtistRole(role: String?): String =
@@ -193,6 +188,8 @@ class RemoteAudioRepository @Inject constructor(
             runCatching { e.javaClass.getMethod("code").invoke(e) as Int }.getOrNull() == 429
 
     companion object {
+        /** Prefix for the synthetic playlist id behind an HQ artist's "Top songs → See all". */
+        const val ARTIST_SONGS_PREFIX = "hqartist_songs:"
         private val API_BASE_URL get() = RemoteConstants.API_BASE_URL
         private val BASE_URL get() = RemoteConstants.LEGACY_BASE_URL
         private val DES_KEY get() = RemoteConstants.DES_KEY
@@ -311,7 +308,7 @@ class RemoteAudioRepository @Inject constructor(
                 com.suvojeet.suvmusic.core.model.Artist(
                     id = id,
                     name = dto.name.orEmpty().decodeHtml(),
-                    thumbnailUrl = dto.image?.lastOrNull()?.url
+                    thumbnailUrl = bestImageUrl(dto.image)
                 )
             }
         } catch (e: Exception) {
@@ -338,7 +335,7 @@ class RemoteAudioRepository @Inject constructor(
                     id = id,
                     title = (dto.name ?: "").decodeHtml(),
                     artist = "",
-                    thumbnailUrl = dto.image?.lastOrNull()?.url,
+                    thumbnailUrl = bestImageUrl(dto.image),
                     year = dto.year
                 )
             } ?: emptyList()
@@ -376,7 +373,7 @@ class RemoteAudioRepository @Inject constructor(
             id = id,
             title = title.orEmpty().decodeHtml().ifBlank { "Playlist" },
             author = author,
-            thumbnailUrl = image?.lastOrNull()?.url,
+            thumbnailUrl = bestImageUrl(image),
             songs = emptyList()
         )
     }
@@ -391,11 +388,17 @@ class RemoteAudioRepository @Inject constructor(
             return@withContext null
         }
         try {
-            val response = apiService.getArtist(artistId, songCount = 20, albumCount = 20)
+            // Profile and the full album list in parallel: topAlbums is only the first
+            // handful, and the discography "See all" shows whatever this returns.
+            val (response, allAlbums) = coroutineScope {
+                val profile = async { apiService.getArtist(artistId, songCount = 20, albumCount = 20) }
+                val albums = async { getArtistAllAlbums(artistId, artistName = "") }
+                profile.await() to albums.await()
+            }
             noteSuccess()
             val data = response.data ?: return@withContext null
             val name = data.name ?: "Unknown Artist"
-            val image = data.image?.lastOrNull()?.url
+            val image = bestImageUrl(data.image)
             val fans = data.fanCount
             val description = data.wiki?.decodeHtml()
 
@@ -404,7 +407,7 @@ class RemoteAudioRepository @Inject constructor(
             val topAlbums = data.topAlbums?.mapNotNull { albumDto ->
                 val albumId = albumDto.id ?: return@mapNotNull null
                 val title = albumDto.name ?: "Album"
-                val albumImage = albumDto.image?.lastOrNull()?.url
+                val albumImage = bestImageUrl(albumDto.image)
                 val year = albumDto.year
                 com.suvojeet.suvmusic.core.model.Album(
                     id = albumId,
@@ -414,6 +417,8 @@ class RemoteAudioRepository @Inject constructor(
                     year = year
                 )
             } ?: emptyList()
+            val albums = (topAlbums + allAlbums.map { it.copy(artist = name.decodeHtml()) })
+                .distinctBy { it.id }
 
             com.suvojeet.suvmusic.core.model.Artist(
                 id = artistId,
@@ -422,7 +427,9 @@ class RemoteAudioRepository @Inject constructor(
                 description = description,
                 subscribers = if (!fans.isNullOrBlank()) "$fans Fans" else null,
                 songs = topSongs,
-                albums = topAlbums
+                albums = albums,
+                // Top songs → "See all" opens every song (paged /artists/{id}/songs).
+                songsBrowseId = if (topSongs.isNotEmpty()) ARTIST_SONGS_PREFIX + artistId else null
             )
         } catch (e: Exception) {
             if (is429(e)) noteRateLimited()
@@ -510,14 +517,7 @@ class RemoteAudioRepository @Inject constructor(
             try {
                 val song = getSongDetails(songId)
                 val downloadUrls = song?.remoteAudioMetadata?.downloadUrls ?: emptyMap()
-                val targetQuality = "${quality}kbps"
-                val streamUrl = downloadUrls[targetQuality]
-                    ?: downloadUrls["320kbps"]
-                    ?: downloadUrls["160kbps"]
-                    ?: downloadUrls["96kbps"]
-                    ?: downloadUrls["48kbps"]
-                    ?: downloadUrls["12kbps"]
-                    ?: song?.streamUrl
+                val streamUrl = pickStreamUrl(downloadUrls, quality) ?: song?.streamUrl
                 val ms = System.currentTimeMillis() - started
 
                 if (streamUrl.isNullOrBlank()) {
@@ -653,7 +653,7 @@ class RemoteAudioRepository @Inject constructor(
             }
 
             val title = data.name?.takeIf { it.isNotBlank() } ?: "Playlist"
-            val image = data.image?.lastOrNull()?.url ?: songs.firstOrNull()?.thumbnailUrl
+            val image = bestImageUrl(data.image) ?: songs.firstOrNull()?.thumbnailUrl
 
             val playlist = Playlist(
                 id = playlistId,
@@ -689,7 +689,7 @@ class RemoteAudioRepository @Inject constructor(
             
             val firstSong = response.data?.firstOrNull() ?: return@withContext null
             val albumName = firstSong.album?.name ?: "Album"
-            val image = firstSong.image?.lastOrNull()?.url
+            val image = bestImageUrl(firstSong.image)
             val artist = firstSong.artists?.primary?.joinToString { it.name ?: "" } ?: ""
 
             Playlist(
@@ -762,7 +762,7 @@ class RemoteAudioRepository @Inject constructor(
                             val year = obj.get("year")?.asString
                             
                             com.suvojeet.suvmusic.core.model.HomeItem.AlbumItem(
-                                com.suvojeet.suvmusic.core.model.Album(id, title.decodeHtml(), artist.decodeHtml(), image, year)
+                                com.suvojeet.suvmusic.core.model.Album(id = id, title = title.decodeHtml(), artist = artist.decodeHtml(), thumbnailUrl = image, year = year)
                             )
                         }
                         "playlist" -> {
@@ -899,149 +899,12 @@ class RemoteAudioRepository @Inject constructor(
         val sections = mutableListOf<com.suvojeet.suvmusic.core.model.HomeSection>()
         
         try {
-            // 1. Top Charts / Trending - Using content.getCharts
-            try {
-                val chartsUrl = "$BASE_URL?${RemoteConstants.PARAM_CALL}${RemoteConstants.EP_CHARTS}&_format=json"
-                val chartsResponse = makeRequest(chartsUrl)
-                val chartsJson = JsonParser.parseString(chartsResponse)
-                
-                if (chartsJson.isJsonArray && chartsJson.asJsonArray.size() > 0) {
-                    val chartItems = chartsJson.asJsonArray.take(12).mapNotNull { element ->
-                        val chartObj = element.asJsonObject
-                        val chartId = chartObj.get("id")?.asString 
-                            ?: chartObj.get("listid")?.asString ?: return@mapNotNull null
-                        val title = chartObj.get("title")?.asString 
-                            ?: chartObj.get("listname")?.asString ?: "Chart"
-                        val image = chartObj.get("image")?.asString?.toHighResImage()
-                        val songCount = chartObj.get("count")?.asInt ?: chartObj.get("songs_count")?.asInt ?: 0
-                        
-                        com.suvojeet.suvmusic.core.model.HomeItem.PlaylistItem(
-                            com.suvojeet.suvmusic.core.model.PlaylistDisplayItem(
-                                id = chartId,
-                                name = title.decodeHtml(),
-                                url = "",
-                                uploaderName = "Top Charts",
-                                thumbnailUrl = image,
-                                songCount = songCount
-                            )
-                        )
-                    }
-                    if (chartItems.isNotEmpty()) {
-                        sections.add(com.suvojeet.suvmusic.core.model.HomeSection("Top Charts 📊", chartItems))
-                    }
-                }
-            } catch (e: Exception) { android.util.Log.e("RemoteAudio", "Charts fetch error", e) }
-            
-            // 2. New Releases - Using content.getAlbums with filter
-            try {
-                val newReleasesUrl = "$BASE_URL?${RemoteConstants.PARAM_CALL}${RemoteConstants.EP_ALBUMS}&_format=json&n=20&p=1&type=latest"
-                val releaseResponse = makeRequest(newReleasesUrl)
-                val releaseJson = JsonParser.parseString(releaseResponse)
-                
-                val albumsList = if (releaseJson.isJsonObject && releaseJson.asJsonObject.has("data")) {
-                    releaseJson.asJsonObject.getAsJsonArray("data")
-                } else if (releaseJson.isJsonArray) {
-                    releaseJson.asJsonArray
-                } else {
-                    null
-                }
-                
-                if (albumsList != null && albumsList.size() > 0) {
-                    val albumItems = albumsList.take(12).mapNotNull { albumElement ->
-                        val albumObj = albumElement.asJsonObject
-                        val albumId = albumObj.get("id")?.asString 
-                            ?: albumObj.get("albumid")?.asString ?: return@mapNotNull null
-                        val title = albumObj.get("title")?.asString 
-                            ?: albumObj.get("name")?.asString ?: "Album"
-                        val artist = albumObj.get("primary_artists")?.asString 
-                            ?: albumObj.get("music")?.asString ?: ""
-                        val image = albumObj.get("image")?.asString?.toHighResImage()
-                        val year = albumObj.get("year")?.asString
-                        
-                        com.suvojeet.suvmusic.core.model.HomeItem.AlbumItem(
-                            com.suvojeet.suvmusic.core.model.Album(
-                                id = albumId,
-                                title = title.decodeHtml(),
-                                artist = artist.decodeHtml(),
-                                thumbnailUrl = image,
-                                year = year
-                            )
-                        )
-                    }
-                    if (albumItems.isNotEmpty()) {
-                        sections.add(com.suvojeet.suvmusic.core.model.HomeSection("New Releases 🆕", albumItems))
-                    }
-                }
-            } catch (e: Exception) { android.util.Log.e("RemoteAudio", "New releases fetch error", e) }
-            
-            // 3. Trending Songs - Using content.getTrending
-            try {
-                val trendingUrl = "$BASE_URL?${RemoteConstants.PARAM_CALL}${RemoteConstants.EP_TRENDING}&type=song&_format=json&n=20"
-                val trendingResponse = makeRequest(trendingUrl)
-                val trendingJson = JsonParser.parseString(trendingResponse)
-                
-                val songsList = if (trendingJson.isJsonObject && trendingJson.asJsonObject.has("data")) {
-                    trendingJson.asJsonObject.getAsJsonArray("data")
-                } else if (trendingJson.isJsonArray) {
-                    trendingJson.asJsonArray
-                } else {
-                    null
-                }
-                
-                if (songsList != null && songsList.size() > 0) {
-                    val songItems = songsList.take(12).mapNotNull { songElement ->
-                        val song = parseSong(songElement.asJsonObject) ?: return@mapNotNull null
-                        com.suvojeet.suvmusic.core.model.HomeItem.SongItem(song)
-                    }
-                    if (songItems.isNotEmpty()) {
-                        sections.add(com.suvojeet.suvmusic.core.model.HomeSection("Trending Now 🔥", songItems))
-                    }
-                }
-            } catch (e: Exception) { android.util.Log.e("RemoteAudio", "Trending songs fetch error", e) }
-            
-            // 4. Top Playlists - Using content.getFeaturedPlaylists
-            try {
-                val playlistsUrl = "$BASE_URL?${RemoteConstants.PARAM_CALL}${RemoteConstants.EP_FEATURED_PL}&_format=json&n=20&p=1"
-                val playlistsResponse = makeRequest(playlistsUrl)
-                val playlistsJson = JsonParser.parseString(playlistsResponse)
-                
-                val plList = if (playlistsJson.isJsonObject && playlistsJson.asJsonObject.has("data")) {
-                    playlistsJson.asJsonObject.getAsJsonArray("data")
-                } else if (playlistsJson.isJsonObject && playlistsJson.asJsonObject.has("featured_playlists")) {
-                    playlistsJson.asJsonObject.getAsJsonArray("featured_playlists")
-                } else if (playlistsJson.isJsonArray) {
-                    playlistsJson.asJsonArray
-                } else {
-                    null
-                }
-                
-                if (plList != null && plList.size() > 0) {
-                    val playlistItems = plList.take(12).mapNotNull { plElement ->
-                        val plObj = plElement.asJsonObject
-                        val plId = plObj.get("id")?.asString 
-                            ?: plObj.get("listid")?.asString ?: return@mapNotNull null
-                        val name = plObj.get("title")?.asString 
-                            ?: plObj.get("listname")?.asString ?: "Playlist"
-                        val image = plObj.get("image")?.asString?.toHighResImage()
-                        val songCount = plObj.get("count")?.asInt ?: plObj.get("songs_count")?.asInt ?: 0
-                        
-                        com.suvojeet.suvmusic.core.model.HomeItem.PlaylistItem(
-                            com.suvojeet.suvmusic.core.model.PlaylistDisplayItem(
-                                id = plId,
-                                name = name.decodeHtml(),
-                                url = "",
-                                uploaderName = "Featured",
-                                thumbnailUrl = image,
-                                songCount = songCount
-                            )
-                        )
-                    }
-                    if (playlistItems.isNotEmpty()) {
-                        sections.add(com.suvojeet.suvmusic.core.model.HomeSection("Featured Playlists 🎧", playlistItems))
-                    }
-                }
-            } catch (e: Exception) { android.util.Log.e("RemoteAudio", "Featured playlists fetch error", e) }
-            
+            // Charts, new releases, trending songs and featured playlists come from the
+            // HQ API now. They used to be scraped straight from the upstream web API
+            // (own rate limit, DES-encrypted stream URLs, a different JSON shape per
+            // endpoint).
+            sections.addAll(fetchApiHomeSections())
+
             // 5. Top Artists - Using content.getArtists (trending artists)
             try {
                 val artistsUrl = "$BASE_URL?${RemoteConstants.PARAM_CALL}${RemoteConstants.EP_SEARCH_ARTIST}&_format=json&q=top+indian+artists&n=15"
@@ -1075,48 +938,6 @@ class RemoteAudioRepository @Inject constructor(
                     }
                 }
             } catch (e: Exception) { android.util.Log.e("RemoteAudio", "Artists fetch error", e) }
-            
-            // 6. Trending Albums - Using content.getTrending with type=album
-            try {
-                val trendingAlbumsUrl = "$BASE_URL?${RemoteConstants.PARAM_CALL}${RemoteConstants.EP_TRENDING}&type=album&_format=json&n=15"
-                val albumsResponse = makeRequest(trendingAlbumsUrl)
-                val albumsJson = JsonParser.parseString(albumsResponse)
-                
-                val albumArray = if (albumsJson.isJsonObject && albumsJson.asJsonObject.has("data")) {
-                    albumsJson.asJsonObject.getAsJsonArray("data")
-                } else if (albumsJson.isJsonArray) {
-                    albumsJson.asJsonArray
-                } else {
-                    null
-                }
-                
-                if (albumArray != null && albumArray.size() > 0) {
-                    val albumItems = albumArray.take(10).mapNotNull { albumElement ->
-                        val albumObj = albumElement.asJsonObject
-                        val albumId = albumObj.get("id")?.asString 
-                            ?: albumObj.get("albumid")?.asString ?: return@mapNotNull null
-                        val title = albumObj.get("title")?.asString 
-                            ?: albumObj.get("name")?.asString ?: "Album"
-                        val artist = albumObj.get("primary_artists")?.asString 
-                            ?: albumObj.get("music")?.asString ?: ""
-                        val image = albumObj.get("image")?.asString?.toHighResImage()
-                        val year = albumObj.get("year")?.asString
-                        
-                        com.suvojeet.suvmusic.core.model.HomeItem.AlbumItem(
-                            com.suvojeet.suvmusic.core.model.Album(
-                                id = albumId,
-                                title = title.decodeHtml(),
-                                artist = artist.decodeHtml(),
-                                thumbnailUrl = image,
-                                year = year
-                            )
-                        )
-                    }
-                    if (albumItems.isNotEmpty()) {
-                        sections.add(com.suvojeet.suvmusic.core.model.HomeSection("Popular Albums 💿", albumItems))
-                    }
-                }
-            } catch (e: Exception) { android.util.Log.e("RemoteAudio", "Trending albums fetch error", e) }
             
             // 7. Editorial Picks / Radio Stations - Using content.getRadioStations
             try {
@@ -1169,89 +990,219 @@ class RemoteAudioRepository @Inject constructor(
      * Get featured/trending playlists from RemoteAudio for the library.
      */
     suspend fun getFeaturedPlaylists(): List<com.suvojeet.suvmusic.core.model.PlaylistDisplayItem> = withContext(Dispatchers.IO) {
-        val playlists = mutableListOf<com.suvojeet.suvmusic.core.model.PlaylistDisplayItem>()
-
-        if (isLegacyRateLimited()) {
-            android.util.Log.w("RemoteAudio", "getFeaturedPlaylists SKIP legacy backoff active")
-            return@withContext playlists
+        if (isRateLimited()) {
+            android.util.Log.w("RemoteAudio", "getFeaturedPlaylists SKIP backoff active")
+            return@withContext emptyList()
         }
-
-        try {
-            // Fetch top charts/featured playlists
-            val playlistsUrl = "$BASE_URL?${RemoteConstants.PARAM_CALL}${RemoteConstants.EP_CHARTS}&_format=json&n=20"
-            val response = makeRequest(playlistsUrl)
-            
-            // Note: getCharts returns an array directly or inside "results" depending on endpoint version
-            // But usually content.getCharts returns a list of playlists
-            val json = JsonParser.parseString(response)
-            
-            val results = if (json.isJsonArray) {
-                json.asJsonArray
-            } else if (json.isJsonObject && json.asJsonObject.has("results")) {
-                json.asJsonObject.getAsJsonArray("results")
-            } else {
-                null
-            }
-            
-            results?.forEach { element ->
-                val plObj = element.asJsonObject
-                val plId = plObj.get("id")?.asString ?: plObj.get("listid")?.asString
-                val name = plObj.get("title")?.asString ?: plObj.get("listname")?.asString ?: "Playlist"
-                val image = plObj.get("image")?.asString?.toHighResImage()
-                val songCount = plObj.get("count")?.asInt ?: 0
-                
-                if (plId != null) {
-                    playlists.add(
-                        com.suvojeet.suvmusic.core.model.PlaylistDisplayItem(
-                            id = plId,
-                            name = name.decodeHtml(),
-                            url = "",
-                            uploaderName = "Featured",
-                            thumbnailUrl = image,
-                            songCount = songCount
-                        )
-                    )
-                }
-            }
-            
-            // Also add some specific search results if charts are empty or few
-            if (playlists.size < 5) {
-                val searchUrl = "$BASE_URL?${RemoteConstants.PARAM_CALL}${RemoteConstants.EP_SEARCH_PL}&_format=json&q=top+hits&n=10"
-                val searchResponse = makeRequest(searchUrl)
-                val searchJson = JsonParser.parseString(searchResponse).asJsonObject
-                val searchResults = searchJson.getAsJsonArray("results")
-                
-                searchResults?.forEach { element ->
-                    val plObj = element.asJsonObject
-                    val plId = plObj.get("id")?.asString ?: return@forEach
-                    // Avoid duplicates
-                    if (playlists.none { it.id == plId }) {
-                        val name = plObj.get("title")?.asString ?: "Playlist"
-                        val image = plObj.get("image")?.asString?.toHighResImage()
-                        val songCount = plObj.get("count")?.asInt ?: 0
-                        
-                        playlists.add(
-                            com.suvojeet.suvmusic.core.model.PlaylistDisplayItem(
-                                id = plId,
-                                name = name.decodeHtml(),
-                                url = "",
-                                uploaderName = "Featured",
-                                thumbnailUrl = image,
-                                songCount = songCount
-                            )
-                        )
-                    }
-                }
-            }
-            
-        } catch (e: Exception) {
-            android.util.Log.e("RemoteAudio", "getFeaturedPlaylists failed: ${e.javaClass.simpleName}: ${e.message}")
-        }
-
-        playlists
+        val charts = apiCall("charts") { apiService.getCharts().data }.orEmpty()
+            .mapNotNull { it.toDisplayItem("Top Charts") }
+        val featured = apiCall("featured") { apiService.getFeaturedPlaylists(page = 1, limit = 20).data?.results }.orEmpty()
+            .mapNotNull { it.toDisplayItem("Featured") }
+        (charts + featured).distinctBy { it.id }
     }
-    
+
+    // ==================== HQ API catalogue (charts, trending, new, artist pages) ====================
+
+    /** Runs an HQ API call; a failure yields null (and arms the 429 gate on a 429). */
+    private suspend fun <T> apiCall(what: String, block: suspend () -> T?): T? = try {
+        block().also { noteSuccess() }
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        if (is429(e)) noteRateLimited()
+        android.util.Log.e("RemoteAudio", "$what failed: ${e.javaClass.simpleName}: ${e.message}")
+        null
+    }
+
+    private fun com.suvojeet.suvmusic.data.repository.remote.RemoteAudioPlaylistInfoDto.toDisplayItem(
+        uploader: String
+    ): com.suvojeet.suvmusic.core.model.PlaylistDisplayItem? {
+        val id = id?.takeIf { it.isNotBlank() } ?: return null
+        return com.suvojeet.suvmusic.core.model.PlaylistDisplayItem(
+            id = id,
+            name = (name ?: "Playlist").decodeHtml(),
+            url = "",
+            uploaderName = uploader,
+            thumbnailUrl = bestImageUrl(image),
+            songCount = songCount ?: 0
+        )
+    }
+
+    private fun com.suvojeet.suvmusic.data.repository.remote.RemoteAudioAlbumDto.toAlbum(
+        artist: String = ""
+    ): com.suvojeet.suvmusic.core.model.Album? {
+        val id = id?.takeIf { it.isNotBlank() } ?: return null
+        return com.suvojeet.suvmusic.core.model.Album(
+            id = id,
+            title = (name ?: "Album").decodeHtml(),
+            artist = artist.decodeHtml(),
+            thumbnailUrl = bestImageUrl(image),
+            year = year
+        )
+    }
+
+    /** Home rows served by the HQ API, fetched in parallel. Empty rows are left out. */
+    private suspend fun fetchApiHomeSections(): List<com.suvojeet.suvmusic.core.model.HomeSection> = coroutineScope {
+        if (isRateLimited()) return@coroutineScope emptyList()
+        val trendingSongs = async { apiCall("trending songs") { apiService.getTrending("song").data?.songs } }
+        val charts = async { apiCall("charts") { apiService.getCharts().data } }
+        val newAlbums = async { apiCall("new albums") { apiService.getNewAlbums(page = 1, limit = 20).data?.results } }
+        val featured = async { apiCall("featured playlists") { apiService.getFeaturedPlaylists(page = 1, limit = 20).data?.results } }
+        val trendingAlbums = async { apiCall("trending albums") { apiService.getTrending("album").data?.albums } }
+
+        val sections = mutableListOf<com.suvojeet.suvmusic.core.model.HomeSection>()
+        fun add(title: String, items: List<com.suvojeet.suvmusic.core.model.HomeItem>) {
+            if (items.isNotEmpty()) sections.add(com.suvojeet.suvmusic.core.model.HomeSection(title, items))
+        }
+        add("Trending Now 🔥", trendingSongs.await().orEmpty().take(20).mapNotNull { dto ->
+            parseSongDto(dto)?.also { songDetailsCache[it.id] = it }
+                ?.let { com.suvojeet.suvmusic.core.model.HomeItem.SongItem(it) }
+        })
+        add("Top Charts 📊", charts.await().orEmpty().mapNotNull { dto ->
+            dto.toDisplayItem("Top Charts")?.let { com.suvojeet.suvmusic.core.model.HomeItem.PlaylistItem(it) }
+        })
+        add("New Releases 🆕", newAlbums.await().orEmpty().mapNotNull { dto ->
+            dto.toAlbum()?.let { com.suvojeet.suvmusic.core.model.HomeItem.AlbumItem(it) }
+        })
+        add("Featured Playlists 🎧", featured.await().orEmpty().mapNotNull { dto ->
+            dto.toDisplayItem("Featured")?.let { com.suvojeet.suvmusic.core.model.HomeItem.PlaylistItem(it) }
+        })
+        add("Popular Albums 💿", trendingAlbums.await().orEmpty().mapNotNull { dto ->
+            dto.toAlbum()?.let { com.suvojeet.suvmusic.core.model.HomeItem.AlbumItem(it) }
+        })
+        sections
+    }
+
+    /**
+     * Every song by an HQ artist, most popular first, as a playlist (for "See all").
+     * Pages through `/artists/{id}/songs` (0-based) until `lastPage`, capped at
+     * [maxPages] so a 5000-song catalogue doesn't make hundreds of requests.
+     */
+    suspend fun getArtistSongsPlaylist(playlistId: String, maxPages: Int = 10): Playlist? = withContext(Dispatchers.IO) {
+        val artistId = playlistId.removePrefix(ARTIST_SONGS_PREFIX)
+        playlistCache[playlistId]?.let { return@withContext it }
+        if (isRateLimited()) return@withContext null
+        val songs = mutableListOf<Song>()
+        for (page in 0 until maxPages) {
+            val result = apiCall("artist songs p$page") { apiService.getArtistSongs(artistId, page = page).data } ?: break
+            result.results.orEmpty().mapNotNullTo(songs) { parseSongDto(it) }
+            if (result.lastPage != false || result.results.isNullOrEmpty()) break
+        }
+        if (songs.isEmpty()) return@withContext null
+        val distinct = songs.distinctBy { it.id }
+        distinct.forEach { songDetailsCache[it.id] = it }
+        Playlist(
+            id = playlistId,
+            title = "Top songs",
+            author = distinct.first().artist,
+            thumbnailUrl = distinct.first().thumbnailUrl,
+            songs = distinct
+        ).also { playlistCache[playlistId] = it }
+    }
+
+    /** All of an HQ artist's albums (0-based pages), up to [maxPages] pages, fetched in parallel. */
+    private suspend fun getArtistAllAlbums(
+        artistId: String,
+        artistName: String,
+        maxPages: Int = 4
+    ): List<com.suvojeet.suvmusic.core.model.Album> = coroutineScope {
+        (0 until maxPages).map { page ->
+            async { apiCall("artist albums p$page") { apiService.getArtistAlbums(artistId, page = page).data } }
+        }.awaitAll()
+            .takeWhileInclusive { it != null && it.lastPage == false }
+            .flatMap { it?.results.orEmpty() }
+            .mapNotNull { it.toAlbum(artistName) }
+            .distinctBy { it.id }
+    }
+
+    private inline fun <T> List<T>.takeWhileInclusive(predicate: (T) -> Boolean): List<T> {
+        val out = ArrayList<T>()
+        for (item in this) {
+            out.add(item)
+            if (!predicate(item)) break
+        }
+        return out
+    }
+
+    /** What a jiosaavn.com (or hqaudio) share link points at, resolved through the HQ API. */
+    sealed interface SharedLink {
+        data class SongLink(val song: Song) : SharedLink
+        data class AlbumLink(val albumId: String) : SharedLink
+        data class PlaylistLink(val playlistId: String) : SharedLink
+        data class ArtistLink(val artistId: String) : SharedLink
+    }
+
+    /** Resolves a share link; null when it isn't a song/album/playlist/artist link or the lookup fails. */
+    suspend fun resolveSharedLink(link: String): SharedLink? = withContext(Dispatchers.IO) {
+        val path = runCatching { java.net.URI(link).path.orEmpty() }.getOrDefault("")
+        when {
+            path.startsWith("/song/") ->
+                apiCall("song link") { apiService.getSongByLink(link).data?.firstOrNull() }
+                    ?.let { parseSongDto(it) }
+                    ?.also { songDetailsCache[it.id] = it }
+                    ?.let { SharedLink.SongLink(it) }
+            path.startsWith("/album/") -> {
+                // `albums?link=` has been seen answering with a different album's songs
+                // (no stream URLs) for a valid link, so only accept an album whose name
+                // matches the slug in the link (/album/<slug>/<token>).
+                val slug = path.split('/').getOrNull(2).orEmpty()
+                apiCall("album link") { apiService.getAlbumByLink(link).data?.firstOrNull() }
+                    ?.album
+                    ?.takeIf { slug.isNotBlank() && slugify(it.name.orEmpty().decodeHtml()) == slug }
+                    ?.id?.takeIf { it.isNotBlank() }
+                    ?.let { SharedLink.AlbumLink(it) }
+            }
+            path.startsWith("/featured/") || path.startsWith("/s/playlist/") ->
+                apiCall("playlist link") { apiService.getPlaylistByLink(link, page = 1, limit = 1).data }
+                    ?.id?.takeIf { it.isNotBlank() }
+                    ?.let { SharedLink.PlaylistLink(it) }
+            path.startsWith("/artist/") ->
+                apiCall("artist link") { apiService.getArtistByLink(link, songCount = 1, albumCount = 1).data }
+                    ?.id?.takeIf { it.isNotBlank() }
+                    ?.let { SharedLink.ArtistLink(it) }
+            else -> null
+        }
+    }
+
     // ==================== Private Helpers ====================
+
+    /** "Animal (Original Soundtrack)" -> "animal-original-soundtrack", the way share-link slugs are built. */
+    private fun slugify(name: String): String =
+        name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
+
+    /** "320kbps" -> 320. Null when the label has no number. */
+    private fun kbpsOf(quality: String): Int? = Regex("\\d+").find(quality)?.value?.toIntOrNull()
+
+    /**
+     * Picks a stream by its `quality` label, never by position: the API leaves out the
+     * 320kbps entry for songs that have no 320 rendition, so "the last entry is 320"
+     * and "there are always 5 entries" are both wrong. Takes the best quality at or
+     * below [targetKbps]; when every rendition is above the target, the lowest of them.
+     */
+    private fun pickStreamUrl(downloadUrls: Map<String, String>, targetKbps: Int): String? {
+        val ranked = downloadUrls.mapNotNull { (quality, url) ->
+            val kbps = kbpsOf(quality) ?: return@mapNotNull null
+            if (url.isBlank()) null else kbps to url
+        }
+        if (ranked.isEmpty()) return downloadUrls.values.firstOrNull { it.isNotBlank() }
+        return ranked.filter { it.first <= targetKbps }.maxByOrNull { it.first }?.second
+            ?: ranked.minByOrNull { it.first }?.second
+    }
+
+    /** Largest image by its `quality` label (50x50 / 150x150 / 500x500), not by position. */
+    @JvmName("bestImageUrlDto")
+    private fun bestImageUrl(images: List<com.suvojeet.suvmusic.data.repository.remote.RemoteAudioImageDto>?): String? =
+        images.orEmpty()
+            .filter { !it.url.isNullOrBlank() }
+            .maxByOrNull { it.quality?.let { q -> kbpsOf(q) } ?: 0 }
+            ?.url
+
+    @JvmName("bestImageUrlLink")
+    private fun bestImageUrl(images: List<com.suvojeet.suvmusic.data.repository.remote.DownloadLink>?): String? =
+        images.orEmpty()
+            .filter { !it.url.isNullOrBlank() }
+            .maxByOrNull { it.quality?.let { q -> kbpsOf(q) } ?: 0 }
+            ?.url
     
     private fun makeRequest(url: String): String {
         if (isLegacyRateLimited()) {
@@ -1319,7 +1270,7 @@ class RemoteAudioRepository @Inject constructor(
 
             val audioQuality = cachedAudioQuality()
 
-            val streamUrl = selectStreamUrl(downloadUrlsMap, audioQuality, dto.downloadUrl?.lastOrNull()?.url)
+            val streamUrl = selectStreamUrl(downloadUrlsMap, audioQuality)
 
             val metadata = com.suvojeet.suvmusic.core.model.RemoteAudioMetadata(
                 label = dto.label?.decodeHtml(),
@@ -1335,7 +1286,7 @@ class RemoteAudioRepository @Inject constructor(
                     com.suvojeet.suvmusic.core.model.ArtistCreditInfo(
                         name = name.decodeHtml(),
                         role = formatArtistRole(artist.role),
-                        thumbnailUrl = artist.image?.lastOrNull()?.url,
+                        thumbnailUrl = bestImageUrl(artist.image),
                         artistId = artist.id
                     )
                 } ?: emptyList(),
@@ -1348,7 +1299,7 @@ class RemoteAudioRepository @Inject constructor(
                 artist = artistDisplayName(dto.artists),
                 album = dto.album?.name?.decodeHtml() ?: "",
                 duration = (dto.duration ?: 0L) * 1000,
-                thumbnailUrl = dto.image?.lastOrNull()?.url,
+                thumbnailUrl = bestImageUrl(dto.image),
                 streamUrl = streamUrl,
                 releaseDate = dto.releaseDate,
                 remoteAudioMetadata = metadata
@@ -1370,7 +1321,7 @@ class RemoteAudioRepository @Inject constructor(
                 quality to url
             }.toMap()
 
-            val streamUrl = selectStreamUrl(downloadUrlsMap, audioQuality, dto.downloadUrl.orEmpty().lastOrNull()?.url)
+            val streamUrl = selectStreamUrl(downloadUrlsMap, audioQuality)
 
             val metadata = com.suvojeet.suvmusic.core.model.RemoteAudioMetadata(
                 label = dto.label?.decodeHtml(),
@@ -1385,7 +1336,7 @@ class RemoteAudioRepository @Inject constructor(
                     com.suvojeet.suvmusic.core.model.ArtistCreditInfo(
                         name = artist.name.orEmpty().decodeHtml(),
                         role = formatArtistRole(artist.role),
-                        thumbnailUrl = artist.image?.lastOrNull()?.url,
+                        thumbnailUrl = bestImageUrl(artist.image),
                         artistId = artist.id
                     )
                 },
@@ -1398,7 +1349,7 @@ class RemoteAudioRepository @Inject constructor(
                 artist = artistDisplayName(dto.artists),
                 album = dto.album?.name.orEmpty().decodeHtml(),
                 duration = (dto.duration?.toLong() ?: 0L) * 1000,
-                thumbnailUrl = dto.image?.lastOrNull()?.url,
+                thumbnailUrl = bestImageUrl(dto.image),
                 streamUrl = streamUrl,
                 releaseDate = dto.releaseDate,
                 remoteAudioMetadata = metadata
@@ -1485,11 +1436,7 @@ class RemoteAudioRepository @Inject constructor(
 
             val audioQuality = cachedAudioQuality()
 
-            val streamUrl = selectStreamUrl(
-                downloadUrlsMap,
-                audioQuality,
-                json.getAsJsonArray("downloadUrl")?.lastOrNull()?.asJsonObject?.get("url")?.asString
-            )
+            val streamUrl = selectStreamUrl(downloadUrlsMap, audioQuality)
 
             val metadata = com.suvojeet.suvmusic.core.model.RemoteAudioMetadata(
                 label = json.get("label")?.asString?.decodeHtml(),
@@ -1617,7 +1564,7 @@ class RemoteAudioRepository @Inject constructor(
                         com.suvojeet.suvmusic.core.model.Artist(
                             id = id,
                             name = dto.name.orEmpty().decodeHtml(),
-                            thumbnailUrl = dto.image?.lastOrNull()?.url
+                            thumbnailUrl = bestImageUrl(dto.image)
                         )
                     }
                 } catch (e: Exception) {

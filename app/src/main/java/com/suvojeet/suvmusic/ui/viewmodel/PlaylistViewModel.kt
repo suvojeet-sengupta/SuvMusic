@@ -297,7 +297,12 @@ class PlaylistViewModel @Inject constructor(
                 // YouTube even under HQ Audio source — otherwise RemoteAudio can't resolve
                 // it and the playlist shows 0 songs.
                 val isRemotePlaylist = playlistId.toLongOrNull() != null
-                if (isRemotePlaylist) {
+                if (playlistId.startsWith(com.suvojeet.suvmusic.data.repository.RemoteAudioRepository.ARTIST_SONGS_PREFIX)) {
+                    // HQ artist → Top songs → See all: every song, paged from the HQ API.
+                    val all = remoteAudioRepository.getArtistSongsPlaylist(playlistId)
+                        ?: throw Exception("Failed to load artist songs")
+                    all.copy(title = initialName ?: all.title)
+                } else if (isRemotePlaylist) {
                     remoteAudioRepository.getPlaylist(playlistId) ?: throw Exception("Failed to load playlist from REMOTE")
                 } else {
                     // Playlists always load from YouTube — HQ Audio source only swaps playback.

@@ -120,7 +120,11 @@ class ArtistViewModel @Inject constructor(
                         val songs = localAudioRepository.getSongsByArtist(id)
                         val albums = localAudioRepository.getAlbumsByArtist(id)
                         artistBase.copy(songs = songs, albums = albums)
-                    } else null
+                    } else {
+                        // HQ (JioSaavn) artist ids are numeric too: a numeric id that isn't a
+                        // device artist is an HQ artist, not a failed load.
+                        remoteAudioRepository.getArtist(artistId)
+                    }
                 } else if (isRemoteSource || !isYouTubeId) {
                     remoteAudioRepository.getArtist(artistId) ?: if (isYouTubeId) {
                         youTubeRepository.getArtist(artistId)

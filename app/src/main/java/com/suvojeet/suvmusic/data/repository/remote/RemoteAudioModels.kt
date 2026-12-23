@@ -195,3 +195,34 @@ data class RemoteAudioPlaylistSearchResponse(
 data class RemoteAudioPlaylistSearchData(
     @SerializedName("results") val results: List<RemoteAudioPlaylistDto>? = null
 )
+
+// ---- hqaudio-api additions (23 Dec 2026) ----
+
+/**
+ * `{ total, lastPage, results }`. `total` is only filled for artist songs/albums.
+ * Keep loading pages until [lastPage] is true.
+ */
+@Serializable
+data class RemoteAudioPagedResult<T>(
+    @SerializedName("total") val total: Int? = null,
+    @SerializedName("lastPage") val lastPage: Boolean? = null,
+    @SerializedName("results") val results: List<T>? = null
+)
+
+/** `/trending`: only the list matching the requested `type` is filled. */
+@Serializable
+data class RemoteAudioTrendingData(
+    @SerializedName("songs") val songs: List<RemoteAudioSongDto>? = null,
+    @SerializedName("albums") val albums: List<RemoteAudioAlbumDto>? = null
+)
+
+/** A playlist from `/charts` or `/playlists/featured`: `songs` is null, `songCount` is the total. */
+@Serializable
+data class RemoteAudioPlaylistInfoDto(
+    @SerializedName("id") val id: String? = null,
+    @SerializedName("name") val name: String? = null,
+    @SerializedName("description") val description: String? = null,
+    @SerializedName("songCount") val songCount: Int? = null,
+    @SerializedName("url") val url: String? = null,
+    @SerializedName("image") val image: List<RemoteAudioImageDto>? = null
+)

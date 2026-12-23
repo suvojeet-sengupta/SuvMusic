@@ -52,4 +52,31 @@ class FallbackRemoteAudioApiService(
     override suspend fun searchPlaylists(query: String, page: Int, limit: Int): RemoteAudioPlaylistSearchResponse {
         return executeWithFallback { searchPlaylists(query, page, limit) }
     }
+
+    // The public fallback host doesn't have these endpoints, so they go to the primary
+    // only — falling back would just turn a primary outage into a confusing 404.
+
+    override suspend fun getSongByLink(link: String) = primaryService.getSongByLink(link)
+
+    override suspend fun getAlbumByLink(link: String) = primaryService.getAlbumByLink(link)
+
+    override suspend fun getPlaylistByLink(link: String, page: Int?, limit: Int?) =
+        primaryService.getPlaylistByLink(link, page, limit)
+
+    override suspend fun getArtistByLink(link: String, songCount: Int, albumCount: Int) =
+        primaryService.getArtistByLink(link, songCount, albumCount)
+
+    override suspend fun getArtistSongs(artistId: String, page: Int, sortBy: String, sortOrder: String) =
+        primaryService.getArtistSongs(artistId, page, sortBy, sortOrder)
+
+    override suspend fun getArtistAlbums(artistId: String, page: Int, sortBy: String, sortOrder: String) =
+        primaryService.getArtistAlbums(artistId, page, sortBy, sortOrder)
+
+    override suspend fun getTrending(type: String, language: String?) = primaryService.getTrending(type, language)
+
+    override suspend fun getCharts() = primaryService.getCharts()
+
+    override suspend fun getFeaturedPlaylists(page: Int, limit: Int) = primaryService.getFeaturedPlaylists(page, limit)
+
+    override suspend fun getNewAlbums(page: Int, limit: Int) = primaryService.getNewAlbums(page, limit)
 }

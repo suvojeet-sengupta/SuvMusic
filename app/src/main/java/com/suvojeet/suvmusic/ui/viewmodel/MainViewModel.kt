@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.stateIn
 
 sealed class MainEvent {
     data class PlayFromDeepLink(val videoId: String) : MainEvent()
+    /** An HQ (JioSaavn) song from a share link, already resolved. */
+    data class PlaySong(val song: com.suvojeet.suvmusic.core.model.Song) : MainEvent()
     data class PlayFromLocalUri(val uri: Uri) : MainEvent()
     data class ShowToast(val message: String) : MainEvent()
     data class NavigateToAlbum(val browseId: String) : MainEvent()
@@ -41,6 +43,7 @@ data class MainUiState(
 class MainViewModel @Inject constructor(
     private val sessionManager: SessionManager,
     private val lastFmRepository: LastFmRepository,
+    private val remoteAudioRepository: com.suvojeet.suvmusic.data.repository.RemoteAudioRepository,
     private val playerCache: () -> androidx.media3.datasource.cache.Cache,
     networkMonitor: com.suvojeet.suvmusic.util.NetworkMonitor,
     @param:ApplicationContext private val context: Context
@@ -129,6 +132,20 @@ class MainViewModel @Inject constructor(
                         null -> Unit // unknown suvmusic:// URI — ignore
                     }
                 }
+                isJioSaavnLink(uri) -> {
+                    val shared = remoteAudioRepository.resolveSharedLink(uri.toString())
+                    when (shared) {
+                        is com.suvojeet.suvmusic.data.repository.RemoteAudioRepository.SharedLink.SongLink ->
+                            _events.emit(MainEvent.PlaySong(shared.song))
+                        is com.suvojeet.suvmusic.data.repository.RemoteAudioRepository.SharedLink.AlbumLink ->
+                            _events.emit(MainEvent.NavigateToAlbum(shared.albumId))
+                        is com.suvojeet.suvmusic.data.repository.RemoteAudioRepository.SharedLink.PlaylistLink ->
+                            _events.emit(MainEvent.NavigateToPlaylist(shared.playlistId))
+                        is com.suvojeet.suvmusic.data.repository.RemoteAudioRepository.SharedLink.ArtistLink ->
+                            _events.emit(MainEvent.NavigateToArtist(shared.artistId))
+                        null -> _events.emit(MainEvent.ShowToast("Couldn't open this JioSaavn link"))
+                    }
+                }
                 // Handle YouTube links
                 isYouTubeLink(uri) -> {
                     val videoId = extractVideoId(uri)
@@ -146,6 +163,9 @@ class MainViewModel @Inject constructor(
             _events.emit(MainEvent.PlayFromLocalUri(uri))
         }
     }
+
+    private fun isJioSaavnLink(uri: Uri): Boolean =
+        uri.scheme == "https" && (uri.host == "www.jiosaavn.com" || uri.host == "jiosaavn.com")
 
     private fun isYouTubeLink(uri: Uri): Boolean {
         val host = uri.host ?: return false

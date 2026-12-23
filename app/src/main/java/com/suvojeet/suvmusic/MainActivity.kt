@@ -628,6 +628,9 @@ fun SuvMusicApp(
                 is com.suvojeet.suvmusic.ui.viewmodel.MainEvent.PlayFromDeepLink -> {
                     playerViewModel.playFromDeepLink(event.videoId)
                 }
+                is com.suvojeet.suvmusic.ui.viewmodel.MainEvent.PlaySong -> {
+                    playerViewModel.playSong(event.song)
+                }
                 is com.suvojeet.suvmusic.ui.viewmodel.MainEvent.PlayFromLocalUri -> {
                     playerViewModel.playFromLocalUri(context, event.uri)
                 }

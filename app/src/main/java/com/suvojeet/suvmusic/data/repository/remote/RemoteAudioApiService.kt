@@ -73,4 +73,74 @@ interface RemoteAudioApiService {
         @Query("page") page: Int = 1,
         @Query("limit") limit: Int = 20
     ): RemoteAudioPlaylistSearchResponse
+
+    // ---- hqaudio-api additions. Only the primary host has these (see FallbackRemoteAudioApiService). ----
+
+    /** Resolves a jiosaavn.com (or hqaudio) song share link. */
+    @GET("songs")
+    suspend fun getSongByLink(
+        @Query("link") link: String
+    ): RemoteAudioSongDetailsResponse
+
+    @GET("albums")
+    suspend fun getAlbumByLink(
+        @Query("link") link: String
+    ): RemoteAudioSongDetailsResponse
+
+    /** Accepts `/featured/...` and `/s/playlist/...` links. */
+    @GET("playlists")
+    suspend fun getPlaylistByLink(
+        @Query("link") link: String,
+        @Query("page") page: Int? = null,
+        @Query("limit") limit: Int? = null
+    ): ApiResponse<RemoteAudioPlaylistInfoDto>
+
+    @GET("artists")
+    suspend fun getArtistByLink(
+        @Query("link") link: String,
+        @Query("songCount") songCount: Int = 20,
+        @Query("albumCount") albumCount: Int = 20
+    ): RemoteAudioArtistResponse
+
+    /** `page` starts at 0 here. sortBy: popularity|latest|alphabetical, sortOrder: asc|desc. */
+    @GET("artists/{id}/songs")
+    suspend fun getArtistSongs(
+        @Path("id") artistId: String,
+        @Query("page") page: Int = 0,
+        @Query("sortBy") sortBy: String = "popularity",
+        @Query("sortOrder") sortOrder: String = "desc"
+    ): ApiResponse<RemoteAudioPagedResult<RemoteAudioSongDto>>
+
+    /** `page` starts at 0 here. */
+    @GET("artists/{id}/albums")
+    suspend fun getArtistAlbums(
+        @Path("id") artistId: String,
+        @Query("page") page: Int = 0,
+        @Query("sortBy") sortBy: String = "popularity",
+        @Query("sortOrder") sortOrder: String = "desc"
+    ): ApiResponse<RemoteAudioPagedResult<RemoteAudioAlbumDto>>
+
+    @GET("trending")
+    suspend fun getTrending(
+        @Query("type") type: String,
+        @Query("language") language: String? = null
+    ): ApiResponse<RemoteAudioTrendingData>
+
+    /** Chart playlists; load one's songs with `playlists?id=`. */
+    @GET("charts")
+    suspend fun getCharts(): ApiResponse<List<RemoteAudioPlaylistInfoDto>>
+
+    /** `page` starts at 1, `limit` 1..50. */
+    @GET("playlists/featured")
+    suspend fun getFeaturedPlaylists(
+        @Query("page") page: Int = 1,
+        @Query("limit") limit: Int = 20
+    ): ApiResponse<RemoteAudioPagedResult<RemoteAudioPlaylistInfoDto>>
+
+    /** `page` starts at 1, `limit` 1..50. */
+    @GET("albums/new")
+    suspend fun getNewAlbums(
+        @Query("page") page: Int = 1,
+        @Query("limit") limit: Int = 20
+    ): ApiResponse<RemoteAudioPagedResult<RemoteAudioAlbumDto>>
 }

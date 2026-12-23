@@ -131,6 +131,17 @@
                 <data android:scheme="https" android:host="youtu.be" />
             </intent-filter>
             
+            <!-- JioSaavn share links (song / album / playlist / artist), resolved through
+                 the HQ audio API. Not autoVerify: we don't own the domain, so Android
+                 offers SuvMusic in the "Open with" chooser instead. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="www.jiosaavn.com" />
+                <data android:scheme="https" android:host="jiosaavn.com" />
+            </intent-filter>
+
             <!-- Audio file handling from external apps (mp3, wav, m4a, etc.) -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
