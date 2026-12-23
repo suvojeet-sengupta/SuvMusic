@@ -1,6 +1,8 @@
 package com.suvojeet.suvmusic.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -25,19 +27,27 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.HighQuality
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.NorthWest
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -51,7 +61,11 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -71,6 +85,7 @@ import com.suvojeet.suvmusic.ui.components.SongMenuBottomSheet
 import com.suvojeet.suvmusic.ui.viewmodel.PlaylistManagementViewModel
 import com.suvojeet.suvmusic.ui.viewmodel.ResultFilter
 import com.suvojeet.suvmusic.ui.viewmodel.SearchTab
+import com.suvojeet.suvmusic.ui.viewmodel.SearchUiState
 import com.suvojeet.suvmusic.ui.viewmodel.SearchViewModel
 import com.suvojeet.suvmusic.ui.theme.SquircleShape
 import com.suvojeet.suvmusic.util.dpadFocusable
@@ -132,7 +147,6 @@ fun SearchScreen(
         }
     }
     
-    val accentColor = MaterialTheme.colorScheme.primary
     
     androidx.compose.runtime.LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
@@ -205,29 +219,54 @@ fun SearchScreen(
 
             AnimatedVisibility(
                 visible = effectiveHeaderVisibility,
-                enter = fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) + 
-                        expandVertically(animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow)),
-                exit = fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) + 
+                enter = fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) +
+                        expandVertically(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)),
+                exit = fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) +
                        shrinkVertically(animationSpec = spring(stiffness = Spring.StiffnessMediumLow))
             ) {
                 Column {
+                    // Large page title, like the other tabs. Hidden while the search
+                    // field is expanded so the suggestions get the whole screen.
+                    AnimatedVisibility(
+                        visible = !isSearchActive,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically()
+                    ) {
+                        Text(
+                            text = "Search",
+                            style = MaterialTheme.typography.headlineMedium.copy(letterSpacing = (-0.5).sp),
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 4.dp)
+                        )
+                    }
+
+                    // Expanded, the bar should fill the screen edge to edge; the 16dp inset
+                    // used for the collapsed pill left odd gutters around the suggestions.
+                    val barInset by animateDpAsState(
+                        targetValue = if (isSearchActive) 0.dp else 16.dp,
+                        label = "searchBarInset"
+                    )
+                    val runSearch: () -> Unit = {
+                        viewModel.search()
+                        isSearchActive = false
+                        focusManager.clearFocus()
+                    }
                     SearchBar(
                         inputField = {
                             SearchBarDefaults.InputField(
                                 query = uiState.query,
                                 onQueryChange = { viewModel.onQueryChange(it) },
-                                onSearch = {
-                                    viewModel.search()
-                                    isSearchActive = false
-                                    focusManager.clearFocus()
-                                },
+                                onSearch = { runSearch() },
                                 expanded = isSearchActive,
                                 onExpandedChange = { isSearchActive = it },
                                 placeholder = {
                                     Text(
-                                        "Search for songs, artists, or albums",
+                                        "What do you want to hear?",
                                         style = MaterialTheme.typography.bodyLarge,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 },
                                 leadingIcon = {
@@ -260,7 +299,7 @@ fun SearchScreen(
                         onExpandedChange = { isSearchActive = it },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                            .padding(horizontal = barInset, vertical = 8.dp),
                         colors = SearchBarDefaults.colors(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         ),
@@ -270,23 +309,34 @@ fun SearchScreen(
                             modifier = Modifier.fillMaxWidth(),
                             contentPadding = PaddingValues(bottom = 16.dp)
                         ) {
+                            // Always offer the typed text itself as the first row, so the
+                            // panel is never blank while suggestions load (or when there are none).
+                            if (uiState.query.isNotBlank()) {
+                                item(key = "search_typed", contentType = "typed") {
+                                    TypedQueryRow(query = uiState.query.trim(), onClick = runSearch)
+                                }
+                            }
                             if (uiState.showSuggestions && uiState.query.isNotBlank() && uiState.suggestions.isNotEmpty()) {
                                 items(
-                                    items = uiState.suggestions.take(5),
+                                    items = uiState.suggestions
+                                        .filter { !it.equals(uiState.query.trim(), ignoreCase = true) }
+                                        .take(6),
                                     key = { it },
                                     contentType = { "suggestion" }
                                 ) { suggestion ->
                                     SuggestionItem(
                                         suggestion = suggestion,
-                                        accentColor = accentColor,
+                                        typed = uiState.query,
                                         onClick = {
                                             viewModel.onSuggestionClick(suggestion)
                                             isSearchActive = false
-                                        }
+                                            focusManager.clearFocus()
+                                        },
+                                        onFill = { viewModel.onQueryChange("$suggestion ") }
                                     )
                                 }
                             }
-                            
+
                             // Zero-state mood row — fills the blank pre-typing screen with
                             // one-tap searches instead of leaving it empty.
                             if (uiState.query.isBlank() && uiState.selectedTab == SearchTab.YOUTUBE_MUSIC) {
@@ -301,6 +351,8 @@ fun SearchScreen(
                                             onMoodSelected = { mood ->
                                                 viewModel.onQueryChange("$mood songs")
                                                 viewModel.search(saveToHistory = false)
+                                                isSearchActive = false
+                                                focusManager.clearFocus()
                                             }
                                         )
                                     }
@@ -310,13 +362,14 @@ fun SearchScreen(
                             if (uiState.query.isBlank() && uiState.recentSearches.isNotEmpty()) {
                                 item {
                                     com.suvojeet.suvmusic.ui.components.SearchSectionHeader(
-                                        title = "Recently Searched",
+                                        title = "Recent searches",
                                         actionLabel = "Clear all",
                                         onAction = { viewModel.clearRecentSearches() },
-                                        modifier = Modifier.padding(top = 12.dp)
+                                        modifier = Modifier.padding(top = 12.dp),
+                                        ruleAbove = false
                                     )
                                 }
-                                
+
                                 items(
                                     items = uiState.recentSearches,
                                     key = { it.id },
@@ -330,7 +383,10 @@ fun SearchScreen(
                                                 is RecentSearchItem.SongItem -> onSongClick(listOf(item.song), 0)
                                                 is RecentSearchItem.AlbumItem -> onAlbumClick(item.album)
                                                 is RecentSearchItem.PlaylistItem -> onPlaylistClick(item.playlist.id)
-                                                is RecentSearchItem.QueryItem -> Unit
+                                                is RecentSearchItem.QueryItem -> {
+                                                    isSearchActive = false
+                                                    focusManager.clearFocus()
+                                                }
                                             }
                                         },
                                         onRemove = { viewModel.removeRecentSearch(item) },
@@ -341,343 +397,149 @@ fun SearchScreen(
                         }
                     }
 
-                    // Tab Selection (YouTube Music / HQ Audio). Both tabs are always available
-                    // regardless of the active source, so the user can always cross-search the
-                    // other catalogue.
+                    // Source switch (YouTube Music / HQ Audio). Both are always available
+                    // regardless of the active source, so the user can cross-search.
                     val visibleTabs = remember(uiState.currentSource) {
-                        buildList {
-                            if (uiState.currentSource == MusicSource.REMOTE) {
-                                add(SearchTab.REMOTE)
-                                add(SearchTab.YOUTUBE_MUSIC)
-                            } else {
-                                add(SearchTab.YOUTUBE_MUSIC)
-                                add(SearchTab.REMOTE)
-                            }
+                        if (uiState.currentSource == MusicSource.REMOTE) {
+                            listOf(SearchTab.REMOTE, SearchTab.YOUTUBE_MUSIC)
+                        } else {
+                            listOf(SearchTab.YOUTUBE_MUSIC, SearchTab.REMOTE)
                         }
                     }
-                    val visibleSelectedIdx = visibleTabs.indexOf(uiState.selectedTab).coerceAtLeast(0)
-                    TabRow(
-                        selectedTabIndex = visibleSelectedIdx,
-                        containerColor = Color.Transparent,
-                        contentColor = accentColor,
-                        divider = {},
-                        indicator = { tabPositions ->
-                            if (visibleSelectedIdx < tabPositions.size) {
-                                TabRowDefaults.SecondaryIndicator(
-                                    Modifier.tabIndicatorOffset(tabPositions[visibleSelectedIdx]),
-                                    color = accentColor
-                                )
-                            }
-                        },
-                        modifier = Modifier.padding(horizontal = 16.dp)
+                    SourceToggle(
+                        tabs = visibleTabs,
+                        selected = uiState.selectedTab,
+                        onSelect = { viewModel.onTabChange(it) },
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                    )
+
+                    AnimatedVisibility(
+                        visible = uiState.query.isNotBlank(),
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically()
                     ) {
-                        visibleTabs.forEach { tab ->
-                            val label = when (tab) {
-                                SearchTab.YOUTUBE_MUSIC -> "YouTube Music"
-                                SearchTab.REMOTE -> "HQ Audio"
-                            }
-                            Tab(
-                                selected = uiState.selectedTab == tab,
-                                onClick = { viewModel.onTabChange(tab) },
-                                text = { Text(label, style = MaterialTheme.typography.titleSmall) }
+                        val filters = if (uiState.selectedTab == SearchTab.REMOTE) {
+                            listOf(
+                                ResultFilter.ALL to "All",
+                                ResultFilter.SONGS to "Songs",
+                                ResultFilter.ALBUMS to "Albums",
+                                ResultFilter.ARTISTS to "Artists",
+                                ResultFilter.COMMUNITY_PLAYLISTS to "Playlists"
+                            )
+                        } else {
+                            listOf(
+                                ResultFilter.ALL to "All",
+                                ResultFilter.SONGS to "Songs",
+                                ResultFilter.VIDEOS to "Videos",
+                                ResultFilter.ALBUMS to "Albums",
+                                ResultFilter.ARTISTS to "Artists",
+                                ResultFilter.COMMUNITY_PLAYLISTS to "Community",
+                                ResultFilter.FEATURED_PLAYLISTS to "Featured"
                             )
                         }
-                    }
-                    
-                    // Category Chips for YouTube / REMOTE Tab
-                    if (uiState.selectedTab == SearchTab.YOUTUBE_MUSIC || uiState.selectedTab == SearchTab.REMOTE) {
-                        AnimatedVisibility(
-                            visible = uiState.query.isNotBlank(),
-                            enter = fadeIn() + expandVertically(),
-                            exit = fadeOut() + shrinkVertically()
-                        ) {
-                            val filters = if (uiState.selectedTab == SearchTab.REMOTE) {
-                                listOf(
-                                    ResultFilter.ALL to "All",
-                                    ResultFilter.SONGS to "Songs",
-                                    ResultFilter.ALBUMS to "Albums",
-                                    ResultFilter.ARTISTS to "Artists",
-                                    ResultFilter.COMMUNITY_PLAYLISTS to "Playlists"
-                                )
-                            } else {
-                                listOf(
-                                    ResultFilter.ALL to "All",
-                                    ResultFilter.SONGS to "Songs",
-                                    ResultFilter.VIDEOS to "Videos",
-                                    ResultFilter.ALBUMS to "Albums",
-                                    ResultFilter.ARTISTS to "Artists",
-                                    ResultFilter.COMMUNITY_PLAYLISTS to "Community",
-                                    ResultFilter.FEATURED_PLAYLISTS to "Featured"
-                                )
-                            }
-                            
-                            com.suvojeet.suvmusic.ui.components.SearchFilterPills(
-                                options = filters,
-                                selected = uiState.resultFilter,
-                                onSelect = { viewModel.setResultFilter(it) },
-                                modifier = Modifier.padding(vertical = 8.dp)
-                            )
-                        }
+
+                        com.suvojeet.suvmusic.ui.components.SearchFilterPills(
+                            options = filters,
+                            selected = uiState.resultFilter,
+                            onSelect = { viewModel.setResultFilter(it) },
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
                     }
                 }
             }
-            
-            // Content Area
+
             // Content Area
             val windowSize = com.suvojeet.suvmusic.ui.utils.rememberWindowSize()
             val gridColumns = when (windowSize) {
                 com.suvojeet.suvmusic.ui.utils.WindowSize.Compact -> 1
                 else -> 2
             }
+            val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+            // New results should start at the top, not wherever the last list was scrolled.
+            LaunchedEffect(uiState.query, uiState.resultFilter, uiState.selectedTab, uiState.isLoading) {
+                if (uiState.isLoading) gridState.scrollToItem(0)
+            }
 
             androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
-                state = androidx.compose.foundation.lazy.grid.rememberLazyGridState(),
+                state = gridState,
                 columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(gridColumns),
                 modifier = Modifier
                     .fillMaxSize()
                     .nestedScroll(nestedScrollConnection),
-                contentPadding = PaddingValues(bottom = 140.dp)
+                contentPadding = PaddingValues(top = 4.dp, bottom = 160.dp)
             ) {
                 if (uiState.isLoading) {
-                    item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
                         // Skeleton rows instead of a bare spinner: the list doesn't
                         // jump when results land, and perceived load time drops.
                         SearchResultsSkeleton(modifier = Modifier.padding(top = 8.dp))
                     }
                 }
-                
-                if (uiState.selectedTab == SearchTab.YOUTUBE_MUSIC) {
-                    if (uiState.resultFilter != ResultFilter.ALL && !uiState.isLoading) {
-                        when (uiState.resultFilter) {
-                            ResultFilter.SONGS, ResultFilter.VIDEOS -> {
-                                itemsIndexed(uiState.results, key = { index, song -> "song_${index}_${song.id}" }) { index, song ->
-                                    SearchResultItem(song = song, onClick = { viewModel.addToRecentSearches(song); onSongClick(uiState.results, index) }, onArtistClick = onArtistClick, onMoreClick = { selectedSong = song; showSongMenu = true })
-                                }
-                            }
-                            ResultFilter.ARTISTS -> {
-                                items(uiState.artistResults, key = { it.id }) { artist ->
-                                    ArtistSearchListItem(artist = artist, onClick = { onArtistClick(artist.id) })
-                                }
-                            }
-                            ResultFilter.ALBUMS -> {
-                                items(uiState.albumResults, key = { it.id }) { album ->
-                                    AlbumSearchListItem(album = album, onClick = { viewModel.addToRecentSearches(album); onAlbumClick(album) })
-                                }
-                            }
-                            ResultFilter.COMMUNITY_PLAYLISTS, ResultFilter.FEATURED_PLAYLISTS -> {
-                                items(uiState.playlistResults, key = { it.id }) { playlist ->
-                                    PlaylistSearchListItem(playlist = playlist, onClick = { viewModel.addToRecentSearches(playlist); onPlaylistClick(playlist.id) })
-                                }
-                            }
-                            else -> {}
-                        }
-                    } else if (uiState.resultFilter == ResultFilter.ALL && !uiState.isLoading && uiState.query.isNotBlank()) {
-                        if (uiState.artistResults.isNotEmpty()) {
-                            item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-                                Column {
-                                    Text("Artists", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp))
-                                    LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(vertical = 12.dp)) {
-                                        items(uiState.artistResults, key = { it.id }) { artist -> ArtistSearchCard(artist = artist, onClick = { onArtistClick(artist.id) }) }
-                                    }
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f), modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-                                }
-                            }
-                        }
-                        if (uiState.playlistResults.isNotEmpty()) {
-                            item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-                                Column {
-                                    Text("Playlists", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp))
-                                    LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(vertical = 12.dp)) {
-                                        items(uiState.playlistResults, key = { it.id }) { playlist -> PlaylistSearchCard(playlist = playlist, onClick = { viewModel.addToRecentSearches(playlist); onPlaylistClick(playlist.id) }) }
-                                    }
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f), modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-                                }
-                            }
-                        }
-                        if (uiState.albumResults.isNotEmpty()) {
-                            item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-                                Column {
-                                    Text("Albums", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp))
-                                    LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(vertical = 12.dp)) {
-                                        items(uiState.albumResults, key = { it.id }) { album -> AlbumSearchCard(album = album, onClick = { viewModel.addToRecentSearches(album); onAlbumClick(album) }) }
-                                    }
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f), modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-                                }
-                            }
-                        }
-                        if (uiState.results.isNotEmpty()) {
-                            item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { Text("Songs", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 8.dp)) }
-                            itemsIndexed(uiState.results, key = { index, song -> "main_song_${index}_${song.id}" }) { index, song ->
-                                SearchResultItem(song = song, onClick = { viewModel.addToRecentSearches(song); onSongClick(uiState.results, index) }, onArtistClick = onArtistClick, onMoreClick = { selectedSong = song; showSongMenu = true })
-                            }
-                        }
-                    }
-                } else if (uiState.selectedTab == SearchTab.REMOTE) {
-                    // RemoteAudio results (320 kbps HQ audio)
-                    if (!uiState.isLoading && uiState.query.isNotBlank()) {
-                        if (uiState.resultFilter != ResultFilter.ALL) {
-                            when (uiState.resultFilter) {
-                                ResultFilter.SONGS, ResultFilter.VIDEOS -> {
-                                    itemsIndexed(uiState.results, key = { index, song -> "remote_song_${index}_${song.id}" }) { index, song ->
-                                        SearchResultItem(song = song, onClick = { viewModel.addToRecentSearches(song); onSongClick(uiState.results, index) }, onArtistClick = onArtistClick, onMoreClick = { selectedSong = song; showSongMenu = true })
-                                    }
-                                }
-                                ResultFilter.ARTISTS -> {
-                                    items(uiState.artistResults, key = { it.id }) { artist ->
-                                        ArtistSearchListItem(artist = artist, onClick = { onArtistClick(artist.id) })
-                                    }
-                                }
-                                ResultFilter.ALBUMS -> {
-                                    items(uiState.albumResults, key = { it.id }) { album ->
-                                        AlbumSearchListItem(album = album, onClick = { viewModel.addToRecentSearches(album); onAlbumClick(album) })
-                                    }
-                                }
-                                ResultFilter.COMMUNITY_PLAYLISTS, ResultFilter.FEATURED_PLAYLISTS -> {
-                                    items(uiState.playlistResults, key = { it.id }) { playlist ->
-                                        PlaylistSearchListItem(playlist = playlist, onClick = { viewModel.addToRecentSearches(playlist); onPlaylistClick(playlist.id) })
-                                    }
-                                }
-                                else -> {}
-                            }
 
-                            val activeResultsEmpty = when (uiState.resultFilter) {
-                                ResultFilter.SONGS, ResultFilter.VIDEOS -> uiState.results.isEmpty()
-                                ResultFilter.ARTISTS -> uiState.artistResults.isEmpty()
-                                ResultFilter.ALBUMS -> uiState.albumResults.isEmpty()
-                                ResultFilter.COMMUNITY_PLAYLISTS, ResultFilter.FEATURED_PLAYLISTS -> uiState.playlistResults.isEmpty()
-                                else -> false
-                            }
-                            if (activeResultsEmpty) {
-                                item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-                                    Text(
-                                        uiState.error ?: "No HQ Audio results found for \"${uiState.query}\"",
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(20.dp)
-                                    )
-                                }
-                            }
-                        } else {
-                            if (uiState.artistResults.isNotEmpty()) {
-                                item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-                                    Column {
-                                        Text("Artists", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp))
-                                        LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(vertical = 12.dp)) {
-                                            items(uiState.artistResults, key = { it.id }) { artist -> ArtistSearchCard(artist = artist, onClick = { onArtistClick(artist.id) }) }
-                                        }
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f), modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-                                    }
-                                }
-                            }
-                            if (uiState.playlistResults.isNotEmpty()) {
-                                item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-                                    Column {
-                                        Text("Playlists", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp))
-                                        LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(vertical = 12.dp)) {
-                                            items(uiState.playlistResults, key = { it.id }) { playlist -> PlaylistSearchCard(playlist = playlist, onClick = { viewModel.addToRecentSearches(playlist); onPlaylistClick(playlist.id) }) }
-                                        }
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f), modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-                                    }
-                                }
-                            }
-                            if (uiState.albumResults.isNotEmpty()) {
-                                item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-                                    Column {
-                                        Text("Albums", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp))
-                                        LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(vertical = 12.dp)) {
-                                            items(uiState.albumResults, key = { it.id }) { album -> AlbumSearchCard(album = album, onClick = { viewModel.addToRecentSearches(album); onAlbumClick(album) }) }
-                                        }
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f), modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-                                    }
-                                }
-                            }
-                            if (uiState.results.isNotEmpty()) {
-                                item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { Text("Songs", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 8.dp)) }
-                                itemsIndexed(uiState.results, key = { index, song -> "remote_${index}_${song.id}" }) { index, song ->
-                                    SearchResultItem(song = song, onClick = { viewModel.addToRecentSearches(song); onSongClick(uiState.results, index) }, onArtistClick = onArtistClick, onMoreClick = { selectedSong = song; showSongMenu = true })
-                                }
-                            }
-
-                            if (uiState.results.isEmpty() && uiState.artistResults.isEmpty() && uiState.albumResults.isEmpty() && uiState.playlistResults.isEmpty()) {
-                                item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { Text("No HQ Audio results found for \"${uiState.query}\"", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(20.dp)) }
-                            }
-                        }
-                    }
+                if (!uiState.isLoading && uiState.query.isNotBlank()) {
+                    searchResults(
+                        uiState = uiState,
+                        currentSongId = currentSong?.id,
+                        isHq = uiState.selectedTab == SearchTab.REMOTE,
+                        onSongClick = { index ->
+                            viewModel.addToRecentSearches(uiState.results[index])
+                            onSongClick(uiState.results, index)
+                        },
+                        onSongMore = { song -> selectedSong = song; showSongMenu = true },
+                        onArtistClick = onArtistClick,
+                        onAlbumClick = { album -> viewModel.addToRecentSearches(album); onAlbumClick(album) },
+                        onPlaylistClick = { playlist -> viewModel.addToRecentSearches(playlist); onPlaylistClick(playlist.id) },
+                        onSeeAll = { filter -> viewModel.setResultFilter(filter) },
+                        onRetry = { viewModel.search(saveToHistory = false) }
+                    )
                 }
 
-                if (uiState.selectedTab == SearchTab.YOUTUBE_MUSIC && uiState.query.isNotBlank() && uiState.results.isEmpty() && !uiState.isLoading && uiState.artistResults.isEmpty() && uiState.albumResults.isEmpty() && uiState.playlistResults.isEmpty()) {
-                    item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-                        // A failed search and a genuinely empty result set are different
-                        // states — show the reason and a retry when we know it failed.
-                        if (uiState.error != null) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 32.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Text(
-                                    text = uiState.error ?: "Something went wrong",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                if (uiState.query.isBlank()) {
+                    // Trending first, as a compact chip row: it used to sit below ~30 genre
+                    // tiles, and only appeared when there were no recent searches at all.
+                    if (uiState.trendingSearches.isNotEmpty()) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Column(modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
+                                com.suvojeet.suvmusic.ui.components.SearchSectionHeader(
+                                    title = "Trending searches",
+                                    ruleAbove = false
                                 )
-                                Spacer(modifier = Modifier.height(12.dp))
-                                Button(onClick = { viewModel.search(saveToHistory = false) }) {
-                                    Text(androidx.compose.ui.res.stringResource(com.suvojeet.suvmusic.R.string.action_retry))
-                                }
-                            }
-                        } else {
-                            Text("No results found for \"${uiState.query}\"", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 32.dp))
-                        }
-                    }
-                }
-                
-                // "Start browsing" — Spotify-style colored category tiles laid out two
-                // per row. Categories come from getMoodsAndGenres() (see SearchViewModel),
-                // so nothing here is hardcoded; clicking one runs onCategoryClick().
-                if (uiState.query.isBlank() && uiState.selectedTab == SearchTab.YOUTUBE_MUSIC && uiState.browseCategories.isNotEmpty()) {
-                    item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-                        Column(modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp)) {
-                            com.suvojeet.suvmusic.ui.components.SearchSectionHeader(title = "Start browsing")
-                            uiState.browseCategories.chunked(2).forEach { rowItems ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 10.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    rowItems.forEach { category ->
-                                        com.suvojeet.suvmusic.ui.components.BrowseMoodTile(
-                                            category = category,
-                                            onClick = { viewModel.onCategoryClick(category) },
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
-                                    // Keep a lone trailing tile half-width instead of stretched.
-                                    if (rowItems.size == 1) Spacer(modifier = Modifier.weight(1f))
-                                }
+                                TrendingChips(
+                                    terms = uiState.trendingSearches,
+                                    onClick = { viewModel.onTrendingSearchClick(it) }
+                                )
                             }
                         }
                     }
-                }
 
-                if (uiState.query.isBlank() && uiState.recentSearches.isEmpty() && uiState.selectedTab == SearchTab.YOUTUBE_MUSIC) {
-                    item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-                        Column(modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp)) {
-                            com.suvojeet.suvmusic.ui.components.SearchSectionHeader(title = "Trending Searches")
-                            uiState.trendingSearches.forEachIndexed { rank, term ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { viewModel.onTrendingSearchClick(term) }
-                                        .padding(horizontal = 20.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "${rank + 1}",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Black,
-                                        color = if (rank < 3) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                                        modifier = Modifier.width(32.dp)
-                                    )
-                                    Text(term, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                    Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.size(18.dp))
+                    if (uiState.selectedTab == SearchTab.REMOTE) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            HqAudioIntroCard(modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp))
+                        }
+                    }
+
+                    // "Start browsing" — colored category tiles laid out two per row.
+                    // Categories come from getMoodsAndGenres() (see SearchViewModel), so
+                    // nothing here is hardcoded; clicking one runs onCategoryClick().
+                    if (uiState.selectedTab == SearchTab.YOUTUBE_MUSIC && uiState.browseCategories.isNotEmpty()) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Column(modifier = Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 8.dp)) {
+                                com.suvojeet.suvmusic.ui.components.SearchSectionHeader(title = "Start browsing", ruleAbove = false)
+                                uiState.browseCategories.chunked(2).forEach { rowItems ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 10.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        rowItems.forEach { category ->
+                                            com.suvojeet.suvmusic.ui.components.BrowseMoodTile(
+                                                category = category,
+                                                onClick = { viewModel.onCategoryClick(category) },
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                        // Keep a lone trailing tile half-width instead of stretched.
+                                        if (rowItems.size == 1) Spacer(modifier = Modifier.weight(1f))
+                                    }
                                 }
                             }
                         }
@@ -685,7 +547,7 @@ fun SearchScreen(
                 }
             }
         }
-        
+
         if (showSongMenu && selectedSong != null) {
             val song = selectedSong!!
             SongMenuBottomSheet(
@@ -722,29 +584,498 @@ fun SearchScreen(
     }
 }
 
+/** Songs shown under "All" before "See all"; the full list is one tap away. */
+private const val ALL_SONG_PREVIEW = 5
+
+/**
+ * Results for the current query, shared by the YouTube Music and HQ Audio tabs (they used to
+ * be two copies of the same ~90 lines). "All" leads with a top result and a short song list,
+ * so songs are no longer buried under three carousels.
+ */
+private fun LazyGridScope.searchResults(
+    uiState: SearchUiState,
+    currentSongId: String?,
+    isHq: Boolean,
+    onSongClick: (Int) -> Unit,
+    onSongMore: (Song) -> Unit,
+    onArtistClick: (String) -> Unit,
+    onAlbumClick: (Album) -> Unit,
+    onPlaylistClick: (Playlist) -> Unit,
+    onSeeAll: (ResultFilter) -> Unit,
+    onRetry: () -> Unit
+) {
+    val results = uiState.results
+    val emptyState: () -> Unit = {
+        item(span = { GridItemSpan(maxLineSpan) }, key = "search_empty") {
+            SearchEmptyState(query = uiState.query.trim(), error = uiState.error, isHq = isHq, onRetry = onRetry)
+        }
+    }
+
+    if (uiState.resultFilter != ResultFilter.ALL) {
+        val isEmpty = when (uiState.resultFilter) {
+            ResultFilter.SONGS, ResultFilter.VIDEOS -> results.isEmpty()
+            ResultFilter.ARTISTS -> uiState.artistResults.isEmpty()
+            ResultFilter.ALBUMS -> uiState.albumResults.isEmpty()
+            ResultFilter.COMMUNITY_PLAYLISTS, ResultFilter.FEATURED_PLAYLISTS -> uiState.playlistResults.isEmpty()
+            else -> false
+        }
+        if (isEmpty) { emptyState(); return }
+        when (uiState.resultFilter) {
+            ResultFilter.SONGS, ResultFilter.VIDEOS -> {
+                itemsIndexed(results, key = { index, song -> "song_${index}_${song.id}" }) { index, song ->
+                    SearchResultItem(
+                        song = song,
+                        isPlaying = song.id == currentSongId,
+                        onClick = { onSongClick(index) },
+                        onMoreClick = { onSongMore(song) }
+                    )
+                }
+            }
+            ResultFilter.ARTISTS -> items(uiState.artistResults, key = { it.id }) { artist ->
+                ArtistSearchListItem(artist = artist, onClick = { onArtistClick(artist.id) })
+            }
+            ResultFilter.ALBUMS -> items(uiState.albumResults, key = { it.id }) { album ->
+                AlbumSearchListItem(album = album, onClick = { onAlbumClick(album) })
+            }
+            ResultFilter.COMMUNITY_PLAYLISTS, ResultFilter.FEATURED_PLAYLISTS -> items(uiState.playlistResults, key = { it.id }) { playlist ->
+                PlaylistSearchListItem(playlist = playlist, onClick = { onPlaylistClick(playlist) })
+            }
+            else -> {}
+        }
+        return
+    }
+
+    if (results.isEmpty() && uiState.artistResults.isEmpty() &&
+        uiState.albumResults.isEmpty() && uiState.playlistResults.isEmpty()
+    ) {
+        emptyState()
+        return
+    }
+
+    // Top result: an artist whose name is exactly what was typed, otherwise the best song.
+    val query = uiState.query.trim()
+    val topArtist = uiState.artistResults.firstOrNull { it.name.trim().equals(query, ignoreCase = true) }
+    val topSongIndex = if (topArtist == null && results.isNotEmpty()) 0 else -1
+
+    if (topArtist != null || topSongIndex >= 0) {
+        item(span = { GridItemSpan(maxLineSpan) }, key = "top_result") {
+            Column(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                com.suvojeet.suvmusic.ui.components.SearchSectionHeader(title = "Top result", ruleAbove = false)
+                if (topArtist != null) {
+                    TopResultCard(
+                        title = topArtist.name,
+                        subtitle = listOfNotNull("Artist", topArtist.subscribers?.takeIf { it.isNotBlank() }).joinToString(" • "),
+                        imageUrl = topArtist.thumbnailUrl,
+                        circleImage = true,
+                        onClick = { onArtistClick(topArtist.id) },
+                        onPlay = null
+                    )
+                } else {
+                    val song = results[topSongIndex]
+                    TopResultCard(
+                        title = song.title,
+                        subtitle = listOf(if (song.isVideo) "Video" else "Song", song.artist)
+                            .filter { it.isNotBlank() }.joinToString(" • "),
+                        imageUrl = song.thumbnailUrl,
+                        circleImage = false,
+                        isPlaying = song.id == currentSongId,
+                        onClick = { onSongClick(topSongIndex) },
+                        onPlay = { onSongClick(topSongIndex) }
+                    )
+                }
+            }
+        }
+    }
+
+    val songStart = if (topSongIndex == 0) 1 else 0
+    val songEnd = minOf(results.size, songStart + ALL_SONG_PREVIEW)
+    if (songEnd > songStart) {
+        item(span = { GridItemSpan(maxLineSpan) }, key = "songs_header") {
+            com.suvojeet.suvmusic.ui.components.SearchSectionHeader(
+                title = if (isHq) "Songs · HQ" else "Songs",
+                actionLabel = if (results.size > songEnd) "See all" else null,
+                onAction = { onSeeAll(ResultFilter.SONGS) },
+                ruleAbove = false,
+                modifier = Modifier.padding(top = 24.dp)
+            )
+        }
+        for (index in songStart until songEnd) {
+            val song = results[index]
+            item(key = "all_song_${index}_${song.id}") {
+                SearchResultItem(
+                    song = song,
+                    isPlaying = song.id == currentSongId,
+                    onClick = { onSongClick(index) },
+                    onMoreClick = { onSongMore(song) }
+                )
+            }
+        }
+    }
+
+    val otherArtists = uiState.artistResults.filter { it.id != topArtist?.id }
+    if (otherArtists.isNotEmpty()) {
+        carouselSection("artists", "Artists", onSeeAll = { onSeeAll(ResultFilter.ARTISTS) }) {
+            items(otherArtists, key = { it.id }) { artist ->
+                ArtistSearchCard(artist = artist, onClick = { onArtistClick(artist.id) })
+            }
+        }
+    }
+    if (uiState.albumResults.isNotEmpty()) {
+        carouselSection("albums", "Albums", onSeeAll = { onSeeAll(ResultFilter.ALBUMS) }) {
+            items(uiState.albumResults, key = { it.id }) { album ->
+                AlbumSearchCard(album = album, onClick = { onAlbumClick(album) })
+            }
+        }
+    }
+    if (uiState.playlistResults.isNotEmpty()) {
+        carouselSection("playlists", "Playlists", onSeeAll = { onSeeAll(ResultFilter.COMMUNITY_PLAYLISTS) }) {
+            items(uiState.playlistResults, key = { it.id }) { playlist ->
+                PlaylistSearchCard(playlist = playlist, onClick = { onPlaylistClick(playlist) })
+            }
+        }
+    }
+}
+
+private fun LazyGridScope.carouselSection(
+    key: String,
+    title: String,
+    onSeeAll: () -> Unit,
+    content: LazyListScope.() -> Unit
+) {
+    item(span = { GridItemSpan(maxLineSpan) }, key = "carousel_$key") {
+        Column(modifier = Modifier.fillMaxWidth().padding(top = 24.dp)) {
+            com.suvojeet.suvmusic.ui.components.SearchSectionHeader(
+                title = title,
+                actionLabel = "See all",
+                onAction = onSeeAll,
+                ruleAbove = false
+            )
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                content = content
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SuggestionItem(suggestion: String, accentColor: Color, onClick: () -> Unit) {
-    Row(modifier = Modifier.fillMaxWidth().dpadFocusable(onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Default.Search, null, tint = accentColor, modifier = Modifier.size(20.dp))
-        Spacer(modifier = Modifier.width(16.dp))
-        Text(suggestion, style = MaterialTheme.typography.bodyLarge)
+private fun TopResultCard(
+    title: String,
+    subtitle: String,
+    imageUrl: String?,
+    circleImage: Boolean,
+    onClick: () -> Unit,
+    onPlay: (() -> Unit)?,
+    isPlaying: Boolean = false
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)
+    ) {
+        Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            AsyncImage(
+                model = imageUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(88.dp)
+                    .clip(if (circleImage) CircleShape else RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            )
+            Spacer(modifier = Modifier.width(16.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isPlaying) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (subtitle.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            if (onPlay != null) {
+                Spacer(modifier = Modifier.width(12.dp))
+                FilledIconButton(onClick = onPlay, modifier = Modifier.size(52.dp)) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = "Play", modifier = Modifier.size(28.dp))
+                }
+            }
+        }
+    }
+}
+
+/** Pill-style switch between the two catalogues; replaces an underlined TabRow. */
+@Composable
+private fun SourceToggle(
+    tabs: List<SearchTab>,
+    selected: SearchTab,
+    onSelect: (SearchTab) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(4.dp)
+    ) {
+        tabs.forEach { tab ->
+            val isSelected = tab == selected
+            val container by animateColorAsState(
+                if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                label = "sourceTabBg"
+            )
+            val content by animateColorAsState(
+                if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                label = "sourceTabFg"
+            )
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(CircleShape)
+                    .background(container)
+                    .dpadFocusable(onClick = { onSelect(tab) }, shape = CircleShape)
+                    .padding(vertical = 10.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = if (tab == SearchTab.REMOTE) Icons.Default.HighQuality else Icons.Default.MusicNote,
+                    contentDescription = null,
+                    tint = content,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = if (tab == SearchTab.REMOTE) "HQ Audio" else "YouTube Music",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    color = content,
+                    maxLines = 1
+                )
+            }
+        }
     }
 }
 
 @Composable
-private fun SearchResultItem(song: Song, onClick: () -> Unit, onArtistClick: (String) -> Unit = {}, onMoreClick: () -> Unit) {
-    Row(modifier = Modifier.fillMaxWidth().dpadFocusable(onClick = onClick, shape = SquircleShape).padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        AsyncImage(model = song.thumbnailUrl, contentDescription = null, modifier = Modifier.size(50.dp).clip(SquircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentScale = ContentScale.Crop)
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(song.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (song.isVideo) "Video" else "Song", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(" • ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(song.artist, style = MaterialTheme.typography.bodySmall, color = if (song.artistId != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = if (song.artistId != null) Modifier.clickable { onArtistClick(song.artistId!!) } else Modifier)
+private fun TrendingChips(terms: List<String>, onClick: (String) -> Unit) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 20.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        items(terms, key = { it }) { term ->
+            Row(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .dpadFocusable(onClick = { onClick(term) }, shape = CircleShape)
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Filled.TrendingUp,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(term, style = MaterialTheme.typography.labelLarge, maxLines = 1)
             }
         }
-        Box(modifier = Modifier.dpadFocusable(onClick = onMoreClick, shape = CircleShape).padding(8.dp)) { Icon(Icons.Default.MoreVert, "More options", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
+}
+
+/** HQ Audio had a completely blank page before typing. */
+@Composable
+private fun HqAudioIntroCard(modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f))
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            Icons.Default.GraphicEq,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier.size(32.dp)
+        )
+        Spacer(modifier = Modifier.width(14.dp))
+        Column {
+            Text(
+                "High-quality audio",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSecondaryContainer
+            )
+            Text(
+                "Search songs, albums and artists in 320 kbps.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SearchEmptyState(query: String, error: String?, isHq: Boolean, onRetry: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 48.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier
+                .size(72.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                if (error != null) Icons.Default.CloudOff else Icons.Default.SearchOff,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(34.dp)
+            )
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+        Text(
+            text = if (error != null) "Couldn't search right now" else "No results for “$query”",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = error ?: if (isHq) "Try another spelling, or search on YouTube Music."
+                            else "Check the spelling or try different words.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        if (error != null) {
+            Spacer(modifier = Modifier.height(16.dp))
+            FilledTonalButton(onClick = onRetry) {
+                Text(androidx.compose.ui.res.stringResource(com.suvojeet.suvmusic.R.string.action_retry))
+            }
+        }
+    }
+}
+
+@Composable
+private fun TypedQueryRow(query: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .dpadFocusable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+        Spacer(modifier = Modifier.width(16.dp))
+        Text(
+            text = "Search “$query”",
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun SuggestionItem(suggestion: String, typed: String, onClick: () -> Unit, onFill: () -> Unit) {
+    val typedTrim = typed.trim()
+    val dim = MaterialTheme.colorScheme.onSurfaceVariant
+    // Like YouTube Music: what you typed stays plain, the completion is bold.
+    val label = remember(suggestion, typedTrim, dim) {
+        buildAnnotatedString {
+            if (typedTrim.isNotEmpty() && suggestion.startsWith(typedTrim, ignoreCase = true)) {
+                withStyle(SpanStyle(color = dim)) { append(suggestion.substring(0, typedTrim.length)) }
+                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(suggestion.substring(typedTrim.length)) }
+            } else {
+                append(suggestion)
+            }
+        }
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().dpadFocusable(onClick = onClick).padding(start = 20.dp, end = 8.dp, top = 2.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.Default.Search, null, tint = dim, modifier = Modifier.size(20.dp))
+        Spacer(modifier = Modifier.width(16.dp))
+        Text(label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        // Put the suggestion in the box to keep typing, without searching yet.
+        IconButton(onClick = onFill) {
+            Icon(Icons.Default.NorthWest, contentDescription = "Use “$suggestion”", tint = dim, modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+private fun formatSongDuration(ms: Long): String? {
+    if (ms <= 0) return null
+    val totalSec = ms / 1000
+    val h = totalSec / 3600
+    val m = (totalSec % 3600) / 60
+    val s = totalSec % 60
+    return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
+}
+
+@Composable
+private fun SearchResultItem(song: Song, isPlaying: Boolean, onClick: () -> Unit, onMoreClick: () -> Unit) {
+    val meta = remember(song.id, song.artist, song.duration, song.isVideo) {
+        listOfNotNull(
+            if (song.isVideo) "Video" else null,
+            song.artist.takeIf { it.isNotBlank() },
+            formatSongDuration(song.duration)
+        ).joinToString(" • ")
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().dpadFocusable(onClick = onClick, shape = SquircleShape).padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(modifier = Modifier.size(54.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+            AsyncImage(model = song.thumbnailUrl, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            if (isPlaying) {
+                Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.GraphicEq, contentDescription = "Now playing", tint = Color.White, modifier = Modifier.size(24.dp))
+                }
+            }
+        }
+        Spacer(modifier = Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                song.title,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                fontWeight = FontWeight.SemiBold,
+                color = if (isPlaying) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+            )
+            if (meta.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(meta, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Box(modifier = Modifier.dpadFocusable(onClick = onMoreClick, shape = CircleShape).padding(12.dp)) {
+            Icon(Icons.Default.MoreVert, "More options", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
@@ -786,11 +1117,11 @@ fun PlaylistSearchListItem(playlist: Playlist, onClick: () -> Unit) {
 
 @Composable
 private fun ArtistSearchCard(artist: Artist, onClick: () -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(100.dp).dpadFocusable(onClick = onClick, shape = SquircleShape)) {
-        AsyncImage(model = artist.thumbnailUrl, contentDescription = artist.name, modifier = Modifier.size(80.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentScale = ContentScale.Crop)
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(112.dp).dpadFocusable(onClick = onClick, shape = SquircleShape)) {
+        AsyncImage(model = artist.thumbnailUrl, contentDescription = artist.name, modifier = Modifier.size(104.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentScale = ContentScale.Crop)
         Spacer(modifier = Modifier.height(8.dp))
-        Text(artist.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(artist.subscribers ?: "Artist", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        Text(artist.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        Text(artist.subscribers ?: "Artist", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
 }
 

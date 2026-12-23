@@ -167,7 +167,10 @@ class SearchViewModel @Inject constructor(
             _uiState.update { it.copy(isCategoriesLoading = true) }
             try {
                 // Always load YouTube moods/genres — browsing ignores source.
+                // YouTube lists some genres (e.g. "Desi hip-hop") under both Moods and
+                // Genres; show each title once.
                 val categories = youTubeRepository.getMoodsAndGenres()
+                    .distinctBy { it.title.trim().lowercase() }
                 _uiState.update {
                     it.copy(
                         browseCategories = categories,

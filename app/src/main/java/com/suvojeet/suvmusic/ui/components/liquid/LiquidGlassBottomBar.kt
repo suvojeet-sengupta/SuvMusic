@@ -210,7 +210,9 @@ fun LiquidGlassBottomBar(
     val pillShape = remember { CircleShape }
     // Light themes often get a pale primary (e.g. from artwork-based colours); the
     // selected label in it was barely visible on the frosted pill. Darken it there.
-    val accentColor = if (isInDark) colorScheme.primary
+    // (and in dark themes it can be a muted grey-green that fades into the dark pill —
+    // lighten it there).
+    val accentColor = if (isInDark) androidx.compose.ui.graphics.lerp(colorScheme.primary, Color.White, 0.4f)
         else androidx.compose.ui.graphics.lerp(colorScheme.primary, Color.Black, 0.35f)
     val tabContentColor = colorScheme.onSurface
     // 40% frosting with a 4dp blur left the cards' text scrolling underneath sharp enough

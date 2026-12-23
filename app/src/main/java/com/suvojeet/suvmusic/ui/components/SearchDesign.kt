@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -39,6 +40,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -125,13 +127,17 @@ fun BrowseMoodTile(
                 .size(width = 86.dp, height = 84.dp)
         ) {
             TiltedSlab(color = tint, rotation = -22f, offsetX = 6.dp, offsetY = 4.dp, size = 44.dp)
+            // Most mood/genre categories come without artwork; an empty surface-coloured
+            // slab read as a black placeholder. Use a tinted slab with a music glyph then.
+            val hasArt = !category.thumbnailUrl.isNullOrBlank()
             TiltedSlab(
-                color = surface,
+                color = if (hasArt) surface else lerp(tint, Color.Black, 0.25f),
                 rotation = -6f,
                 offsetX = 32.dp,
                 offsetY = 14.dp,
                 size = 50.dp,
-                imageUrl = category.thumbnailUrl
+                imageUrl = category.thumbnailUrl,
+                glyph = if (hasArt) null else Icons.Rounded.MusicNote
             )
         }
         Text(
@@ -155,7 +161,8 @@ private fun BoxScope.TiltedSlab(
     offsetX: Dp,
     offsetY: Dp,
     size: Dp,
-    imageUrl: String? = null
+    imageUrl: String? = null,
+    glyph: androidx.compose.ui.graphics.vector.ImageVector? = null
 ) {
     Box(
         modifier = Modifier
@@ -170,6 +177,14 @@ private fun BoxScope.TiltedSlab(
             .clip(RoundedCornerShape(9.dp))
             .background(color)
     ) {
+        if (glyph != null) {
+            Icon(
+                imageVector = glyph,
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.85f),
+                modifier = Modifier.align(Alignment.Center).size(size * 0.5f)
+            )
+        }
         if (!imageUrl.isNullOrBlank()) {
             AsyncImage(
                 model = imageUrl,
