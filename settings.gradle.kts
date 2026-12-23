@@ -8,8 +8,21 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
-        google()
-        mavenCentral()
+        // NewPipe is only published on JitPack. Without these filters Gradle asks
+        // Google and Maven Central for it first, and when Central answers 429 Too Many
+        // Requests (it does on busy CI runners) the build fails instead of moving on.
+        // Google's mirror of Maven Central is tried before Central itself (as in
+        // pluginManagement above), so most artifacts never touch Central's rate limit.
+        google {
+            content { excludeGroupByRegex("com\\.github\\.TeamNewPipe.*") }
+        }
+        maven {
+            url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+            content { excludeGroupByRegex("com\\.github\\.TeamNewPipe.*") }
+        }
+        mavenCentral {
+            content { excludeGroupByRegex("com\\.github\\.TeamNewPipe.*") }
+        }
         maven { url = uri("https://jitpack.io") }
         maven { url = uri("https://central.sonatype.com/repository/maven-snapshots/") }
     }
