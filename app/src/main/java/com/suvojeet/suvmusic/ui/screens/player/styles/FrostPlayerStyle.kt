@@ -406,7 +406,6 @@ private fun FrostBackdrop(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val sharp = remember(url) { ImageRequest.Builder(context).data(url).crossfade(500).build() }
     val soft = remember(url) { ImageRequest.Builder(context).data(url).size(96).crossfade(500).build() }
     val softPainter = rememberAsyncImagePainter(soft)
     val blur = remember {
@@ -477,10 +476,10 @@ private fun FrostBackdrop(
             phase = { phase.value }
         )
 
-        AsyncImage(
-            model = sharp,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
+        // Full-bleed cover: load the full-size art, not the small stored thumbnail.
+        com.suvojeet.suvmusic.ui.components.SharpAsyncImage(
+            url = url,
+            crossfadeMillis = 500,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(coverSide)
@@ -561,12 +560,9 @@ private fun FrostBlob(
 
 @Composable
 private fun FrostPeek(url: String, forNext: Boolean, swipe: SongSwipeState, coverSide: Dp) {
-    val context = LocalContext.current
-    val request = remember(url) { ImageRequest.Builder(context).data(url).crossfade(500).build() }
-    AsyncImage(
-        model = request,
-        contentDescription = null,
-        contentScale = ContentScale.Crop,
+    com.suvojeet.suvmusic.ui.components.SharpAsyncImage(
+        url = url,
+        crossfadeMillis = 500,
         modifier = Modifier
             .fillMaxWidth()
             .height(coverSide)

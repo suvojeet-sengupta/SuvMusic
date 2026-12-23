@@ -12,7 +12,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.suvojeet.suvmusic.util.ImageUtils
 
 /**
@@ -42,6 +45,43 @@ fun SharpArtwork(
             )
         }
     }
+}
+
+/**
+ * A bare full-size artwork image (no placeholder box), for players that draw the cover
+ * much larger than a list thumbnail — full-bleed or as an oversized disc. Loading the
+ * song's stored thumbnail there (often 120–226px) left the art visibly pixelated. Tries
+ * the largest CDN size first and steps down when a size doesn't exist.
+ */
+@Composable
+fun SharpAsyncImage(
+    url: String?,
+    modifier: Modifier = Modifier,
+    contentDescription: String? = null,
+    contentScale: ContentScale = ContentScale.Crop,
+    crossfadeMillis: Int = 0
+) {
+    if (url.isNullOrBlank()) {
+        Box(modifier)
+        return
+    }
+    val context = LocalContext.current
+    val candidates = remember(url) { artworkCandidates(url) }
+    var attempt by remember(url) { mutableIntStateOf(0) }
+    val request = remember(url, attempt) {
+        ImageRequest.Builder(context)
+            .data(candidates[attempt.coerceAtMost(candidates.lastIndex)])
+            .apply { if (crossfadeMillis > 0) crossfade(crossfadeMillis) }
+            .build()
+    }
+    AsyncImage(
+        model = request,
+        contentDescription = contentDescription,
+        contentScale = contentScale,
+        filterQuality = FilterQuality.High,
+        onError = { if (attempt < candidates.lastIndex) attempt++ },
+        modifier = modifier
+    )
 }
 
 fun artworkCandidates(url: String): List<String> =

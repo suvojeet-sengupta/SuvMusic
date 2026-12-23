@@ -449,12 +449,9 @@ fun OrbitPlayerStyle(
 
 @Composable
 private fun OrbitPeekDisc(url: String, forNext: Boolean, swipe: SongSwipeState, base: Color) {
-    val context = LocalContext.current
-    val request = remember(url) { ImageRequest.Builder(context).data(url).crossfade(true).build() }
-    AsyncImage(
-        model = request,
-        contentDescription = null,
-        contentScale = ContentScale.Crop,
+    com.suvojeet.suvmusic.ui.components.SharpAsyncImage(
+        url = url,
+        crossfadeMillis = 300,
         modifier = Modifier
             .fillMaxSize()
             .graphicsLayer {
@@ -535,10 +532,11 @@ private fun OrbitArtwork(
             },
             label = "orbitArt"
         ) { url ->
-            AsyncImage(
-                model = remember(url) { ImageRequest.Builder(context).data(url).crossfade(true).build() },
+            // The disc is wider than the screen; the stored thumbnail was far too small for it.
+            com.suvojeet.suvmusic.ui.components.SharpAsyncImage(
+                url = url,
                 contentDescription = song?.title,
-                contentScale = ContentScale.Crop,
+                crossfadeMillis = 300,
                 modifier = Modifier.fillMaxSize()
             )
         }
