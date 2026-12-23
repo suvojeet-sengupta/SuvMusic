@@ -47,7 +47,6 @@ import com.suvojeet.suvmusic.ui.components.AddToPlaylistSheet
 import com.suvojeet.suvmusic.core.model.ArtworkShape
 import com.suvojeet.suvmusic.core.model.ArtworkSize
 import com.suvojeet.suvmusic.ui.screens.player.components.ModernQueueView
-import com.suvojeet.suvmusic.ui.screens.player.components.QueuePlayerHeader
 import com.suvojeet.suvmusic.ui.screens.player.components.SongInfoSection
 import com.suvojeet.suvmusic.ui.screens.player.components.playerRecede
 import com.suvojeet.suvmusic.ui.components.VideoErrorDialog
@@ -925,26 +924,13 @@ fun BoxScope.OverlaysContent(
 
     // Modal Overlays (Queue, Lyrics, Related - only if NOT in expanded pane mode)
     if (!isExpanded) {
-        // Queue — YouTube-Music-style modal bottom sheet. Opens half-expanded and
-        // can be dragged to full height, where the full player header appears on top.
-        val queueVisible = activeOverlay is PlayerOverlay.Queue || (activeOverlay is PlayerOverlay.Actions && activeOverlay.fromQueue)
-        if (queueVisible) {
-            val queueSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
-            val isQueueExpanded by remember {
-                derivedStateOf { queueSheetState.targetValue == SheetValue.Expanded }
-            }
-            ModalBottomSheet(
-                onDismissRequest = { if (currentOverlay is PlayerOverlay.Queue) onOverlayChange(PlayerOverlay.None) },
-                sheetState = queueSheetState,
-                containerColor = if (isAppInDarkTheme) com.suvojeet.suvmusic.ui.theme.YtFlatBackground else Color.White,
-                contentWindowInsets = { WindowInsets(0) },
-                // Hide the top "pull" handle once fully expanded so the queue reads as a
-                // standalone screen; it reappears when partially expanded for dragging.
-                dragHandle = if (isQueueExpanded) null else ({ BottomSheetDefaults.DragHandle(color = (if (isAppInDarkTheme) Color.White else Color.Black).copy(alpha = 0.4f)) }),
-                scrimColor = Color.Black.copy(alpha = 0.4f),
-                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-                modifier = Modifier.fillMaxHeight()
-            ) {
+        // Queue — a full-screen view over the player's frosted backdrop, the same
+        // design as Related (it used to be a half-height flat bottom sheet).
+        AnimatedVisibility(
+            visible = activeOverlay is PlayerOverlay.Queue || (activeOverlay is PlayerOverlay.Actions && activeOverlay.fromQueue),
+            enter = slideInVertically { it },
+            exit = slideOutVertically { it }
+        ) {
                 ModernQueueView(
                     currentSong = song, queue = playerState.queue, upNextSongs = upNextSongs, selectedQueueIndices = selectedQueueIndices,
                     onToggleSelection = { playerViewModel.toggleQueueSelection(it) }, onSelectAll = { playerViewModel.selectAllQueueItems() }, onClearSelection = { playerViewModel.clearQueueSelection() },
@@ -962,20 +948,8 @@ fun BoxScope.OverlaysContent(
                     onAddToQueue = { playerViewModel.addToQueue(it) },
                     onClearQueue = actions.onClearQueue,
                     dominantColors = dominantColors, animatedBackgroundEnabled = animatedBackgroundEnabled, isDarkTheme = isAppInDarkTheme,
-                    modalMode = true,
-                    nowPlayingHeaderOverride = if (isQueueExpanded) {
-                        {
-                            QueuePlayerHeader(
-                                song = song, isPlaying = playerState.isPlaying,
-                                dominantColors = dominantColors,
-                                progressProvider = progressProvider,
-                                onPlayPause = actions.onPlayPause, onNext = actions.onNext, onPrevious = actions.onPrevious,
-                                isDarkTheme = isAppInDarkTheme
-                            )
-                        }
-                    } else null
+                    modalMode = false
                 )
-            }
         }
 
         // Lyrics View

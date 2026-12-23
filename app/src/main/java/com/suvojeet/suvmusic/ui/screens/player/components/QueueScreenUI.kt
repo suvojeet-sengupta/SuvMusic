@@ -112,18 +112,41 @@ fun ModernQueueView(
     val scope = rememberCoroutineScope()
     var showQueueMenu by remember { mutableStateOf(false) }
     
-    // Flat YouTube-Music-style queue: a single solid surface, no color-tint gradient.
-    // Explicit colors rather than MaterialTheme: the player can be pinned light while the
-    // app theme is dark (or vice versa), and the queue must follow the player.
-    val backgroundColor = if (isDarkTheme) com.suvojeet.suvmusic.ui.theme.YtFlatBackground else Color.White
+    // Same look as the Related screen: the player's frosted artwork backdrop, or a
+    // faint tint of the art's colour when there is no artwork. Explicit colors rather
+    // than MaterialTheme: the player can be pinned light while the app theme is dark.
+    val backgroundColor = if (isDarkTheme) Color.Black else MaterialTheme.colorScheme.surface
     val contentColor = if (isDarkTheme) Color.White else Color.Black
     val secondaryContentColor = contentColor.copy(alpha = 0.6f)
+    val glassArtwork = com.suvojeet.suvmusic.ui.components.glass.LocalGlassArtwork.current
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(backgroundColor)
     ) {
+        if (!glassArtwork?.artworkUrl.isNullOrBlank()) {
+            com.suvojeet.suvmusic.ui.components.glass.ArtworkBlurBackdrop(
+                artworkUrl = glassArtwork!!.artworkUrl,
+                isDarkTheme = isDarkTheme,
+                dominantColors = dominantColors,
+                modifier = Modifier.fillMaxSize(),
+                scrimAlpha = if (isDarkTheme) 0.72f else 0.60f
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            listOf(
+                                dominantColors.primary.copy(alpha = if (isDarkTheme) 0.15f else 0.1f),
+                                backgroundColor
+                            )
+                        )
+                    )
+            )
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -198,33 +221,25 @@ fun ModernQueueView(
                         }
                     }
                 } else {
-                    // "Playing from / Your queue" label (matches YouTube Music's queue).
+                    // Chevron + title, the same header as the Related screen.
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.weight(1f)
                     ) {
-                        // The modal sheet supplies its own drag handle + swipe-to-dismiss,
-                        // so the explicit close chevron is only needed off-sheet (tablet pane).
+                        // A modal sheet supplies its own drag handle + swipe-to-dismiss.
                         if (!modalMode) {
                             IconButton(onClick = onBack) {
                                 Icon(Icons.Default.KeyboardArrowDown, "Close", tint = contentColor, modifier = Modifier.size(32.dp))
                             }
-                            Spacer(modifier = Modifier.width(4.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
                         }
-                        Column {
-                            Text(
-                                "Playing from",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = secondaryContentColor
-                            )
-                            Text(
-                                "Your queue",
-                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                color = contentColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                        Text(
+                            "Queue",
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                            color = contentColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -323,12 +338,7 @@ fun ModernQueueView(
             ) {
                 if (hasHistory) {
                     item(key = "history_label", contentType = "label") {
-                        Text(
-                            text = "Previously played",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = historySecondaryColor,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
-                        )
+                        QueueSectionLabel("PREVIOUSLY PLAYED", historySecondaryColor)
                     }
                 }
 
@@ -359,6 +369,9 @@ fun ModernQueueView(
                     contentType = { _, _ -> "queue_item" }
                 ) { index, (song, _) ->
                     val isCurrentRow = index == currentIndex
+                    Column {
+                    if (isCurrentRow) QueueSectionLabel("NOW PLAYING", secondaryContentColor)
+                    if (index == currentIndex + 1) QueueSectionLabel("UP NEXT", secondaryContentColor)
                     val isHistoryRow = index < currentIndex
                     val latestIndex by androidx.compose.runtime.rememberUpdatedState(index)
                     val latestOnRemove by androidx.compose.runtime.rememberUpdatedState(onRemoveItems)
@@ -430,6 +443,7 @@ fun ModernQueueView(
                             secondaryContentColor = if (isHistoryRow) historySecondaryColor else secondaryContentColor
                         )
                     }
+                    }
                 }
 
                 if (isLoadingMore) {
@@ -442,6 +456,17 @@ fun ModernQueueView(
             }
         }
     }
+}
+
+/** Small caps section label, styled like the Related screen's "RECOMMENDATIONS". */
+@Composable
+private fun QueueSectionLabel(text: String, color: Color) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp, fontWeight = FontWeight.Bold),
+        color = color,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)
+    )
 }
 
 /** Mix chips above the queue: each one retunes the upcoming songs. */
@@ -589,7 +614,7 @@ private fun LazyItemScope.ModernQueueListItem(
         Box {
             AsyncImage(
                 model = song.thumbnailUrl, contentDescription = null,
-                modifier = Modifier.size(48.dp).clip(RoundedCornerShape(4.dp)), contentScale = ContentScale.Crop
+                modifier = Modifier.size(52.dp).clip(RoundedCornerShape(4.dp)), contentScale = ContentScale.Crop
             )
             if (isCurrent && isPlaying) {
                 Box(modifier = Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.4f), RoundedCornerShape(4.dp)), contentAlignment = Alignment.Center) {
@@ -609,7 +634,8 @@ private fun LazyItemScope.ModernQueueListItem(
                 text = song.artist,
                 style = MaterialTheme.typography.bodySmall,
                 color = secondaryContentColor,
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
         
@@ -617,9 +643,7 @@ private fun LazyItemScope.ModernQueueListItem(
             Box(
                 modifier = Modifier
                     .padding(horizontal = 4.dp)
-                    .size(32.dp, 24.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(secondaryContentColor.copy(alpha = if (isDarkTheme) 0.15f else 0.25f))
+                    .size(36.dp, 40.dp)
                     .pointerInput(Unit) {
                         detectDragGestures(
                             onDragStart = {
