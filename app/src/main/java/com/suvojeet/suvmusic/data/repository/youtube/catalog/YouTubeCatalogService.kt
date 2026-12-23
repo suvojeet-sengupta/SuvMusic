@@ -26,12 +26,16 @@ class YouTubeCatalogService @Inject constructor(
 
     suspend fun getArtist(browseId: String): Artist? = withContext(Dispatchers.IO) {
         try {
-            val artist = parser.parseArtist(apiClient.fetchInternalApi(browseId), browseId)
+            // Artist pages are public. fetchInternalApi returns an empty body without a
+            // session, which made every artist page fail for logged-out users; sign the
+            // request when there is a session and go anonymous otherwise (as getAlbum does).
+            val artist = parser.parseArtist(apiClient.fetchBrowseSignedIfAvailable(browseId), browseId)
             // A locally-followed artist stays followed even when YouTube says otherwise
             // (following works offline and without an account).
             val isLocallySubscribed = libraryRepository.isArtistSaved(browseId).first()
             artist.copy(isSubscribed = artist.isSubscribed || isLocallySubscribed)
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             e.printStackTrace()
             null
         }
@@ -91,8 +95,9 @@ class YouTubeCatalogService @Inject constructor(
 
     suspend fun getArtistRadioId(artistId: String): String? = withContext(Dispatchers.IO) {
         try {
-            parser.parseArtistRadioId(apiClient.fetchInternalApi(artistId))
+            parser.parseArtistRadioId(apiClient.fetchBrowseSignedIfAvailable(artistId))
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             e.printStackTrace()
             null
         }

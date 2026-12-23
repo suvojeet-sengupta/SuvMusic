@@ -335,7 +335,11 @@ class YouTubeContentParser @Inject constructor(
             ?.optJSONObject("subscribeButtonRenderer")
         val subscribers = json.getRunText(subscriptionButton?.optJSONObject("subscriberCountText"))
         val isSubscribed = subscriptionButton?.optBoolean("subscribed") ?: false
-        val channelId = subscriptionButton?.optString("channelId") ?: artistId
+        val channelId = subscriptionButton?.optString("channelId")?.takeIf { it.isNotBlank() } ?: artistId
+        // "6.66M monthly audience" — the real listener figure, shown next to subscribers.
+        val monthlyAudience = json.getRunText(header?.optJSONObject("monthlyListenerCount"))
+            ?.takeIf { it.isNotBlank() }
+        var songsBrowseId: String? = null
 
         val songs = mutableListOf<Song>()
         val albums = mutableListOf<Album>()
@@ -360,6 +364,7 @@ class YouTubeContentParser @Inject constructor(
             when {
                 title?.contains("Songs", ignoreCase = true) == true ||
                     title?.contains("Top songs", ignoreCase = true) == true -> {
+                    if (songsBrowseId == null) songsBrowseId = shelfSeeAllBrowseId(section)
                     for (i in 0 until contents.length()) {
                         val item = contents.optJSONObject(i)
                             ?.optJSONObject("musicResponsiveListItemRenderer") ?: continue
@@ -395,7 +400,8 @@ class YouTubeContentParser @Inject constructor(
                 title?.contains("Fans might also like", ignoreCase = true) == true ||
                     title?.contains("Related", ignoreCase = true) == true ->
                     parseRelatedArtists(contents, relatedArtists)
-                title?.contains("Featured on", ignoreCase = true) == true ->
+                title?.contains("Featured on", ignoreCase = true) == true ||
+                    title?.contains("Playlists", ignoreCase = true) == true ->
                     parseFeaturedPlaylists(contents, featuredPlaylists)
             }
         }
@@ -413,8 +419,26 @@ class YouTubeContentParser @Inject constructor(
             channelId = channelId,
             videos = videos,
             relatedArtists = relatedArtists,
-            featuredPlaylists = featuredPlaylists
+            featuredPlaylists = featuredPlaylists.distinctBy { it.id },
+            views = monthlyAudience,
+            songsBrowseId = songsBrowseId
         )
+    }
+
+    /** The playlist a shelf's title or "See all" button opens, if it has one. */
+    private fun shelfSeeAllBrowseId(section: JSONObject): String? {
+        val candidates = listOf(
+            section.optJSONObject("title")?.optJSONArray("runs")?.optJSONObject(0)
+                ?.optJSONObject("navigationEndpoint"),
+            section.optJSONObject("bottomEndpoint"),
+            section.optJSONObject("header")?.optJSONObject("musicCarouselShelfBasicHeaderRenderer")
+                ?.optJSONObject("title")?.optJSONArray("runs")?.optJSONObject(0)
+                ?.optJSONObject("navigationEndpoint")
+        )
+        return candidates.firstNotNullOfOrNull { endpoint ->
+            endpoint?.optJSONObject("browseEndpoint")?.optString("browseId")
+                ?.takeIf { it.startsWith("VL") || it.startsWith("PL") || it.startsWith("OLAK") }
+        }
     }
 
     fun parseArtistRadioId(response: String): String? = try {

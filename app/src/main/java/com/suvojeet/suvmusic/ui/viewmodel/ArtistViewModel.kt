@@ -106,7 +106,8 @@ class ArtistViewModel @Inject constructor(
             _uiState.update { it.copy(isLoading = true, error = null) }
             try {
                 // Heuristic to determine source
-                val isYouTubeId = artistId.startsWith("UC") || artistId.startsWith("FE") || artistId.startsWith("VL")
+                val isYouTubeId = artistId.startsWith("UC") || artistId.startsWith("FE") ||
+                    artistId.startsWith("VL") || artistId.startsWith("MPLA")
                 val isLocalId = artistId.toLongOrNull() != null
                 
                 val isRemoteSource = sessionManager.getMusicSource() == MusicSource.REMOTE
@@ -136,12 +137,9 @@ class ArtistViewModel @Inject constructor(
                         )
                     }
                 } else {
-                    // Determine error type based on session state
-                    val errorType = if (!sessionManager.isLoggedIn() && isYouTubeId) {
-                        ArtistError.AUTH_REQUIRED
-                    } else {
-                        ArtistError.NETWORK
-                    }
+                    // Artist pages load without an account now, so a failure here is a
+                    // network/server problem — never tell logged-out users it's restricted.
+                    val errorType = ArtistError.NETWORK
 
                     _uiState.update {
                         it.copy(

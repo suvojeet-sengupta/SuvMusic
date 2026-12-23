@@ -1,6 +1,8 @@
 package com.suvojeet.suvmusic.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -73,6 +75,7 @@ fun ArtistScreen(
     viewModel: ArtistViewModel = koinViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val context = LocalContext.current
     val scrollState = rememberLazyListState()
     val isDark = isSystemInDarkTheme()
     
@@ -160,8 +163,10 @@ fun ArtistScreen(
                     // Content Sections
                     
                     // Latest Release
+                    // year holds subtitle text ("Single • 2026"), so compare the parsed year —
+                    // a string compare picked whichever subtitle sorted last alphabetically.
                     val latestRelease = (currentArtist.albums + currentArtist.singles)
-                         .maxByOrNull { it.year ?: "0" }
+                         .maxByOrNull { releaseYearOf(it) }
                     if (latestRelease != null) {
                         item {
                             Spacer(modifier = Modifier.height(20.dp))
@@ -179,7 +184,25 @@ fun ArtistScreen(
                     if (currentArtist.songs.isNotEmpty()) {
                         item {
                             Spacer(modifier = Modifier.height(32.dp))
-                            SectionHeader(title = stringResource(R.string.header_top_songs), dominantColors = dominantColors)
+                            val songsBrowseId = currentArtist.songsBrowseId
+                            SectionHeader(
+                                title = stringResource(R.string.header_top_songs),
+                                dominantColors = dominantColors,
+                                showSeeAll = songsBrowseId != null,
+                                onSeeAllClick = {
+                                    if (songsBrowseId != null) {
+                                        onPlaylistClick(
+                                            Playlist(
+                                                id = songsBrowseId,
+                                                title = "${currentArtist.name} · ${context.getString(R.string.header_top_songs)}",
+                                                author = currentArtist.name,
+                                                thumbnailUrl = currentArtist.thumbnailUrl,
+                                                songs = emptyList()
+                                            )
+                                        )
+                                    }
+                                }
+                            )
                             Spacer(modifier = Modifier.height(8.dp))
                         }
                         
@@ -342,16 +365,9 @@ fun ArtistScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .background(surfaceColor.copy(alpha = 0.97f * headerAlpha))
+                        .statusBarsPadding()
                         .height(84.dp)
-                        .graphicsLayer { alpha = headerAlpha }
-                        .blur(radius = 20.dp * headerAlpha)
-                        .background(
-                            lerp(
-                                Color.Transparent,
-                                surfaceColor.copy(alpha = 0.85f),
-                                headerAlpha
-                            )
-                        )
                 )
 
                 Row(
@@ -440,186 +456,181 @@ fun ImmersiveArtistHeader(
     onStartRadio: () -> Unit
 ) {
     val context = LocalContext.current
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(420.dp)
-    ) {
-        val highResThumbnail = ImageUtils.getHighResThumbnailUrl(artist.thumbnailUrl, size = 1200)
+    val background = MaterialTheme.colorScheme.background
+    val onBackground = MaterialTheme.colorScheme.onBackground
 
-        // Background Image
-        AsyncImage(
-            model = ImageRequest.Builder(context)
-                .data(highResThumbnail)
-                .crossfade(true)
-                .build(),
-            contentDescription = null,
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop
-        )
-
-        // Standardized Gradient Overlay
+    Column(modifier = Modifier.fillMaxWidth()) {
         Box(
             modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            dominantColors.primary.copy(alpha = 0.2f),
-                            dominantColors.primary.copy(alpha = 0.8f),
-                            MaterialTheme.colorScheme.background
-                        ),
-                        startY = 100f
-                    )
-                )
-        )
-
-        // Artist Info & Actions
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(horizontal = 24.dp, vertical = 24.dp)
                 .fillMaxWidth()
+                .height(400.dp)
         ) {
-            
-            if (artist.subscribers != null) {
-                 Surface(
-                     shape = PillShape,
-                     color = dominantColors.accent.copy(alpha = 0.2f),
-                     modifier = Modifier.padding(bottom = 8.dp)
-                 ) {
-                     Row(
-                         verticalAlignment = Alignment.CenterVertically,
-                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                     ) {
-                         Icon(
-                             imageVector = Icons.Default.Verified,
-                             contentDescription = null,
-                             tint = dominantColors.accent,
-                             modifier = Modifier.size(14.dp)
-                         )
-                         Spacer(modifier = Modifier.width(6.dp))
-                         Text(
-                             text = "OFFICIAL ARTIST",
-                             style = MaterialTheme.typography.labelSmall,
-                             color = Color.White.copy(alpha = 0.9f),
-                             fontWeight = FontWeight.ExtraBold,
-                             letterSpacing = 1.sp
-                         )
-                     }
-                 }
-            }
-
-            Text(
-                text = artist.name,
-                style = MaterialTheme.typography.headlineLarge.copy(
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = (-1.5).sp,
-                    lineHeight = 44.sp
-                ),
-                color = Color.White,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+            AsyncImage(
+                model = ImageRequest.Builder(context)
+                    .data(ImageUtils.getHighResThumbnailUrl(artist.thumbnailUrl, size = 1200))
+                    .crossfade(true)
+                    .build(),
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
             )
 
-            if (artist.subscribers != null) {
+            // Fade the photo into the page background. Text below uses onBackground, so
+            // it stays readable in light AND dark theme (white text on a light fade was
+            // unreadable before).
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Black.copy(alpha = 0.25f),
+                            0.3f to Color.Transparent,
+                            0.6f to dominantColors.primary.copy(alpha = 0.15f),
+                            0.82f to background.copy(alpha = 0.85f),
+                            1f to background
+                        )
+                    )
+            )
+
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(horizontal = 24.dp)
+                    .padding(bottom = 4.dp)
+                    .fillMaxWidth()
+            ) {
                 Text(
-                    text = "${artist.subscribers} listeners",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = Color.White.copy(alpha = 0.7f),
-                    modifier = Modifier.padding(top = 4.dp)
+                    text = artist.name,
+                    style = MaterialTheme.typography.headlineLarge.copy(
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = (-1.5).sp,
+                        lineHeight = 44.sp
+                    ),
+                    color = onBackground,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                val stats = listOfNotNull(
+                    artist.subscribers?.let { formatSubscribers(it) },
+                    artist.views
+                )
+                if (stats.isNotEmpty()) {
+                    Text(
+                        text = stats.joinToString("  •  "),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = onBackground.copy(alpha = 0.7f),
+                        modifier = Modifier.padding(top = 4.dp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        // Actions sit on the page background with theme colours, so they're always visible.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .padding(top = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            BounceButton(
+                onClick = onPlayAll,
+                size = 56.dp,
+                shape = CircleShape,
+                modifier = Modifier.background(dominantColors.accent, CircleShape)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.PlayArrow,
+                    contentDescription = stringResource(R.string.action_play),
+                    tint = if (dominantColors.accent.luminance() > 0.5f) Color.Black else Color.White,
+                    modifier = Modifier.size(32.dp)
                 )
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
-
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                modifier = Modifier
+                    .height(48.dp)
+                    .clip(PillShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                BounceButton(
-                    onClick = onPlayAll,
-                    size = 56.dp,
-                    shape = CircleShape,
-                    modifier = Modifier.background(dominantColors.accent, CircleShape)
-                ) {
+                IconButton(onClick = onShuffle, modifier = Modifier.padding(horizontal = 4.dp)) {
                     Icon(
-                        imageVector = Icons.Default.PlayArrow,
-                        contentDescription = stringResource(R.string.action_play),
-                        tint = if (dominantColors.accent.luminance() > 0.5f) Color.Black else Color.White,
-                        modifier = Modifier.size(32.dp)
+                        imageVector = Icons.Default.Shuffle,
+                        contentDescription = stringResource(R.string.action_shuffle),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
-                
-                Row(
-                    modifier = Modifier
-                        .height(48.dp)
-                        .clip(PillShape)
-                        .background(Color.White.copy(alpha = 0.15f)),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(
-                        onClick = onShuffle,
-                        modifier = Modifier.padding(horizontal = 4.dp)
-                    ) {
-                        Icon(
-                             imageVector = Icons.Default.Shuffle,
-                             contentDescription = stringResource(R.string.action_shuffle),
-                             tint = Color.White,
-                             modifier = Modifier.size(22.dp)
-                        )
-                    }
-                    
-                    VerticalDivider(
-                        modifier = Modifier.height(24.dp).width(1.dp),
-                        color = Color.White.copy(alpha = 0.2f)
+                VerticalDivider(
+                    modifier = Modifier.height(24.dp).width(1.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant
+                )
+                IconButton(onClick = onStartRadio, modifier = Modifier.padding(horizontal = 4.dp)) {
+                    Icon(
+                        imageVector = Icons.Default.Radio,
+                        contentDescription = stringResource(R.string.action_start_radio),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(22.dp)
                     )
-
-                    IconButton(
-                        onClick = onStartRadio,
-                        modifier = Modifier.padding(horizontal = 4.dp)
-                    ) {
-                         Icon(
-                             imageVector = Icons.Default.Radio,
-                             contentDescription = stringResource(R.string.action_start_radio),
-                             tint = Color.White,
-                             modifier = Modifier.size(22.dp)
-                         )
-                    }
                 }
+            }
 
-                // Subscribe/Follow is a YouTube-only feature; hide it for RemoteAudio artists.
-                if (artist.id.startsWith("UC") || artist.id.startsWith("FE")) {
+            // Follow works for YouTube artists with or without an account (saved locally).
+            if (artist.id.startsWith("UC") || artist.id.startsWith("FE")) {
+                val followLabel = if (isSubscribed) stringResource(R.string.action_following) else stringResource(R.string.action_follow)
+                if (isSubscribed) {
+                    OutlinedButton(
+                        onClick = onSubscribe,
+                        shape = PillShape,
+                        modifier = Modifier.height(48.dp).weight(1f)
+                    ) {
+                        FollowButtonContent(isSubscribing, followLabel, MaterialTheme.colorScheme.onSurface)
+                    }
+                } else {
                     Button(
                         onClick = onSubscribe,
                         shape = PillShape,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isSubscribed) Color.White.copy(alpha = 0.2f) else Color.White,
-                            contentColor = if (isSubscribed) Color.White else Color.Black
+                            containerColor = MaterialTheme.colorScheme.onSurface,
+                            contentColor = MaterialTheme.colorScheme.surface
                         ),
                         modifier = Modifier.height(48.dp).weight(1f)
                     ) {
-                        if (isSubscribing) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                color = if (isSubscribed) Color.White else Color.Black,
-                                strokeWidth = 2.dp
-                            )
-                        } else {
-                            Text(
-                                text = if (isSubscribed) stringResource(R.string.action_following).uppercase() else stringResource(R.string.action_follow).uppercase(),
-                                fontWeight = FontWeight.ExtraBold,
-                                style = MaterialTheme.typography.labelLarge,
-                                letterSpacing = 1.sp
-                            )
-                        }
+                        FollowButtonContent(isSubscribing, followLabel, MaterialTheme.colorScheme.surface)
                     }
                 }
             }
         }
     }
 }
+
+@Composable
+private fun FollowButtonContent(isLoading: Boolean, label: String, color: Color) {
+    if (isLoading) {
+        CircularProgressIndicator(modifier = Modifier.size(18.dp), color = color, strokeWidth = 2.dp)
+    } else {
+        Text(
+            text = label.uppercase(),
+            fontWeight = FontWeight.ExtraBold,
+            style = MaterialTheme.typography.labelLarge,
+            letterSpacing = 1.sp,
+            maxLines = 1
+        )
+    }
+}
+
+/** YouTube sends "6.66M" or "6.66M subscribers"; always show it labelled as subscribers. */
+private fun formatSubscribers(raw: String): String =
+    if (raw.contains("subscriber", ignoreCase = true)) raw else "$raw subscribers"
+
+/** Four-digit year out of an album subtitle like "Single • 2026" or "2024". */
+private fun releaseYearOf(album: Album): Int =
+    album.year?.let { Regex("\\b(19|20)\\d{2}\\b").find(it)?.value?.toIntOrNull() } ?: 0
 
 @Composable
 fun LatestReleaseSection(
@@ -675,8 +686,14 @@ fun LatestReleaseSection(
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = buildString {
-                            append(if (isSingle) "Single" else "Album")
-                            if (album.year != null) append(" • ${album.year}")
+                            val type = if (isSingle) "Single" else "Album"
+                            val sub = album.year.orEmpty()
+                            // Singles' subtitles already start with their type.
+                            if (sub.contains("•")) append(sub)
+                            else {
+                                append(type)
+                                if (sub.isNotBlank()) append(" • $sub")
+                            }
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -759,13 +776,16 @@ fun TopSongRow(
                 )
             }
             
-            Text(
-                text = formatDuration(song.duration),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 8.dp),
-                fontWeight = FontWeight.Medium
-            )
+            // Artist "Top songs" rows carry no length; don't print a "--:--" placeholder.
+            if (song.duration > 0) {
+                Text(
+                    text = formatDuration(song.duration),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 8.dp),
+                    fontWeight = FontWeight.Medium
+                )
+            }
             
             IconButton(
                 onClick = { /* More options */ },
@@ -963,74 +983,89 @@ fun AboutArtistCard(
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
-     Surface(
-         modifier = Modifier
-             .fillMaxWidth()
-             .padding(horizontal = 20.dp)
-             .height(300.dp)
-             .bounceClick(onClick = onClick)
-             .dpadFocusable(onClick = onClick, shape = SquircleShape),
-         shape = SquircleShape,
-         tonalElevation = 4.dp
-     ) {
-         Box {
-             AsyncImage(
-                 model = ImageRequest.Builder(context)
-                     .data(ImageUtils.getHighResThumbnailUrl(artist.thumbnailUrl, size = 800))
-                     .crossfade(true)
-                     .build(),
-                 contentDescription = null,
-                 modifier = Modifier.fillMaxSize(),
-                 contentScale = ContentScale.Crop
-             )
-             
-             Box(
-                 modifier = Modifier
-                     .fillMaxSize()
-                     .background(
-                         Brush.verticalGradient(
-                             colors = listOf(
-                                 Color.Transparent,
-                                 Color.Black.copy(alpha = 0.4f),
-                                 Color.Black.copy(alpha = 0.9f)
-                             ),
-                             startY = 100f
-                         )
-                     )
-             )
-             
-             Column(
-                 modifier = Modifier
-                     .align(Alignment.BottomStart)
-                     .padding(24.dp)
-             ) {
-                 Surface(
-                     color = dominantColors.accent,
-                     shape = PillShape,
-                     modifier = Modifier.padding(bottom = 8.dp)
-                 ) {
-                     Text(
-                         text = "${artist.views ?: "Millions"} Monthly Listeners".uppercase(),
-                         style = MaterialTheme.typography.labelSmall,
-                         fontWeight = FontWeight.Black,
-                         color = if (dominantColors.accent.luminance() > 0.5f) Color.Black else Color.White,
-                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                         letterSpacing = 1.sp
-                     )
-                 }
-                 
-                 Text(
-                     text = artist.description ?: "Biography currently unavailable.",
-                     style = MaterialTheme.typography.bodyMedium,
-                     color = Color.White.copy(alpha = 0.9f),
-                     maxLines = 3,
-                     overflow = TextOverflow.Ellipsis,
-                     lineHeight = 22.sp,
-                     fontWeight = FontWeight.Medium
-                 )
-             }
-         }
-     }
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val toggle = { expanded = !expanded; onClick() }
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+            .heightIn(min = 300.dp)
+            .animateContentSize()
+            .bounceClick(onClick = toggle)
+            .dpadFocusable(onClick = toggle, shape = SquircleShape),
+        shape = SquircleShape,
+        tonalElevation = 4.dp
+    ) {
+        Box {
+            AsyncImage(
+                model = ImageRequest.Builder(context)
+                    .data(ImageUtils.getHighResThumbnailUrl(artist.thumbnailUrl, size = 800))
+                    .crossfade(true)
+                    .build(),
+                contentDescription = null,
+                modifier = Modifier.matchParentSize(),
+                contentScale = ContentScale.Crop
+            )
+
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color.Black.copy(alpha = if (expanded) 0.75f else 0.4f),
+                                Color.Black.copy(alpha = 0.9f)
+                            ),
+                            startY = 100f
+                        )
+                    )
+            )
+
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 24.dp, end = 24.dp, bottom = 24.dp, top = 140.dp)
+            ) {
+                // Only real figures — this used to fall back to a made-up "Millions".
+                val stat = artist.views ?: artist.subscribers?.let { formatSubscribers(it) }
+                if (stat != null) {
+                    Surface(
+                        color = dominantColors.accent,
+                        shape = PillShape,
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    ) {
+                        Text(
+                            text = stat.uppercase(),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Black,
+                            color = if (dominantColors.accent.luminance() > 0.5f) Color.Black else Color.White,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            letterSpacing = 1.sp
+                        )
+                    }
+                }
+
+                Text(
+                    text = artist.description ?: "Biography currently unavailable.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.White.copy(alpha = 0.9f),
+                    maxLines = if (expanded) Int.MAX_VALUE else 3,
+                    overflow = TextOverflow.Ellipsis,
+                    lineHeight = 22.sp,
+                    fontWeight = FontWeight.Medium
+                )
+
+                Text(
+                    text = if (expanded) "Show less" else "Read more",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+            }
+        }
+    }
 }
 
 
@@ -1046,7 +1081,7 @@ fun SectionHeader(
             .fillMaxWidth()
             .padding(horizontal = 20.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.Bottom
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = title.uppercase(),

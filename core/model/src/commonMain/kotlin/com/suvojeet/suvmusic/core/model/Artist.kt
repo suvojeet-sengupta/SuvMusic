@@ -14,7 +14,9 @@ data class Artist(
     val views: String? = null,
     val videos: List<Song> = emptyList(),
     val relatedArtists: List<ArtistPreview> = emptyList(),
-    val featuredPlaylists: List<Playlist> = emptyList()
+    val featuredPlaylists: List<Playlist> = emptyList(),
+    /** Playlist behind the "Top songs" shelf's "See all" (e.g. VLOLAK…); null when absent. */
+    val songsBrowseId: String? = null
 )
 
 data class ArtistPreview(
