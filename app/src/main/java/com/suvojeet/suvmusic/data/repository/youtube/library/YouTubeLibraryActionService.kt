@@ -86,22 +86,55 @@ class YouTubeLibraryActionService @Inject constructor(
         if (!sessionManager.isLoggedIn()) return@withContext
 
         try {
-            val combined = (fetchYouTubeMusicHistory() + fetchYouTubeHistory(musicOnly = true))
-                .distinctBy { it.id }
-
-            combined.forEach { song ->
-                // Recorded as fully played: these are songs the user already chose to hear,
-                // so they should read as strong affinity rather than skips.
-                listeningHistoryRepository.recordPlay(
-                    song = song,
-                    durationListenedMs = song.duration,
-                    wasSkipped = false
-                )
-            }
-
-            android.util.Log.d(TAG, "Synced ${combined.size} songs from YouTube history")
+            // Only YouTube Music history: plain YouTube history is mostly vlogs and mixes.
+            // Each song keeps the date of the section it was listed under ("Today",
+            // "Last week", "December 2025"…). This used to call recordPlay() for every
+            // song, stamping all of them "now" — the whole history then read
+            // "Today • <sync time>" and every re-login added another fake play.
+            val response = apiClient.fetchInternalApi("FEmusic_history")
+            if (response.isEmpty()) return@withContext
+            val plays = parseDatedHistory(response, System.currentTimeMillis())
+            val imported = listeningHistoryRepository.importExternalPlays(plays)
+            android.util.Log.d(TAG, "History sync: ${plays.size} songs from YouTube Music, $imported new")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             android.util.Log.e(TAG, "Failed to sync history", e)
+        }
+    }
+
+    /** History songs paired with an approximate play time taken from their section header. */
+    internal fun parseDatedHistory(response: String, now: Long): List<Pair<Song, Long>> {
+        val shelves = mutableListOf<JSONObject>()
+        collectObjects(JSONObject(response), "musicShelfRenderer", shelves)
+        val seen = HashSet<String>()
+        val out = ArrayList<Pair<Song, Long>>()
+        for (shelf in shelves) {
+            val label = shelf.optJSONObject("title")?.optJSONArray("runs")
+                ?.let { runs -> (0 until runs.length()).joinToString("") { runs.optJSONObject(it)?.optString("text").orEmpty() } }
+            val base = HistoryDates.estimate(label, now)
+            // parseLikedSongs skips two-row cards (albums/playlists), so only real tracks land.
+            parser.parseLikedSongs(shelf.toString()).forEachIndexed { i, song ->
+                // Keep YouTube's newest-first order inside a section.
+                if (seen.add(song.id)) out += song to (base - i * 60_000L)
+            }
+        }
+        if (out.isEmpty()) {
+            val base = HistoryDates.estimate(null, now)
+            parser.parseLikedSongs(response).forEachIndexed { i, song ->
+                if (seen.add(song.id)) out += song to (base - i * 60_000L)
+            }
+        }
+        return out
+    }
+
+    private fun collectObjects(node: Any?, key: String, out: MutableList<JSONObject>) {
+        when (node) {
+            is JSONObject -> {
+                node.optJSONObject(key)?.let { out += it }
+                node.keys().forEach { collectObjects(node.opt(it), key, out) }
+            }
+            is org.json.JSONArray -> for (i in 0 until node.length()) collectObjects(node.opt(i), key, out)
         }
     }
 
@@ -124,8 +157,8 @@ class YouTubeLibraryActionService @Inject constructor(
                 song.artist.contains("VEVO", ignoreCase = true) ||
                 song.artist.contains("Music", ignoreCase = true) ||
                 song.title.contains("Music Video", ignoreCase = true) ||
-                song.title.contains("Official Video", ignoreCase = true) ||
-                song.duration > 0
+                song.title.contains("Official Video", ignoreCase = true)
+            // (A trailing "|| duration > 0" here let every video through.)
         }
     }
 

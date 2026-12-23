@@ -112,6 +112,65 @@ class ListeningHistoryRepository @Inject constructor(
     }
     
     /**
+     * Imports plays that happened outside the app (YouTube Music history) at the times
+     * given. Songs already in local history are left alone — the app reports its own plays
+     * to YouTube, so they'd otherwise come back as duplicates — and nothing is counted
+     * towards listening stats/streaks, which only reflect listening in this app.
+     *
+     * @return how many songs were added.
+     */
+    suspend fun importExternalPlays(plays: List<Pair<Song, Long>>): Int {
+        if (sessionManager.isIncognitoModeEnabled()) return 0
+        var imported = 0
+        for ((song, playedAt) in plays) {
+            if (listeningHistoryDao.getHistoryForSong(song.id) != null) continue
+            val source = when (song.source) {
+                com.suvojeet.suvmusic.core.model.SongSource.YOUTUBE,
+                com.suvojeet.suvmusic.core.model.SongSource.YOUTUBE_MUSIC -> "YOUTUBE"
+                com.suvojeet.suvmusic.core.model.SongSource.REMOTE -> "REMOTE"
+                com.suvojeet.suvmusic.core.model.SongSource.LOCAL -> "LOCAL"
+                com.suvojeet.suvmusic.core.model.SongSource.DOWNLOADED -> "DOWNLOADED"
+            }
+            listeningHistoryDao.upsert(
+                ListeningHistory(
+                    songId = song.id,
+                    songTitle = song.title,
+                    artist = song.artist,
+                    thumbnailUrl = song.thumbnailUrl,
+                    playCount = 1,
+                    totalDurationMs = song.duration,
+                    lastPlayed = playedAt,
+                    firstPlayed = playedAt,
+                    skipCount = 0,
+                    completionRate = if (song.duration > 0) 100f else 0f,
+                    isLiked = false,
+                    artistId = song.artistId,
+                    source = source,
+                    album = song.album,
+                    duration = song.duration,
+                    localUri = song.localUri,
+                    releaseDate = song.releaseDate
+                )
+            )
+            playEventDao.insert(
+                PlayEvent(
+                    songId = song.id,
+                    songTitle = song.title,
+                    artist = song.artist,
+                    album = song.album,
+                    thumbnailUrl = song.thumbnailUrl,
+                    source = source,
+                    playedAt = playedAt,
+                    listenedMs = song.duration,
+                    skipped = false
+                )
+            )
+            imported++
+        }
+        return imported
+    }
+
+    /**
      * Mark a song as liked. No-op if the song has no history entry yet —
      * use [markSongAsLiked] when the caller wants the like to be persisted
      * for songs that haven't been played (e.g. liking from the queue/search).

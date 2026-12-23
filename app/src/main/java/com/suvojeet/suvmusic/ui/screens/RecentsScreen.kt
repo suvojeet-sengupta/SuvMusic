@@ -67,7 +67,8 @@ fun RecentsScreen(
     var showSongMenu by remember { mutableStateOf(false) }
     var selectedSong: Song? by remember { mutableStateOf(null) }
     
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
+    // Compact bar: the large collapsing title left a big empty gap above the list.
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
     val haptic = LocalHapticFeedback.current
     
     val allGroups = groups.orEmpty()
@@ -131,7 +132,7 @@ fun RecentsScreen(
                     )
                 )
             } else {
-                LargeTopAppBar(
+                TopAppBar(
                     title = { Text(text = "History", fontWeight = FontWeight.Bold) },
                     navigationIcon = {
                         IconButton(onClick = onBack) {
@@ -139,11 +140,20 @@ fun RecentsScreen(
                         }
                     },
                     actions = {
-                        // Incognito Mode Toggle
-                        IconButton(onClick = { viewModel.setIncognitoMode(!incognitoModeEnabled) }) {
+                        // Pause/resume saving history (incognito). A bare eye icon didn't say
+                        // what it did, so use the history-off icon and confirm with a toast.
+                        IconButton(onClick = {
+                            val enable = !incognitoModeEnabled
+                            viewModel.setIncognitoMode(enable)
+                            android.widget.Toast.makeText(
+                                context,
+                                if (enable) "History paused — plays won't be saved" else "History is being saved again",
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        }) {
                             Icon(
-                                imageVector = if (incognitoModeEnabled) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                contentDescription = "Incognito Mode",
+                                imageVector = Icons.Default.HistoryToggleOff,
+                                contentDescription = if (incognitoModeEnabled) "Resume history" else "Pause history",
                                 tint = if (incognitoModeEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -232,6 +242,40 @@ fun RecentsScreen(
                 }
             } else {
                 LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 120.dp)) {
+                    if (!isSelectionMode) {
+                        item(key = "actions") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                FilledTonalButton(
+                                    onClick = { if (queue.isNotEmpty()) onSongClick(queue, 0) },
+                                    shape = CircleShape
+                                ) {
+                                    Icon(Icons.Default.PlayArrow, null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Play all")
+                                }
+                                OutlinedButton(
+                                    onClick = { if (queue.isNotEmpty()) onSongClick(queue.shuffled(), 0) },
+                                    shape = CircleShape
+                                ) {
+                                    Icon(Icons.Default.Shuffle, null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Shuffle")
+                                }
+                                Spacer(Modifier.weight(1f))
+                                Text(
+                                    text = if (queue.size == 1) "1 song" else "${queue.size} songs",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
                     filteredGroups.forEach { group ->
                         stickyHeader(key = "header_${group.label}") {
                             Surface(
@@ -375,19 +419,29 @@ private fun HistoryRow(
                 overflow = TextOverflow.Ellipsis,
                 color = MaterialTheme.colorScheme.onSurface
             )
-            val meta = buildString {
-                append(entry.song.artist)
-                append(" \u2022 ")
-                append(timeLabel)
-                if (entry.plays > 1) append(" \u2022 ${entry.plays} plays")
+            // Only the artist may be cut short — the time and play count used to vanish
+            // entirely behind long artist lists ("Arijit Singh, Tanishk Bagchi & Manoj…").
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = entry.song.artist,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Text(
+                    text = buildString {
+                        append(" \u2022 ")
+                        append(timeLabel)
+                        if (entry.plays > 1) append(" \u2022 ${entry.plays} plays")
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    softWrap = false,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
-            Text(
-                text = meta,
-                style = MaterialTheme.typography.bodySmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
 
         if (!isSelectionMode) {
