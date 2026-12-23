@@ -510,7 +510,13 @@ class MusicPlayerService : MediaLibraryService() {
                 override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                     super.onPlayerError(error)
                     android.util.Log.e("MusicPlayerService", "Playback error: ${error.message}", error)
-                    
+
+                    // The app's MusicPlayer is connected and runs its own recovery
+                    // (re-resolve, backoff, wait-for-network, bounded skip). Acting here
+                    // too meant the 2 s skip below fired mid-recovery and threw away a
+                    // song that was about to resume. Only step in when nobody else will.
+                    if (com.suvojeet.suvmusic.player.PlaybackErrorCoordinator.appRecoveryActive) return
+
                     // Recovery for AudioSink issues (common on Bluetooth switches)
                     // Check if the error is related to audio track initialization or sink issues
                     val isAudioSinkError = error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED ||

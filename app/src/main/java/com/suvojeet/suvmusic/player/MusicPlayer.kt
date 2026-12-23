@@ -39,6 +39,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -165,6 +166,10 @@ class MusicPlayer @Inject constructor(
 
     /** How long a fresh resolve waits for the HQ answer before starting from YouTube. */
     private val HQ_RACE_GRACE_MS = 2_000L
+    // Errors further apart than this on the same song start a fresh retry budget.
+    private val ERROR_RETRY_WINDOW_MS = 60_000L
+    // How long error recovery waits for the network to return before giving up.
+    private val NETWORK_WAIT_TIMEOUT_MS = 30_000L
     private val hqFallbackReason = android.util.LruCache<String, HqFallbackReason>(200)
     // Song ids we've already shown an HQ-fallback notice for, so a single song never
     // spams the snackbar across preload + transition + replays. Cleared on a new queue.
@@ -385,6 +390,10 @@ class MusicPlayer @Inject constructor(
     // Error recovery retry tracking to prevent infinite loops
     private var errorRetryCount = 0
     private var errorRetrySongId: String? = null
+    private var lastErrorWallTime = 0L
+    // The single in-flight error-recovery coroutine. Tracked so a second error (or a
+    // user skip) cancels the stale attempt instead of racing it on replaceMediaItem().
+    private var errorRecoveryJob: Job? = null
     
     // Configurable Preloading
     private var nextSongPreloadingEnabled = true
@@ -787,6 +796,7 @@ class MusicPlayer @Inject constructor(
             try {
                 mediaController = controllerFuture?.get()
                 mediaController?.addListener(playerListener)
+                PlaybackErrorCoordinator.appRecoveryActive = mediaController != null
                 
                 // Restore state if player has media
                 if (mediaController?.mediaItemCount ?: 0 > 0) {
@@ -1022,9 +1032,14 @@ class MusicPlayer @Inject constructor(
                     queueSong?.let { accurateQueue.add(it) }
                 }
                 
-                // Reset error retry state on successful transition
-                errorRetryCount = 0
-                errorRetrySongId = null
+                // Reset error retry state only when we actually moved to a different
+                // song. Recovery itself calls replaceMediaItem(), which arrives here as a
+                // PLAYLIST_CHANGED transition for the SAME song — resetting on that made
+                // the "max 3 retries" cap unreachable, so a dead stream looped forever.
+                if (song?.id != errorRetrySongId) {
+                    errorRetryCount = 0
+                    errorRetrySongId = null
+                }
                 
                 val previousSong = _playerState.value.currentSong
                 val isSameSong = previousSong?.id == song?.id
@@ -1248,8 +1263,25 @@ class MusicPlayer @Inject constructor(
             val cause = error.cause
             val isHttpError = cause is androidx.media3.datasource.HttpDataSource.HttpDataSourceException
             val responseCode = (cause as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)?.responseCode ?: 0
-            val isExpiredUrl = (isHttpError && (responseCode == 403 || responseCode == 410))
-            val isNetworkError = cause is java.net.UnknownHostException || cause is java.net.SocketTimeoutException
+            // 403/410 = signed URL expired or IP-bound; 404/416 = stale URL or a cache/range
+            // mismatch. All of these need a fresh URL, not a replay of the dead one.
+            val isExpiredUrl = isHttpError && responseCode in setOf(403, 404, 410, 416)
+            // Media3 wraps the real socket failure inside HttpDataSourceException, so a
+            // plain `cause is UnknownHostException` check never matched mid-stream drops.
+            // Use the error codes and walk the cause chain instead. 429/5xx are transient
+            // server-side failures and get the same wait-and-retry treatment.
+            val isNetworkError = error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+                error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ||
+                error.errorCode == PlaybackException.ERROR_CODE_TIMEOUT ||
+                (isHttpError && (responseCode == 429 || responseCode >= 500)) ||
+                generateSequence(cause) { it.cause }.take(8).any {
+                    it is java.net.UnknownHostException ||
+                        it is java.net.SocketTimeoutException ||
+                        it is java.net.ConnectException ||
+                        it is java.net.SocketException ||
+                        it is javax.net.ssl.SSLException ||
+                        it is java.io.EOFException
+                }
             
             if (isHttpError) {
                 android.util.Log.e("SuvMusicRemote", "HTTP Error detected during playback! Code: $responseCode, Song: ${_playerState.value.currentSong?.title}")
@@ -1317,6 +1349,14 @@ class MusicPlayer @Inject constructor(
                 
                 if (currentSong != null && currentSong.source != SongSource.LOCAL && currentSong.source != SongSource.DOWNLOADED) {
                     
+                    // A song that has been playing fine for a while and hits a single
+                    // network blip shouldn't inherit the retry budget spent minutes ago.
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (currentSong.id == errorRetrySongId && now - lastErrorWallTime > ERROR_RETRY_WINDOW_MS) {
+                        errorRetryCount = 0
+                    }
+                    lastErrorWallTime = now
+
                     if (currentSong.id == errorRetrySongId) {
                         errorRetryCount++
                     } else {
@@ -1350,10 +1390,34 @@ class MusicPlayer @Inject constructor(
                     
                     android.util.Log.d("MusicPlayer", "Attempting recovery (attempt $errorRetryCount/3) for: ${currentSong.id}")
                     
-                    scope.launch {
+                    errorRecoveryJob?.cancel()
+                    errorRecoveryJob = scope.launch {
                         // Improvement (2): Exponential Backoff
                         val backoffDelay = (800L * (1 shl (errorRetryCount - 1))).coerceAtMost(5000L)
                         delay(backoffDelay)
+
+                        // Network gone: retrying now would just burn the retry budget and
+                        // skip a perfectly good song. Wait for connectivity to come back
+                        // (bounded), keeping the player on this track.
+                        if (isNetworkError && !isNetworkConnected()) {
+                            _playerState.update { it.copy(isLoading = true, error = "Waiting for network…") }
+                            val restored = withTimeoutOrNull(NETWORK_WAIT_TIMEOUT_MS) {
+                                while (!isNetworkConnected()) delay(1000)
+                                true
+                            } ?: false
+                            if (!restored) {
+                                _playerState.update { it.copy(isLoading = false, error = "No internet connection. Tap play to retry.") }
+                                return@launch
+                            }
+                        }
+
+                        // The user may have skipped (or another error moved us on) while we
+                        // waited. Re-resolving the stale song against the new current index
+                        // would at best be a no-op and at worst race the new song's resolve.
+                        if (_playerState.value.currentSong?.id != currentSong.id) {
+                            android.util.Log.d("MusicPlayer", "Recovery for ${currentSong.id} abandoned — song changed")
+                            return@launch
+                        }
                         
                         // If Audio Sink or Decoder error occurred, switching modes often fixes it (Audio <-> Video)
                         // as it forces a complete reset of the decoder and audio track.
@@ -1402,14 +1466,13 @@ class MusicPlayer @Inject constructor(
                              _playerState.update { it.copy(isLoading = true, error = null) }
                         }
 
-                        val resumePosition = _playerState.value.currentPosition
-                        
                         try {
+                             // resolveAndPlayCurrentItem keeps the controller's position across
+                             // replaceMediaItem(); a second delayed seek here used to fight
+                             // with it (and with any seek the user made meanwhile).
                              resolveAndPlayCurrentItem(currentSong, _playerState.value.currentIndex, shouldPlay = true)
-                             if (resumePosition > 0) {
-                                 delay(500) // Give player a moment to prepare
-                                 mediaController?.seekTo(resumePosition)
-                             }
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                             throw e
                         } catch (e: Exception) {
                              _playerState.update { it.copy(error = "Playback failed: ${e.toUserFriendlyMessage()}", isLoading = false) }
                         }
@@ -1425,6 +1488,14 @@ class MusicPlayer @Inject constructor(
                 )
             }
         }
+    }
+
+    private fun isNetworkConnected(): Boolean = try {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+        caps?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+    } catch (e: Exception) {
+        true // Can't tell — don't block recovery on it.
     }
 
     fun setVideoQuality(quality: VideoQuality) {
@@ -3122,7 +3193,35 @@ class MusicPlayer @Inject constructor(
 
     fun play() {
         if (blockedForListenTogetherGuest()) return
-        mediaController?.play()
+        val controller = mediaController ?: return
+        // After a playback error ExoPlayer sits in STATE_IDLE and play() alone does
+        // nothing — so every "tap play to retry" message was a dead end. Re-prepare,
+        // and for streamed songs re-resolve, since the old URL is usually what died.
+        if (controller.playbackState == Player.STATE_IDLE && controller.mediaItemCount > 0) {
+            // A retry is already resolving (double tap, Bluetooth autoplay's repeated
+            // play() calls) — restarting it would only cancel progress.
+            if (errorRecoveryJob?.isActive == true || currentResolutionJob?.isActive == true) return
+            val song = _playerState.value.currentSong
+            errorRecoveryJob?.cancel()
+            errorRetryCount = 0
+            errorRetrySongId = null
+            _playerState.update { it.copy(error = null) }
+            if (song != null && song.source != SongSource.LOCAL && song.source != SongSource.DOWNLOADED) {
+                errorRecoveryJob = scope.launch {
+                    resolveAndPlayCurrentItem(song, _playerState.value.currentIndex, shouldPlay = true)
+                    // Resolution bails out without touching the player when the queue
+                    // slot no longer matches; still get out of IDLE in that case.
+                    mediaController?.let { c ->
+                        if (c.playbackState == Player.STATE_IDLE) { c.prepare(); c.play() }
+                    }
+                }
+            } else {
+                controller.prepare()
+                controller.play()
+            }
+            return
+        }
+        controller.play()
     }
 
     fun pause() {
@@ -4018,6 +4117,8 @@ class MusicPlayer @Inject constructor(
         // this singleton, so leaving it attached leaks the controller (and everything
         // it references) and lets stale events fire after release.
         mediaController?.removeListener(playerListener)
+        PlaybackErrorCoordinator.appRecoveryActive = false
+        errorRecoveryJob?.cancel()
         controllerFuture?.let { MediaController.releaseFuture(it) }
         mediaController = null
         
