@@ -162,6 +162,19 @@ fun PlaybackSettingsScreen(
                         checked = uiState.homeDataSaver,
                         onCheckedChange = { viewModel.setHomeDataSaver(it) }
                     )
+
+                    val hiddenHomeCount = sessionManager.hiddenHomeItemsFlow
+                        .collectAsState(initial = emptySet()).value.size
+                    if (hiddenHomeCount > 0) {
+                        HorizontalDivider()
+
+                        PlaybackNavigationItem(
+                            icon = Icons.Default.VisibilityOff,
+                            title = "Removed from Home",
+                            subtitle = "$hiddenHomeCount hidden · tap to show them again",
+                            onClick = { scope.launch { sessionManager.clearHiddenHomeItems() } }
+                        )
+                    }
                 }
                 Spacer(modifier = Modifier.height(24.dp))
             }

@@ -94,6 +94,7 @@ import com.suvojeet.suvmusic.ui.theme.PillShape
 import androidx.compose.ui.graphics.Shape
 import java.util.Calendar
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
@@ -108,6 +109,7 @@ fun HomeScreen(
     onAlbumClick: (Album) -> Unit,
     onHistoryClick: () -> Unit = {},
     onListenTogetherClick: () -> Unit = {},
+    snackbarHostState: androidx.compose.material3.SnackbarHostState? = null,
     onExploreClick: (String, String) -> Unit = { _, _ -> },
     onStartRadio: () -> Unit = {},
     onCreateMixClick: () -> Unit = {},
@@ -129,14 +131,25 @@ fun HomeScreen(
 
     // Long-pressed album or playlist waiting for "Remove from Home".
     var removalTarget by remember { mutableStateOf<HomeItem?>(null) }
-    val removeFromHome: (String, String) -> Unit = remember(viewModel) {
+    // Undo goes through the app's Compose snackbar host: the old View snackbar sat
+    // under the Compose layer for touches, so "Undo" taps hit the cards beneath it.
+    val removalScope = rememberCoroutineScope()
+    val removeFromHome: (String, String) -> Unit = remember(viewModel, snackbarHostState) {
         { id, title ->
             viewModel.hideHomeItem(id)
-            com.suvojeet.suvmusic.util.SnackbarUtil.showMessageWithAction(
-                message = "Removed \"$title\" from Home",
-                actionText = "Undo",
-                action = { viewModel.restoreHomeItem(id) }
-            )
+            snackbarHostState?.let { host ->
+                removalScope.launch {
+                    host.currentSnackbarData?.dismiss()
+                    val result = host.showSnackbar(
+                        message = "Removed \"$title\" from Home",
+                        actionLabel = "Undo",
+                        duration = androidx.compose.material3.SnackbarDuration.Short
+                    )
+                    if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) {
+                        viewModel.restoreHomeItem(id)
+                    }
+                }
+            }
         }
     }
 
@@ -1754,60 +1767,17 @@ private fun getGreeting(userName: String? = null): String {
     return if (!userName.isNullOrBlank()) "$timeGreeting, $userName" else timeGreeting
 }
 
-/**
- * "Create a Mix" CTA, redesigned. Dashed primary-tinted border + a slow
- * horizontal shimmer sweep make it read as an *action* (not content) and
- * stand apart from the surrounding cards.
- */
+/** "Create your own mix" call to action. */
 @Composable
 private fun CreateMixCard(
     onClick: () -> Unit
 ) {
-    val transition = rememberInfiniteTransition(label = "createMixShimmer")
-    val shimmer by transition.animateFloat(
-        initialValue = -1f,
-        targetValue = 2f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2400, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "shimmerOffset"
-    )
-
-    val borderColor = MaterialTheme.colorScheme.primary
-    val shimmerStart = MaterialTheme.colorScheme.primary.copy(alpha = 0f)
-    val shimmerMid = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
-
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(76.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.18f))
-            .drawBehind {
-                val stroke = androidx.compose.ui.graphics.drawscope.Stroke(
-                    width = 2.dp.toPx(),
-                    pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(
-                        floatArrayOf(12.dp.toPx(), 8.dp.toPx()), 0f
-                    )
-                )
-                drawRoundRect(
-                    color = borderColor,
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(16.dp.toPx(), 16.dp.toPx()),
-                    style = stroke
-                )
-
-                // Shimmer sweep — diagonal gradient that crosses the card.
-                val sweepWidthPx = size.width * 0.4f
-                val sweepX = (size.width + sweepWidthPx) * shimmer - sweepWidthPx
-                drawRect(
-                    brush = Brush.linearGradient(
-                        colors = listOf(shimmerStart, shimmerMid, shimmerStart),
-                        start = androidx.compose.ui.geometry.Offset(sweepX, 0f),
-                        end = androidx.compose.ui.geometry.Offset(sweepX + sweepWidthPx, size.height)
-                    )
-                )
-            }
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .clickable(onClick = onClick)
             .padding(horizontal = 18.dp),
         contentAlignment = Alignment.CenterStart

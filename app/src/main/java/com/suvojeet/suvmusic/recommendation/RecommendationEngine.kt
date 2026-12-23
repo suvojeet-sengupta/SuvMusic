@@ -363,16 +363,16 @@ class RecommendationEngine @Inject constructor(
                 // Page 1 — artist deep-dives from user's top artists
                 val artistQueries = mutableListOf<Triple<String, String, HomeSectionType>>()
                 topArtists.getOrNull(0)?.let { a ->
-                    val name = a.replaceFirstChar { it.titlecase() }
+                    val name = displayGenre(a)
                     artistQueries.add(Triple("Because you listen to $name", "$a best songs", HomeSectionType.QuickPicks))
                 }
                 topArtists.getOrNull(1)?.let { a ->
-                    val name = a.replaceFirstChar { it.titlecase() }
+                    val name = displayGenre(a)
                     artistQueries.add(Triple("$name Radio", "$a similar artists songs", HomeSectionType.HorizontalCarousel))
                 }
                 // Genre-aligned pick if available
                 topGenres.getOrNull(0)?.let { g ->
-                    artistQueries.add(Triple("Your $g Favourites", "$g hits best $year", HomeSectionType.Grid))
+                    artistQueries.add(Triple("Your ${displayGenre(g)} Favourites", "$g hits best $year", HomeSectionType.Grid))
                 }
                 artistQueries.ifEmpty {
                     listOf(Triple("Today's Hits", "top hits $year", HomeSectionType.HorizontalCarousel))
@@ -382,13 +382,13 @@ class RecommendationEngine @Inject constructor(
                 // Page 2 — deeper genre exploration, different visual styles
                 val items = mutableListOf<Triple<String, String, HomeSectionType>>()
                 topGenres.getOrNull(1)?.let { g ->
-                    items.add(Triple("$g Deep Cuts", "$g deep cuts underrated", HomeSectionType.VerticalList))
+                    items.add(Triple("${displayGenre(g)} Deep Cuts", "$g deep cuts underrated", HomeSectionType.VerticalList))
                 }
                 topGenres.getOrNull(2)?.let { g ->
-                    items.add(Triple("Fresh $g", "new $g $year releases", HomeSectionType.LargeCardWithList))
+                    items.add(Triple("Fresh ${displayGenre(g)}", "new $g $year releases", HomeSectionType.LargeCardWithList))
                 }
                 topArtists.getOrNull(2)?.let { a ->
-                    val name = a.replaceFirstChar { it.titlecase() }
+                    val name = displayGenre(a)
                     items.add(Triple("More like $name", "$a similar songs", HomeSectionType.HorizontalCarousel))
                 }
                 items.ifEmpty {
@@ -399,11 +399,11 @@ class RecommendationEngine @Inject constructor(
                 // Page 3 — nostalgia + related artists
                 val items = mutableListOf<Triple<String, String, HomeSectionType>>()
                 topArtists.getOrNull(3)?.let { a ->
-                    val name = a.replaceFirstChar { it.titlecase() }
+                    val name = displayGenre(a)
                     items.add(Triple("$name Essentials", "$a top songs all time", HomeSectionType.QuickPicks))
                 }
                 topGenres.getOrNull(0)?.let { g ->
-                    items.add(Triple("Classic $g", "classic $g songs all time best", HomeSectionType.Grid))
+                    items.add(Triple("Classic ${displayGenre(g)}", "classic $g songs all time best", HomeSectionType.Grid))
                 }
                 items.add(Triple("Throwback Favourites", buildString {
                     // Use top artist for relevance
@@ -416,10 +416,10 @@ class RecommendationEngine @Inject constructor(
                 // Page 4 — mood & context, acoustic/live versions
                 val items = mutableListOf<Triple<String, String, HomeSectionType>>()
                 topArtists.getOrNull(0)?.let { a ->
-                    items.add(Triple("${a.replaceFirstChar { it.titlecase() }} — Acoustic", "$a acoustic live", HomeSectionType.VerticalList))
+                    items.add(Triple("${displayGenre(a)} — Acoustic", "$a acoustic live", HomeSectionType.VerticalList))
                 }
                 topGenres.getOrNull(0)?.let { g ->
-                    items.add(Triple("$g for the Mood", "$g mood playlist", HomeSectionType.LargeCardWithList))
+                    items.add(Triple("${displayGenre(g)} for the Mood", "$g mood playlist", HomeSectionType.LargeCardWithList))
                 }
                 items.ifEmpty {
                     listOf(Triple("Acoustic Sessions", "acoustic covers popular songs", HomeSectionType.VerticalList))
@@ -429,15 +429,15 @@ class RecommendationEngine @Inject constructor(
                 // Page 5 — sibling artists & blended genres
                 val items = mutableListOf<Triple<String, String, HomeSectionType>>()
                 topArtists.getOrNull(4)?.let { a ->
-                    val name = a.replaceFirstChar { it.titlecase() }
+                    val name = displayGenre(a)
                     items.add(Triple("Fans also like $name", "$a fans also like", HomeSectionType.HorizontalCarousel))
                 }
                 if (topGenres.size >= 2) {
                     val g1 = topGenres[0]; val g2 = topGenres[1]
-                    items.add(Triple("$g1 × $g2 Blend", "$g1 $g2 blend crossover songs", HomeSectionType.Grid))
+                    items.add(Triple("${displayGenre(g1)} × ${displayGenre(g2)} Blend", "$g1 $g2 blend crossover songs", HomeSectionType.Grid))
                 }
                 topGenres.getOrNull(3)?.let { g ->
-                    items.add(Triple("Discover $g", "$g new artists $year", HomeSectionType.QuickPicks))
+                    items.add(Triple("Discover ${displayGenre(g)}", "$g new artists $year", HomeSectionType.QuickPicks))
                 }
                 items.ifEmpty {
                     listOf(Triple("Genre Blend", "crossover fusion music", HomeSectionType.Grid))
@@ -447,7 +447,7 @@ class RecommendationEngine @Inject constructor(
                 // Page 6 — final batch: underrated, long-play, "one last thing"
                 val items = mutableListOf<Triple<String, String, HomeSectionType>>()
                 topGenres.getOrNull(0)?.let { g ->
-                    items.add(Triple("Hidden Gems: $g", "$g hidden gems underrated $year", HomeSectionType.VerticalList))
+                    items.add(Triple("Hidden Gems: ${displayGenre(g)}", "$g hidden gems underrated $year", HomeSectionType.VerticalList))
                 }
                 items.add(Triple("Long Listens", buildString {
                     append(topGenres.take(2).joinToString(" "))

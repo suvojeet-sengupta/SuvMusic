@@ -164,7 +164,10 @@ class SongInfoViewModel @Inject constructor(
     private suspend fun findYouTubeVideo(song: Song) {
         val candidates = youTubeRepository.search("${song.title} ${song.artist}".trim(), YouTubeRepository.FILTER_VIDEOS)
         val video = com.suvojeet.suvmusic.player.VideoMatcher.pickBest(song, candidates) ?: return
-        val views = video.album?.takeIf { it.contains("view", ignoreCase = true) }
+        val views = listOfNotNull(video.album, video.artist)
+            .flatMap { it.split("•", "·") }
+            .map { it.trim() }
+            .firstOrNull { Regex("""(?i)^[\d.,]+\s*[KMB]?\s+views?$""").matches(it) }
         _youTubeMatch.value = YouTubeMatch(video.id, video.title, views)
     }
     

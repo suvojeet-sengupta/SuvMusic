@@ -112,11 +112,13 @@ class ArtistViewModel @Inject constructor(
                 
                 val isRemoteSource = sessionManager.getMusicSource() == MusicSource.REMOTE
                 
+                var isDeviceArtist = false
                 val artist = if (isLocalId) {
                     val id = artistId.toLong()
                     val artists = localAudioRepository.getAllLocalArtists()
                     val artistBase = artists.find { it.id == artistId }
                     if (artistBase != null) {
+                        isDeviceArtist = true
                         val songs = localAudioRepository.getSongsByArtist(id)
                         val albums = localAudioRepository.getAlbumsByArtist(id)
                         artistBase.copy(songs = songs, albums = albums)
@@ -140,6 +142,7 @@ class ArtistViewModel @Inject constructor(
                             isLoading = false
                         )
                     }
+                    if (!isDeviceArtist) mergeOtherSource(artist)
                 } else {
                     // Artist pages load without an account now, so a failure here is a
                     // network/server problem — never tell logged-out users it's restricted.
@@ -241,4 +244,68 @@ class ArtistViewModel @Inject constructor(
             }
         }
     }
+
+    /**
+     * Each catalogue knows things the other doesn't: YouTube has the bio, monthly
+     * audience, videos and related artists; HQ Audio has photos and fan counts for
+     * Indian artists and its own discography. Once the page is up, find the same artist
+     * on the other side (exact name match only) and fill in what's missing.
+     */
+    private fun mergeOtherSource(primary: Artist) {
+        if (primary.name.isBlank()) return
+        viewModelScope.launch {
+            try {
+                val isHq = primary.id.toLongOrNull() != null
+                val other = if (isHq) findYouTubeArtist(primary.name) else findHqArtist(primary.name)
+                    ?: return@launch
+                _uiState.update { state ->
+                    val current = state.artist ?: return@update state
+                    if (current.id != primary.id) return@update state
+                    state.copy(artist = current.mergedWith(other))
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("ArtistViewModel", "merge failed for ${primary.name}: ${e.message}")
+            }
+        }
+    }
+
+    private suspend fun findYouTubeArtist(name: String): Artist? {
+        val key = artistKey(name)
+        val match = youTubeRepository.searchArtists(name).firstOrNull { artistKey(it.name) == key }
+            ?: return null
+        return youTubeRepository.getArtist(match.id)
+    }
+
+    /** HQ artist search returns blank names, so go through song credits, which carry ids. */
+    private suspend fun findHqArtist(name: String): Artist? {
+        val key = artistKey(name)
+        val songs = remoteAudioRepository.search(name).take(8)
+        val credit = songs.asSequence()
+            .flatMap { it.remoteAudioMetadata?.artists.orEmpty().asSequence() }
+            .firstOrNull { artistKey(it.name) == key && !it.artistId.isNullOrBlank() }
+        val hqId = credit?.artistId ?: songs.firstOrNull()?.let { song ->
+            remoteAudioRepository.getSongDetails(song.id)?.remoteAudioMetadata?.artists
+                ?.firstOrNull { artistKey(it.name) == key && !it.artistId.isNullOrBlank() }?.artistId
+        } ?: return null
+        return remoteAudioRepository.getArtist(hqId)
+    }
+
+    private fun artistKey(name: String) =
+        name.lowercase().replace(Regex("(?i)\\s*-\\s*topic$"), "").replace(Regex("[^\\p{L}\\p{N}]"), "")
+
+    /** Keeps everything this page already has; only empty slots are filled. */
+    private fun Artist.mergedWith(other: Artist): Artist = copy(
+        thumbnailUrl = thumbnailUrl?.takeIf { it.isNotBlank() } ?: other.thumbnailUrl,
+        description = description?.takeIf { it.isNotBlank() } ?: other.description,
+        subscribers = subscribers?.takeIf { it.isNotBlank() } ?: other.subscribers,
+        views = views?.takeIf { it.isNotBlank() } ?: other.views,
+        songs = songs.ifEmpty { other.songs },
+        albums = albums.ifEmpty { other.albums },
+        singles = singles.ifEmpty { other.singles },
+        videos = videos.ifEmpty { other.videos },
+        relatedArtists = relatedArtists.ifEmpty { other.relatedArtists },
+        featuredPlaylists = featuredPlaylists.ifEmpty { other.featuredPlaylists }
+    )
 }

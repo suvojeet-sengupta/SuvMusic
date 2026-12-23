@@ -227,6 +227,7 @@ fun NavGraph(
                                 navController.navigate(Destination.Explore(browseId, title))
                             }
                         },
+                        snackbarHostState = snackbarHostState,
                         onStartRadio = { onStartRadio(null, null) },
                         onCreateMixClick = {
                             navController.navigate(Destination.PickMusic)
