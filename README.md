@@ -72,55 +72,59 @@ SuvMusic is designed around a simple idea: music software should give listeners 
 
 | Area | What SuvMusic provides |
 | --- | --- |
-| Listening | Stream music, play local files, manage queues, and continue playback in the background. |
-| Sound | High-quality playback, volume normalization, parametric equalization, spatial processing, and pitch or speed controls. |
-| Discovery | Home sections, search, recommendations, mood and genre discovery, and smart queue support. |
-| Personal library | Playlists, downloads, listening history, backups, and imported Spotify collections. |
-| Lyrics | Synchronized lyrics with multiple providers and configurable presentation options. |
-| Social playback | Listen Together rooms with synchronized playback and shared queue coordination. |
-| Personalization | Dynamic themes, album-art colors, player styles, logo variants, and adaptive layouts. |
+| Listening | Stream from YouTube Music or HQ Audio, play files on your phone, manage queues, and keep playing in the background. |
+| Video | Switch any song to its music video, watch it inline or full screen, and keep it going in Picture-in-Picture. |
+| Sound | High-quality audio, Sound Tuner presets, a parametric equalizer, spatial audio, volume normalization, AutoMix and pitch or speed control. |
+| Discovery | Mood-based Home, side-by-side search, artist pages, radio from any song, and endless autoplay. |
+| Personal library | Playlists with or without a YouTube login, likes, downloads, history, backups and imports from Spotify, M3U, CSV and other apps. |
+| Lyrics | Synchronized lyrics from LRCLIB, KuGou and SimpMusic, with romanized lyrics for non-Latin scripts. |
+| Your year | Listening stats for any period and a yearly Recap you can save as a video. |
+| Personalization | Four player styles, album-art colours, dark and pure-black themes, logo variants and a liquid glass navigation bar. |
 
 ## Highlights
 
 ### Playback and audio
 
-- Media3-based background playback with a persistent media service.
-- High-quality audio sources, local file playback, and configurable playback behavior.
-- Native C++ DSP through JNI for low-latency audio processing.
-- Parametric equalization, spatial audio, bass enhancement, crossfeed, limiter processing, and pitch or speed adjustment.
-- Queue management, gapless playback support, sleep timers, output-device handling, and Picture-in-Picture support.
+- Media3 playback in a persistent media service, with Android Auto, media notifications and headset controls.
+- Two sources for every song: YouTube Music and HQ Audio, with strict matching and automatic recovery when a stream fails.
+- Native C++ DSP through JNI: parametric equalizer, spatial audio, bass boost, crossfeed, limiter and pitch shifting.
+- AutoMix overlaps the end of one song with the start of the next, and sleep timers fade out over the last 30 seconds.
+- Music pauses for calls and when headphones disconnect, and resumes after short calls.
+- SponsorBlock skips non-music sections in music videos.
 
-### Interface and accessibility
+### Player and interface
 
-- Material 3 and Jetpack Compose UI with responsive layouts for phones, tablets, foldables, Android TV, and desktop targets.
-- Dynamic album-art color theming, dark mode, pure-black mode, and configurable player presentation.
-- Gesture-aware video playback with seek, volume, brightness, and zoom controls.
-- Adaptive navigation and focused loading states for a smoother experience on different screen sizes.
+- Four player styles: **YT Music**, **Classic**, **Orbit** with a round cover and rim seek bar, and **Frost** with frosted glass.
+- Swipe the cover to skip, double-tap to like, and double-tap the sides to seek.
+- Material 3 Expressive and Jetpack Compose, with layouts for phones, tablets, foldables and Android TV.
+- Dynamic album-art colours, dark and pure-black themes, and a Home screen widget.
 
 ### Library and discovery
 
-- Home, search, albums, artists, playlists, library, downloads, and listening-history screens.
-- Smart recommendations, personalized sections, genre discovery, and a radio-style queue.
-- Synchronized lyrics from multiple providers, including local lyrics support.
-- Background downloads, caching, backup and restore, and playlist import workflows.
+- Home with moods, recently played, speed dial and quick picks; long-press anything to remove it.
+- Search across HQ Audio and YouTube Music, with voice search.
+- Artist pages that work without signing in, combining YouTube Music and HQ Audio.
+- Endless autoplay and radio, tuned to your YouTube Music taste or, when signed out, to what you play.
+- Downloads in HQ audio, offline caching, set-as-ringtone with a trimmer, and backup and restore.
 
-### Connectivity and integrations
+### Accounts and integrations
 
-- YouTube and other configured audio sources through repository-based integrations.
-- Last.fm scrobbling and Discord Rich Presence support.
-- Android media controls, widgets, deep links, and external audio-file handling.
-- Listen Together functionality with a dedicated synchronization protocol.
+- Optional YouTube Music sign-in, by browser or cookies, with selective playlist sync.
+- Last.fm scrobbling and Discord Rich Presence.
+- Optional AI Sound Tuner that can use your own Gemini, OpenAI or Anthropic API key.
+- Deep links, shared links and external audio files open in SuvMusic.
+- Listen Together is hidden in 3.0 while its server is rebuilt.
 
 ## Installation
 
 The easiest way to install SuvMusic is to download the latest stable APK from the [GitHub Releases](https://github.com/suvojeet-sengupta/SuvMusic/releases) page.
 
-1. Open the latest release.
-2. Download the APK that matches your device architecture.
-3. Allow installation from the selected source if Android requests permission.
+1. Open the [latest release](https://github.com/suvojeet-sengupta/SuvMusic/releases/latest).
+2. Download `SuvMusic-v3.0.0.0.apk`. One APK covers both 64-bit and 32-bit ARM phones.
+3. Allow installation from your browser or file manager if Android asks.
 4. Install the APK and open SuvMusic.
 
-SuvMusic targets Android 37 and supports Android 8.0 and newer. Release builds are optimized with code shrinking and resource shrinking enabled. APK availability may vary by release channel and device architecture.
+SuvMusic supports Android 8.0 and newer and targets Android 17 (API 37). Once installed, the app checks for updates by itself and can download and install new versions from Settings, with a checksum check on every download.
 
 ## Build from source
 
@@ -130,7 +134,7 @@ SuvMusic targets Android 37 and supports Android 8.0 and newer. Release builds a
 | --- | --- |
 | Android Studio | A current stable version with Android SDK support for API 37 |
 | JDK | Java 21 |
-| Android SDK | Compile and target SDK 37 |
+| Android SDK | Compile SDK 37.2, target SDK 37, minimum SDK 26 |
 | NDK | 27.0.12077973 for the native audio module |
 | CMake | 3.22.1 |
 | Git | Required for cloning the repository and submodules |
@@ -180,13 +184,26 @@ SuvMusic uses a modular architecture so platform concerns, data access, domain l
 | `scrobbler` | Scrobbling integrations and listening history support. |
 | `updater` | Update-checking and release-update workflows. |
 
-The Android application follows a Compose-oriented MVVM structure, uses Kotlin coroutines and Flow for reactive state, and combines Hilt and Koin during the current modular migration. Media3 manages playback, Coil handles image loading, Room and DataStore support local state, and the native audio engine is connected through JNI and CMake.
+The Android application follows a Compose-oriented MVVM structure, uses Kotlin coroutines and Flow for reactive state, and combines Hilt and Koin during the current modular migration. The native audio engine is connected through JNI and CMake.
+
+### Tech stack
+
+| Layer | Libraries and tools |
+| --- | --- |
+| Language and build | Kotlin 2.5, Android Gradle Plugin 9.5 with built-in Kotlin, Gradle 9.9, KSP |
+| UI | Jetpack Compose (BOM 2026.12), Material 3 Expressive, Compose Multiplatform for desktop |
+| Playback | Media3 1.11 (ExoPlayer, session, UI), native C++ DSP |
+| Data | Room, DataStore, SQLDelight in shared modules, Protobuf |
+| Networking | OkHttp 5, Ktor, Retrofit, Cronet, NewPipe Extractor |
+| Images | Coil 3 |
+| Dependency injection | Hilt and Koin |
+| Stability | ACRA crash reports, R8 code and resource shrinking |
 
 ## Performance and stability
 
 Performance work in SuvMusic focuses on reducing unnecessary UI work while preserving playback responsiveness. The application keeps rapidly changing playback position state close to the components that need it, uses lifecycle-aware Flow collection for screen state, provides stable list keys and content types, and reuses cached image and audio resources where possible. Native processing is used for the time-sensitive audio path, while lower-priority discovery work is staged to avoid concentrating network and memory load during startup.
 
-Recent UI improvements also consolidate duplicate state collection in the Home screen, use lifecycle-aware collection in branding and Appearance surfaces, and keep the default logo and splash selection synchronized across fresh installs and user-selected variants.
+Playback is built to recover on its own: failed streams are retried, matched again or moved to the other source, and the queue never races through songs that keep failing. Startup code is precompiled on install with a baseline profile, and the update check waits until the first screen has loaded.
 
 For the deeper design notes, see [Performance Optimization](docs/Performance%20Optimization.md) and [Security and Stability Audit](docs/SECURITY_AND_STABILITY_AUDIT.md).
 
@@ -211,7 +228,7 @@ The repository contains focused documentation for contributors and maintainers.
 
 ## Privacy and third-party services
 
-SuvMusic is transparent about the services it uses. Depending on the feature and the user's configuration, the application may communicate with third-party services such as YouTube, Last.fm, Discord, lyrics providers, and configured audio or metadata sources. These services have their own availability, privacy policies, and terms of use.
+SuvMusic is transparent about the services it uses. Depending on the feature and the user's configuration, the application may communicate with third-party services such as YouTube, HQ Audio, Last.fm, Discord, SponsorBlock, lyrics providers (LRCLIB, KuGou, SimpMusic), and, only if you add your own key, AI providers for the Sound Tuner. These services have their own availability, privacy policies, and terms of use.
 
 Crash diagnostics are provided through ACRA to help identify stability issues. Review the project's [Security Considerations](docs/Security%20Considerations.md) and the linked [privacy policy](https://suvojeet-sengupta.github.io/SuvMusic-Website/suvmusic-privacy.html) before enabling services that transmit data outside the device.
 
@@ -227,7 +244,8 @@ Please keep pull requests focused, avoid committing credentials or generated bui
 
 | Resource | Link |
 | --- | --- |
-| Releases | [Download the latest release](https://github.com/suvojeet-sengupta/SuvMusic/releases) |
+| Releases | [Download the latest release](https://github.com/suvojeet-sengupta/SuvMusic/releases/latest) |
+| Changelog | [What changed in each version](CHANGELOG.md) |
 | Issue tracker | [Report a bug or request an improvement](https://github.com/suvojeet-sengupta/SuvMusic/issues) |
 | Official website | [SuvMusic website](https://suvojeet-sengupta.github.io/SuvMusic-Website/) |
 | Privacy policy | [Read the privacy policy](https://suvojeet-sengupta.github.io/SuvMusic-Website/suvmusic-privacy.html) |
@@ -236,7 +254,9 @@ Please keep pull requests focused, avoid committing credentials or generated bui
 
 ## Acknowledgements
 
-SuvMusic builds on the work of open-source projects and contributors, including [NewPipe Extractor](https://github.com/TeamNewPipe/NewPipeExtractor), [SimpMusic](https://github.com/maxrave-dev/SimpMusic), and the maintainers of the libraries listed in the Gradle version catalog. Their work makes reliable media extraction, playback, lyrics, networking, and platform integration possible.
+Everyone who contributed code, and every project SuvMusic borrows from, is listed in the app under **Settings → Credits**.
+
+SuvMusic builds on the work of open-source projects and contributors, including [NewPipe Extractor](https://github.com/TeamNewPipe/NewPipeExtractor), [SimpMusic](https://github.com/maxrave-dev/SimpMusic), [LRCLIB](https://lrclib.net), [SponsorBlock](https://sponsor.ajay.app), and the maintainers of the libraries listed in the Gradle version catalog. Their work makes reliable media extraction, playback, lyrics, networking, and platform integration possible.
 
 ## License
 
