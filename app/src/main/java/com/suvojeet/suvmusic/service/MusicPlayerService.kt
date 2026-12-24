@@ -795,8 +795,17 @@ class MusicPlayerService : MediaLibraryService() {
         )
 
         mediaLibrarySession = MediaLibrarySession.Builder(this, player, object : MediaLibrarySession.Callback {
-            override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
-                val connectionResult = super.onConnect(session, controller)
+            // media3 1.11: the deprecated synchronous onConnect's super now returns EMPTY
+            // commands, so building on it dropped everything not listed below — including
+            // COMMAND_SET_VIDEO_SURFACE (video mode stayed on a spinner) and COMMAND_PREPARE.
+            // Start from the builder's defaults instead: all commands for trusted controllers
+            // (this app, the system, Android Auto), read-only for others.
+            override fun onConnectAsync(
+                session: MediaSession,
+                controller: MediaSession.ControllerInfo
+            ): com.google.common.util.concurrent.ListenableFuture<MediaSession.ConnectionResult> {
+                val connectionResult =
+                    MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller).build()
                 val sessionCommands = connectionResult.availableSessionCommands.buildUpon()
                     .add(SessionCommand(COMMAND_LIKE, android.os.Bundle.EMPTY))
                     .add(SessionCommand(COMMAND_REPEAT, android.os.Bundle.EMPTY))
@@ -807,8 +816,7 @@ class MusicPlayerService : MediaLibraryService() {
                     .add(SessionCommand(com.suvojeet.suvmusic.player.COMMAND_PLAY_NEXT_ORDER, android.os.Bundle.EMPTY))
                     .build()
                 
-                // Fix for Android Auto: Grant all player commands to ensure controls are visible.
-                // Media3's default onConnect might be too restrictive for external controllers.
+                // Untrusted external controllers still get transport controls, as before.
                 val playerCommands = connectionResult.availablePlayerCommands.buildUpon()
                     .add(Player.COMMAND_PLAY_PAUSE)
                     .add(Player.COMMAND_STOP)
@@ -835,9 +843,11 @@ class MusicPlayerService : MediaLibraryService() {
                     .add(Player.COMMAND_GET_DEVICE_VOLUME)
                     .build()
                 
-                return MediaSession.ConnectionResult.accept(
-                    sessionCommands, 
-                    playerCommands
+                return com.google.common.util.concurrent.Futures.immediateFuture(
+                    MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
+                        .setAvailableSessionCommands(sessionCommands)
+                        .setAvailablePlayerCommands(playerCommands)
+                        .build()
                 )
             }
 
