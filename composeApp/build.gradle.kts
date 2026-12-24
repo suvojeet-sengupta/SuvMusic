@@ -33,12 +33,12 @@ kotlin {
     sourceSets {
         getByName("commonMain") {
             dependencies {
-                implementation(compose.runtime)
-                implementation(compose.foundation)
-                implementation(compose.material3)
-                implementation(compose.materialIconsExtended)
-                implementation(compose.ui)
-                implementation(compose.components.resources)
+                implementation(libs.cmp.runtime)
+                implementation(libs.cmp.foundation)
+                implementation(libs.cmp.material3)
+                implementation(libs.cmp.material.icons.extended)
+                implementation(libs.cmp.ui)
+                implementation(libs.cmp.components.resources)
                 implementation(libs.kotlinx.coroutines.core)
                 implementation(libs.kotlinx.datetime)
                 // Coil 3 — KMP image loading. Network engine is Ktor so
@@ -66,7 +66,11 @@ kotlin {
 
         getByName("desktopMain") {
             dependencies {
-                implementation(compose.desktop.currentOs)
+                // Compose now ships one desktop artifact with binaries for every OS
+                // (packaging strips the others), replacing compose.desktop.currentOs.
+                implementation(libs.cmp.ui)
+                implementation(libs.cmp.foundation)
+                implementation(libs.cmp.material)
                 implementation(libs.kotlinx.coroutines.swing)
                 // NewPipe Extractor for YouTube search + stream URL
                 // resolution. Pure JVM library — works on Desktop without
