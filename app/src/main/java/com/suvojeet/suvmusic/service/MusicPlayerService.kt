@@ -261,7 +261,11 @@ class MusicPlayerService : MediaLibraryService() {
         // Custom MediaSource.Factory that handles dual-stream merging (video-only + audio-only)
         // When a MediaItem has an "audioStreamUrl" in its RequestMetadata extras,
         // it creates a MergingMediaSource combining the video and audio sources.
-        val defaultMediaSourceFactory = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(dataSourceFactory)
+        // Media3 1.11: skip parsing cover art embedded in MP4/MP3/FLAC files. The app always
+        // shows thumbnails it fetched itself, so decoding those pictures only cost memory.
+        val extractorsFactory = androidx.media3.extractor.DefaultExtractorsFactory()
+            .setDisableArtworkMetadata(true)
+        val defaultMediaSourceFactory = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(dataSourceFactory, extractorsFactory)
         val dualStreamMediaSourceFactory = object : androidx.media3.exoplayer.source.MediaSource.Factory {
             override fun setDrmSessionManagerProvider(drmSessionManagerProvider: androidx.media3.exoplayer.drm.DrmSessionManagerProvider): androidx.media3.exoplayer.source.MediaSource.Factory {
                 defaultMediaSourceFactory.setDrmSessionManagerProvider(drmSessionManagerProvider)
