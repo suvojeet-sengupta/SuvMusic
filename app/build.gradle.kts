@@ -110,7 +110,7 @@ android {
 }
 
 composeCompiler {
-    stabilityConfigurationFile = rootProject.file("compose-stability.conf")
+    stabilityConfigurationFiles.add(rootProject.layout.projectDirectory.file("compose-stability.conf"))
 }
 
 kotlin {
