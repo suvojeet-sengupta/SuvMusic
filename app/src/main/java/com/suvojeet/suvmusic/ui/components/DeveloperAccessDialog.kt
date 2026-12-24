@@ -87,7 +87,8 @@ fun DeveloperAccessDialog(
                 )
 
                 Spacer(modifier = Modifier.height(24.dp))
-
+                // Password fields keep VisualTransformation; SecureTextField needs TextFieldState.
+                @Suppress("DEPRECATION")
                 OutlinedTextField(
                     value = password,
                     onValueChange = {

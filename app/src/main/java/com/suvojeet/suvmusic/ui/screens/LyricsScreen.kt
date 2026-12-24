@@ -1,5 +1,6 @@
 package com.suvojeet.suvmusic.ui.screens
 
+import com.suvojeet.suvmusic.ui.components.rememberControlledSliderState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -40,7 +41,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.FormatAlignLeft
+import androidx.compose.material.icons.automirrored.filled.FormatAlignLeft
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -155,8 +156,8 @@ fun LyricsScreen(
     val context = LocalContext.current
     var showSettingsSheet by remember { mutableStateOf(false) }
     var showShareSheet by remember { mutableStateOf(false) }
-    val sheetState = rememberModalBottomSheetState()
-    val settingsSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden)
+    val settingsSheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
     val scope = rememberCoroutineScope()
 
     // Lyrics Settings State
@@ -473,7 +474,7 @@ fun LyricsScreen(
                             value = lyricsLineSpacing,
                             onValueChange = onLineSpacingChange,
                             valueRange = 1.0f..2.5f,
-                            icon = Icons.Default.FormatAlignLeft,
+                            icon = Icons.AutoMirrored.Filled.FormatAlignLeft,
                             valueLabel = "%.1f×".format(lyricsLineSpacing)
                         )
                         Spacer(modifier = Modifier.height(16.dp))
@@ -621,7 +622,7 @@ fun LyricsScreen(
                     
                     // Option 1: Share as Text
                     ListItem(
-                        headlineContent = { Text("Share as text") },
+                        content = { Text("Share as text") },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                         leadingContent = { 
                             Icon(Icons.Default.Description, contentDescription = null) 
@@ -653,7 +654,7 @@ fun LyricsScreen(
                     
                     // Option 2: Share as .lrc (Enhanced LRC / "LRC v2")
                     ListItem(
-                        headlineContent = { Text("Share as .lrc file") },
+                        content = { Text("Share as .lrc file") },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                         leadingContent = {
                             Icon(Icons.Default.LibraryMusic, contentDescription = null)
@@ -696,7 +697,7 @@ fun LyricsScreen(
 
                     // Option 3: Export as PDF
                     ListItem(
-                        headlineContent = { Text("Export as PDF") },
+                        content = { Text("Export as PDF") },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                         leadingContent = { 
                             Icon(Icons.Default.PictureAsPdf, contentDescription = null) 
@@ -827,7 +828,7 @@ private fun LyricsPlaybackBar(
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
         Slider(
-            value = progress,
+            state = rememberControlledSliderState(value = progress),
             onValueChange = { sliderPosition = it },
             onValueChangeFinished = {
                 sliderPosition?.let {
@@ -1058,9 +1059,8 @@ private fun SettingsSlider(
             )
         }
         Slider(
-            value = value,
+            state = rememberControlledSliderState(value = value, valueRange = valueRange),
             onValueChange = onValueChange,
-            valueRange = valueRange,
             modifier = Modifier.padding(top = 4.dp)
         )
     }
@@ -1110,21 +1110,18 @@ fun LyricsList(
         LyricsTextPosition.CENTER -> Alignment.Center
         LyricsTextPosition.LEFT -> Alignment.CenterStart
         LyricsTextPosition.RIGHT -> Alignment.CenterEnd
-        else -> Alignment.Center
     }
     
     val textAlign = when (textPosition) {
         LyricsTextPosition.CENTER -> TextAlign.Center
         LyricsTextPosition.LEFT -> TextAlign.Start
         LyricsTextPosition.RIGHT -> TextAlign.End
-        else -> TextAlign.Center
     }
     
     val flowArrangement = when (textPosition) {
         LyricsTextPosition.CENTER -> Arrangement.Center
         LyricsTextPosition.LEFT -> Arrangement.Start
         LyricsTextPosition.RIGHT -> Arrangement.End
-        else -> Arrangement.Center
     }
 
     // Scale the active line from its aligned edge so left/right-aligned text doesn't drift.
@@ -1190,7 +1187,7 @@ fun LyricsList(
         lastUserInteractionTime = 0L
         isReading = false
         activeLineIndex = -1
-        runCatching { listState.scrollToItem(0) }
+        val _ = runCatching { listState.scrollToItem(0) }
     }
 
     val latestTimeProvider by rememberUpdatedState(currentTimeProvider)
@@ -1231,13 +1228,13 @@ fun LyricsList(
                     if (lyrics.lines.isNotEmpty()) {
                         isAutoScrolling = true
                         try {
-                            runCatching { listState.animateScrollToItem(0) }
+                            val _ = runCatching { listState.animateScrollToItem(0) }
                         } finally {
                             isAutoScrolling = false
                         }
                     }
                 } else {
-                    runCatching { glideTo(index) }
+                    val _ = runCatching { glideTo(index) }
                 }
             }
     }

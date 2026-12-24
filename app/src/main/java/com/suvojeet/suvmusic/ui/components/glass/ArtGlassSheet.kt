@@ -12,7 +12,8 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
@@ -38,7 +39,7 @@ import androidx.compose.ui.unit.dp
 fun ArtGlassSheet(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
-    sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    sheetState: SheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
     shape: Shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     fallbackContainerColor: Color = MaterialTheme.colorScheme.surface,
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
@@ -75,7 +76,7 @@ fun ArtGlassSheet(
         // covers exactly the sheet and nothing more.
         Box(modifier = Modifier.fillMaxWidth()) {
             ArtworkBlurBackdrop(
-                artworkUrl = artwork!!.artworkUrl,
+                artworkUrl = artwork.artworkUrl,
                 isDarkTheme = artwork.isDarkTheme,
                 dominantColors = artwork.colors,
                 modifier = Modifier

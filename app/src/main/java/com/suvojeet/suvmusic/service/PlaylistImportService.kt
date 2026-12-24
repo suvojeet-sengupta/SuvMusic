@@ -70,9 +70,9 @@ class PlaylistImportService : Service() {
         when (intent?.action) {
             ACTION_START -> {
                 val url = intent.getStringExtra(EXTRA_URL)
-                val m3uUri = intent.getParcelableExtra<Uri>(EXTRA_M3U_URI)
-                val csvUri = intent.getParcelableExtra<Uri>(EXTRA_CSV_URI)
-                val suvUri = intent.getParcelableExtra<Uri>(EXTRA_SUV_URI)
+                val m3uUri = androidx.core.content.IntentCompat.getParcelableExtra(intent, EXTRA_M3U_URI, Uri::class.java)
+                val csvUri = androidx.core.content.IntentCompat.getParcelableExtra(intent, EXTRA_CSV_URI, Uri::class.java)
+                val suvUri = androidx.core.content.IntentCompat.getParcelableExtra(intent, EXTRA_SUV_URI, Uri::class.java)
                 if (url != null) {
                     startImport(url = url)
                 } else if (m3uUri != null) {
@@ -126,7 +126,7 @@ class PlaylistImportService : Service() {
                 
                 if (importTracks.isEmpty()) {
                     _importState.update { it.copy(state = ImportStatus.State.ERROR, error = "No songs found") }
-                    stopForeground(true)
+                    stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                     return@launch
                 }
@@ -157,7 +157,7 @@ class PlaylistImportService : Service() {
                 if (allHaveSongs && isLocal) {
                     // Fast path for native formats
                     val matches = importTracks.mapNotNull { it.song }
-                    libraryRepository.appendPlaylistSongs(finalPlaylistId!!, matches, 0)
+                    libraryRepository.appendPlaylistSongs(finalPlaylistId, matches, 0)
                     successCount = matches.size
                     _importState.update { 
                         it.copy(
@@ -274,7 +274,7 @@ class PlaylistImportService : Service() {
             } catch (e: Exception) {
                 _importState.update { it.copy(state = ImportStatus.State.ERROR, error = e.message) }
             } finally {
-                stopForeground(true)
+                stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }
         }
@@ -282,7 +282,7 @@ class PlaylistImportService : Service() {
 
     private fun cancelImport() {
         currentJob?.cancel()
-        stopForeground(true)
+        stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
         _importState.update { it.copy(state = ImportStatus.State.CANCELLED) }
     }

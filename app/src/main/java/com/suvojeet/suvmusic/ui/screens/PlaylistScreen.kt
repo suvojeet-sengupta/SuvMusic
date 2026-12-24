@@ -14,6 +14,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.BookmarkBorder
@@ -850,7 +854,7 @@ private fun PlaylistHeader(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Sort,
+                        imageVector = Icons.AutoMirrored.Filled.Sort,
                         contentDescription = "Sort",
                         tint = contentColor,
                         modifier = Modifier.size(16.dp)
@@ -1113,15 +1117,15 @@ fun SelectionTopBar(
         Spacer(modifier = Modifier.weight(1f))
 
         IconButton(onClick = onPlayNextClick) {
-            Icon(Icons.Default.PlaylistPlay, "Play Next", tint = contentColor)
+            Icon(Icons.AutoMirrored.Filled.PlaylistPlay, "Play Next", tint = contentColor)
         }
 
         IconButton(onClick = onAddToQueueClick) {
-            Icon(Icons.Default.QueueMusic, "Add to Queue", tint = contentColor)
+            Icon(Icons.AutoMirrored.Filled.QueueMusic, "Add to Queue", tint = contentColor)
         }
 
         IconButton(onClick = onAddToPlaylistClick) {
-            Icon(Icons.Default.PlaylistAdd, "Add to Playlist", tint = contentColor)
+            Icon(Icons.AutoMirrored.Filled.PlaylistAdd, "Add to Playlist", tint = contentColor)
         }
 
         IconButton(onClick = onMoveToTopClick) {

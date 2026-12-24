@@ -62,10 +62,10 @@ object OfflineCache {
 
     fun init(context: Context) {
         searchDir = File(context.filesDir, "offline_search").apply {
-            runCatching { mkdirs() }
+            val _ = runCatching { mkdirs() }
         }
         listsDir = File(context.filesDir, "offline_lists").apply {
-            runCatching { mkdirs() }
+            val _ = runCatching { mkdirs() }
         }
     }
 
@@ -115,7 +115,7 @@ object OfflineCache {
             }
             val envelope = gson.fromJson(file.readText(), Envelope::class.java) ?: run {
                 android.util.Log.w(TAG, "getSearch('$query') MISS null envelope (empty/corrupt file) -> deleting")
-                runCatching { file.delete() }
+                val _ = runCatching { file.delete() }
                 return null
             }
             val ageMs = now - envelope.savedAt
@@ -140,7 +140,7 @@ object OfflineCache {
                     "getSearch('$query') CORRUPT payload dropped: n=${raw?.size ?: 0} firstElementType=$firstType " +
                         "age=${ageMin}min (expected com.suvojeet...Song; non-Song means Gson lost the generic) -> deleting"
                 )
-                runCatching { file.delete() }
+                val _ = runCatching { file.delete() }
                 return null
             }
             android.util.Log.i(TAG, "getSearch('$query') HIT n=${raw.size} age=${ageMin}min stale=${ageMs > FRESH_TTL_MS}")
@@ -228,14 +228,14 @@ object OfflineCache {
             val file = fileFor(dir, "$kind:$query")
             if (!file.exists()) return null
             val parsed = parse(file.readText()) ?: run {
-                runCatching { file.delete() }
+                val _ = runCatching { file.delete() }
                 return null
             }
             val (savedAt, items) = parsed
             val raw: List<*>? = items
             if (raw.isNullOrEmpty() || raw.any { it !is T }) {
                 android.util.Log.e(TAG, "getList($kind, '$query') CORRUPT payload dropped -> deleting")
-                runCatching { file.delete() }
+                val _ = runCatching { file.delete() }
                 return null
             }
             android.util.Log.i(TAG, "getList($kind, '$query') HIT n=${raw.size} age=${(now - savedAt) / 60_000}min")
@@ -253,6 +253,6 @@ object OfflineCache {
         if (files.size <= MAX_ENTRIES) return
         files.sortedBy { it.lastModified() }
             .take(files.size - MAX_ENTRIES)
-            .forEach { runCatching { it.delete() } }
+            .forEach { val _ = runCatching { it.delete() } }
     }
 }

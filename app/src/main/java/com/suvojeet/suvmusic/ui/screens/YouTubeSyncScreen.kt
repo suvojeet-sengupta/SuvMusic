@@ -142,7 +142,7 @@ private fun SyncRow(
     imageUrl: String? = null
 ) {
     ListItem(
-        headlineContent = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        content = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         supportingContent = subtitle?.let { text -> { Text(text) } },
         leadingContent = imageUrl?.let { url ->
             {

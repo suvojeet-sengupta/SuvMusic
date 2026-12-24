@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -119,7 +120,7 @@ fun RecentsScreen(
                             val selectedSongs = queue.filter { selectedSongIds.contains(it.id) }
                             playlistViewModel.showAddToPlaylistSheet(selectedSongs)
                         }) {
-                            Icon(Icons.Default.PlaylistAdd, "Add to Playlist")
+                            Icon(Icons.AutoMirrored.Filled.PlaylistAdd, "Add to Playlist")
                         }
                         IconButton(onClick = { viewModel.removeFromHistory(selectedSongIds) }) {
                             Icon(Icons.Default.DeleteOutline, "Remove from history")

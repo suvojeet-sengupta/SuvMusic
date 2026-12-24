@@ -830,7 +830,7 @@ class MusicPlayerService : MediaLibraryService() {
                     .add(Player.COMMAND_SET_SPEED_AND_PITCH)
                     .add(Player.COMMAND_GET_AUDIO_ATTRIBUTES)
                     .add(Player.COMMAND_SET_PLAYLIST_METADATA)
-                    .add(Player.COMMAND_ADJUST_DEVICE_VOLUME)
+                    .add(Player.COMMAND_ADJUST_DEVICE_VOLUME_WITH_FLAGS)
                     .add(Player.COMMAND_SET_DEVICE_VOLUME_WITH_FLAGS)
                     .add(Player.COMMAND_GET_DEVICE_VOLUME)
                     .build()
@@ -846,6 +846,10 @@ class MusicPlayerService : MediaLibraryService() {
                 updateCustomLayout()
             }
 
+            // Deprecated in media3 in favour of gating via available commands, but still called.
+            // The Listen Together guest gate changes at runtime per room state, which this
+            // callback handles without rebuilding the session's command set.
+            @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
             override fun onPlayerCommandRequest(
                 session: MediaSession,
                 controller: MediaSession.ControllerInfo,
@@ -1520,7 +1524,8 @@ class MusicPlayerService : MediaLibraryService() {
 
             override fun onPlaybackResumption(
                 mediaSession: MediaSession,
-                controller: MediaSession.ControllerInfo
+                controller: MediaSession.ControllerInfo,
+                isForPlayback: Boolean,
             ): com.google.common.util.concurrent.ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
                 val future = com.google.common.util.concurrent.SettableFuture.create<MediaSession.MediaItemsWithStartPosition>()
                 serviceScope.launch {
@@ -1612,28 +1617,28 @@ class MusicPlayerService : MediaLibraryService() {
             else -> com.suvojeet.suvmusic.R.drawable.ic_repeat 
         }
         return listOf(
-            CommandButton.Builder()
+            CommandButton.Builder(CommandButton.ICON_UNDEFINED)
                 .setDisplayName(getString(com.suvojeet.suvmusic.R.string.notification_action_shuffle))
                 .setSessionCommand(SessionCommand(COMMAND_SHUFFLE, android.os.Bundle.EMPTY))
-                .setIconResId(shuffleIcon)
+                .setCustomIconResId(shuffleIcon)
                 .setSlots(CommandButton.SLOT_OVERFLOW)
                 .build(),
-            CommandButton.Builder()
+            CommandButton.Builder(CommandButton.ICON_UNDEFINED)
                 .setDisplayName(getString(com.suvojeet.suvmusic.R.string.notification_action_like))
                 .setSessionCommand(SessionCommand(COMMAND_LIKE, android.os.Bundle.EMPTY))
-                .setIconResId(likeIcon)
+                .setCustomIconResId(likeIcon)
                 .setSlots(CommandButton.SLOT_OVERFLOW)
                 .build(),
-            CommandButton.Builder()
+            CommandButton.Builder(CommandButton.ICON_UNDEFINED)
                 .setDisplayName(getString(com.suvojeet.suvmusic.R.string.notification_action_repeat))
                 .setSessionCommand(SessionCommand(COMMAND_REPEAT, android.os.Bundle.EMPTY))
-                .setIconResId(repeatIcon)
+                .setCustomIconResId(repeatIcon)
                 .setSlots(CommandButton.SLOT_OVERFLOW)
                 .build(),
-            CommandButton.Builder()
+            CommandButton.Builder(CommandButton.ICON_UNDEFINED)
                 .setDisplayName("Start Radio")
                 .setSessionCommand(SessionCommand(COMMAND_START_RADIO, android.os.Bundle.EMPTY))
-                .setIconResId(com.suvojeet.suvmusic.R.drawable.ic_play)
+                .setCustomIconResId(com.suvojeet.suvmusic.R.drawable.ic_play)
                 .setSlots(CommandButton.SLOT_OVERFLOW)
                 .build()
         )
@@ -1870,7 +1875,7 @@ class MusicPlayerService : MediaLibraryService() {
             .setDisplayTitle(song.title)
             .setArtist(song.artist)
             .setSubtitle(song.artist)
-            .setAlbumTitle(song.album ?: "")
+            .setAlbumTitle(song.album)
             .setArtworkUri(artworkUri)
             .setIsBrowsable(false)
             .setIsPlayable(true)

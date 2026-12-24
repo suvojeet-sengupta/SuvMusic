@@ -1,5 +1,6 @@
 package com.suvojeet.suvmusic.ui.screens
 
+import com.suvojeet.suvmusic.ui.components.rememberControlledSliderState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -7,6 +8,8 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PhoneCallback
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import androidx.compose.material.icons.filled.*
@@ -59,13 +62,13 @@ fun PlaybackSettingsScreen(
     var showHapticsIntensitySheet by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
     
-    val sheetState = rememberModalBottomSheetState()
-    val downloadSheetState = rememberModalBottomSheetState()
-    val videoSheetState = rememberModalBottomSheetState()
-    val musicSourceSheetState = rememberModalBottomSheetState()
-    val doubleTapSeekSheetState = rememberModalBottomSheetState()
-    val hapticsModeSheetState = rememberModalBottomSheetState()
-    val hapticsIntensitySheetState = rememberModalBottomSheetState()
+    val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden)
+    val downloadSheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden)
+    val videoSheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden)
+    val musicSourceSheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden)
+    val doubleTapSeekSheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden)
+    val hapticsModeSheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden)
+    val hapticsIntensitySheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden)
 
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -287,11 +290,8 @@ fun PlaybackSettingsScreen(
                             }
                             
                             Slider(
-                                value = uiState.nextSongPreloadDelay.toFloat(),
-                                onValueChange = { viewModel.setNextSongPreloadDelay(it.toInt()) },
-                                valueRange = 0f..30f,
-                                steps = 29
-                            )
+                                state = rememberControlledSliderState(value = uiState.nextSongPreloadDelay.toFloat(), valueRange = 0f..30f, steps = 29),
+                                onValueChange = { viewModel.setNextSongPreloadDelay(it.toInt()) },)
                         }
                     }
                     
@@ -346,10 +346,8 @@ fun PlaybackSettingsScreen(
                             )
                         }
                         Slider(
-                            value = uiState.crossfadeMs.toFloat(),
-                            onValueChange = { viewModel.setCrossfadeMs(it.toInt()) },
-                            valueRange = 0f..12000f,
-                            steps = 23 // 0, 500, 1000, ... 12000
+                            state = rememberControlledSliderState(value = uiState.crossfadeMs.toFloat(), valueRange = 0f..12000f, steps = 23 // 0),
+                            onValueChange = { viewModel.setCrossfadeMs(it.toInt()) }, 500, 1000, ... 12000
                         )
                     }
                 }
@@ -361,7 +359,7 @@ fun PlaybackSettingsScreen(
                 PlaybackSectionTitle("Volume")
                 SettingsCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                     SettingsSwitchRow(
-                        icon = Icons.Default.VolumeUp,
+                        icon = Icons.AutoMirrored.Filled.VolumeUp,
                         title = "In-App Volume Slider",
                         subtitle = "Show volume slider overlay when adjusting volume",
                         checked = uiState.volumeSliderEnabled,
@@ -391,7 +389,7 @@ fun PlaybackSettingsScreen(
                     HorizontalDivider()
 
                     SettingsSwitchRow(
-                        icon = Icons.Default.PhoneCallback,
+                        icon = Icons.AutoMirrored.Filled.PhoneCallback,
                         title = "Auto-resume After Calls",
                         subtitle = "Automatically resume playback when a call ends",
                         checked = uiState.autoResumeAfterCall,
@@ -401,7 +399,7 @@ fun PlaybackSettingsScreen(
                     HorizontalDivider()
 
                     SettingsSwitchRow(
-                        icon = Icons.Default.VolumeUp,
+                        icon = Icons.AutoMirrored.Filled.VolumeUp,
                         title = "Volume Boost",
                         subtitle = "Boost volume beyond 100%. Use with caution.",
                         checked = uiState.volumeBoostEnabled,
@@ -433,11 +431,8 @@ fun PlaybackSettingsScreen(
                             }
                             
                             Slider(
-                                value = uiState.volumeBoostAmount.toFloat(),
-                                onValueChange = { viewModel.setVolumeBoostAmount(it.toInt()) },
-                                valueRange = 0f..100f,
-                                steps = 19
-                            )
+                                state = rememberControlledSliderState(value = uiState.volumeBoostAmount.toFloat(), valueRange = 0f..100f, steps = 19),
+                                onValueChange = { viewModel.setVolumeBoostAmount(it.toInt()) },)
                         }
                     }
 
@@ -495,11 +490,8 @@ fun PlaybackSettingsScreen(
                                 }
                                 
                                 Slider(
-                                    value = uiState.audioArSensitivity,
-                                    onValueChange = { viewModel.setAudioArSensitivity(it) },
-                                    valueRange = 0.5f..2.5f,
-                                    steps = 19
-                                )
+                                    state = rememberControlledSliderState(value = uiState.audioArSensitivity, valueRange = 0.5f..2.5f, steps = 19),
+                                    onValueChange = { viewModel.setAudioArSensitivity(it) },)
                             }
 
                             PlaybackNavigationItem(
@@ -538,11 +530,8 @@ fun PlaybackSettingsScreen(
                                     )
                                 }
                                 Slider(
-                                    value = uiState.spatialAudioStrength.toFloat(),
-                                    onValueChange = { viewModel.setSpatialAudioStrength(it.toInt()) },
-                                    valueRange = 0f..100f,
-                                    steps = 19
-                                )
+                                    state = rememberControlledSliderState(value = uiState.spatialAudioStrength.toFloat(), valueRange = 0f..100f, steps = 19),
+                                    onValueChange = { viewModel.setSpatialAudioStrength(it.toInt()) },)
                             }
                         }
                     }
@@ -688,7 +677,7 @@ fun PlaybackSettingsScreen(
                 
                 AudioQuality.entries.forEach { quality ->
                     ListItem(
-                        headlineContent = { Text(getAudioQualityLabel(quality, uiState.musicSource)) },
+                        content = { Text(getAudioQualityLabel(quality, uiState.musicSource)) },
                         leadingContent = {
                             RadioButton(
                                 selected = uiState.wifiAudioQuality == quality,
@@ -734,7 +723,7 @@ fun PlaybackSettingsScreen(
                 
                 AudioQuality.entries.forEach { quality ->
                     ListItem(
-                        headlineContent = { Text(getAudioQualityLabel(quality, uiState.musicSource)) },
+                        content = { Text(getAudioQualityLabel(quality, uiState.musicSource)) },
                         leadingContent = {
                             RadioButton(
                                 selected = uiState.mobileAudioQuality == quality,
@@ -780,7 +769,7 @@ fun PlaybackSettingsScreen(
 
                 VideoQuality.entries.forEach { quality ->
                     ListItem(
-                        headlineContent = { Text(quality.label) },
+                        content = { Text(quality.label) },
                         leadingContent = {
                             RadioButton(
                                 selected = uiState.videoQuality == quality,
@@ -832,7 +821,7 @@ fun PlaybackSettingsScreen(
                 
                 DownloadQuality.entries.forEach { quality ->
                     ListItem(
-                        headlineContent = { Text(getDownloadQualityLabel(quality, uiState.musicSource)) },
+                        content = { Text(getDownloadQualityLabel(quality, uiState.musicSource)) },
                         leadingContent = {
                             RadioButton(
                                 selected = uiState.downloadQuality == quality,
@@ -892,7 +881,7 @@ fun PlaybackSettingsScreen(
                 
                 sourceOptions.forEach { (source, label) ->
                     ListItem(
-                        headlineContent = { Text(label) },
+                        content = { Text(label) },
                         leadingContent = {
                             RadioButton(
                                 selected = uiState.musicSource == source,
@@ -940,7 +929,7 @@ fun PlaybackSettingsScreen(
                 
                 options.forEach { seconds ->
                     ListItem(
-                        headlineContent = { Text("$seconds seconds") },
+                        content = { Text("$seconds seconds") },
                         leadingContent = {
                             RadioButton(
                                 selected = uiState.doubleTapSeekSeconds == seconds,
@@ -1000,7 +989,7 @@ fun PlaybackSettingsScreen(
                     }
                     
                     ListItem(
-                        headlineContent = { Text(label) },
+                        content = { Text(label) },
                         supportingContent = { Text(description) },
                         leadingContent = {
                             RadioButton(
@@ -1054,7 +1043,7 @@ fun PlaybackSettingsScreen(
                 
                 HapticsIntensity.entries.forEach { intensity ->
                     ListItem(
-                        headlineContent = { Text(intensity.displayName) },
+                        content = { Text(intensity.displayName) },
                         leadingContent = {
                             RadioButton(
                                 selected = uiState.hapticsIntensity == intensity,
@@ -1121,7 +1110,7 @@ private fun PlaybackNavigationItem(
     onClick: () -> Unit
 ) {
     ListItem(
-        headlineContent = { Text(title, fontWeight = FontWeight.Medium) },
+        content = { Text(title, fontWeight = FontWeight.Medium) },
         supportingContent = subtitle?.let { { Text(it, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) } },
         leadingContent = {
             Box(

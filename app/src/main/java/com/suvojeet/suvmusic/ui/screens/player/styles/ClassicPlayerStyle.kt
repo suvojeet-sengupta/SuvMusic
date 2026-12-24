@@ -42,8 +42,6 @@ import androidx.media3.common.Player
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.window.core.layout.WindowSizeClass
-import androidx.window.core.layout.WindowWidthSizeClass
-import androidx.window.core.layout.WindowHeightSizeClass
 import com.suvojeet.suvmusic.core.model.PlayerState
 import com.suvojeet.suvmusic.core.model.RepeatMode
 import com.suvojeet.suvmusic.data.repository.SponsorSegment
@@ -168,10 +166,10 @@ private fun ClassicPortraitContent(
         val screenHeight = maxHeight
         
         // WindowSizeClass based logic
-        val heightSizeClass = windowSizeClass?.windowHeightSizeClass ?: WindowHeightSizeClass.MEDIUM
         
         // Dynamic thresholds
-        val isVeryShort = heightSizeClass == WindowHeightSizeClass.COMPACT || screenHeight < 600.dp
+        val isVeryShort = windowSizeClass?.isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND) == false ||
+            screenHeight < 600.dp
         val isShort = screenHeight < 720.dp
 
         Column(
@@ -304,8 +302,7 @@ private fun ClassicLandscapeContent(
 ) {
     val combinedLoading = playerState.isLoading || isSwitchingMode
     
-    val widthSizeClass = windowSizeClass?.windowWidthSizeClass ?: WindowWidthSizeClass.MEDIUM
-    val isExpanded = widthSizeClass == WindowWidthSizeClass.EXPANDED
+    val isExpanded = windowSizeClass?.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND) == true
 
     Row(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = if (isExpanded) 32.dp else 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(modifier = Modifier.weight(if (isExpanded) 0.4f else 0.45f).fillMaxHeight().padding(end = if (isExpanded) 32.dp else 16.dp), contentAlignment = Alignment.Center) {

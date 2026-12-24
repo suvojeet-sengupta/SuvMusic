@@ -90,12 +90,12 @@ object CrashLoopGuard {
      * large cacheDir (image/stream caches) is cleared on a background thread.
      */
     private fun wipeCaches(context: Context) {
-        runCatching {
+        val _ = runCatching {
             File(context.filesDir, "offline_search").deleteRecursively()
             File(context.filesDir, "offline_lists").deleteRecursively()
         }
         Thread {
-            runCatching {
+            val _ = runCatching {
                 context.cacheDir?.listFiles()?.forEach { it.deleteRecursively() }
             }
         }.apply { name = "safe-mode-cache-wipe"; isDaemon = true }.start()

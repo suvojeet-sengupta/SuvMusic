@@ -95,7 +95,7 @@ class ForeignBackupImporter @Inject constructor(
         if (raw.isSqlite()) return listOf(raw)
 
         val out = ArrayList<File>()
-        runCatching {
+        val _ = runCatching {
             ZipInputStream(raw.inputStream().buffered()).use { zip ->
                 var entries = 0
                 while (true) {

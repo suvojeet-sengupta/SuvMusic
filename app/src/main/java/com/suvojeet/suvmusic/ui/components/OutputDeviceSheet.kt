@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Refresh
@@ -47,7 +48,7 @@ fun OutputDeviceSheet(
     isDarkTheme: Boolean = androidx.compose.foundation.isSystemInDarkTheme(),
     listenTogetherManager: ListenTogetherManager? = null
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
     
     val isInRoom = listenTogetherManager?.isInRoom ?: false
     val roomState by (listenTogetherManager?.roomState ?: remember { MutableStateFlow(null) }).collectAsState()
@@ -182,7 +183,7 @@ fun OutputDeviceSheet(
                             
                             IconButton(
                                 onClick = { 
-                                    listenTogetherManager?.leaveRoom()
+                                    listenTogetherManager.leaveRoom()
                                     onDismiss()
                                 },
                                 colors = IconButtonDefaults.iconButtonColors(
@@ -191,7 +192,7 @@ fun OutputDeviceSheet(
                                 )
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.ExitToApp,
+                                    imageVector = Icons.AutoMirrored.Filled.ExitToApp,
                                     contentDescription = "Leave Room",
                                     modifier = Modifier.size(20.dp)
                                 )

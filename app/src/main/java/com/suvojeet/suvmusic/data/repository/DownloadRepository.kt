@@ -1084,12 +1084,12 @@ class DownloadRepository @Inject constructor(
             val input: InputStream = object : InputStream() {
                 private val single = ByteArray(1)
                 override fun read(): Int {
-                    val n = dataSource!!.read(single, 0, 1)
+                    val n = dataSource.read(single, 0, 1)
                     return if (n == androidx.media3.common.C.RESULT_END_OF_INPUT) -1
                     else single[0].toInt() and 0xFF
                 }
                 override fun read(b: ByteArray, off: Int, len: Int): Int {
-                    val n = dataSource!!.read(b, off, len)
+                    val n = dataSource.read(b, off, len)
                     return if (n == androidx.media3.common.C.RESULT_END_OF_INPUT) -1 else n
                 }
             }
@@ -1565,7 +1565,7 @@ class DownloadRepository @Inject constructor(
             _downloadProgress.update { it - videoKey }
             true
         } catch (e: Exception) {
-            pendingMediaStoreUri?.let { uri ->
+            val _ = pendingMediaStoreUri?.let { uri ->
                 runCatching { context.contentResolver.delete(uri, null, null) }
             }
             Log.e(TAG, "Video download failed for ${song.id}", e)

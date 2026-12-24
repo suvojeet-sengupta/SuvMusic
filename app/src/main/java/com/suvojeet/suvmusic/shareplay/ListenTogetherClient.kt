@@ -436,7 +436,7 @@ class ListenTogetherClient @Inject constructor(
             val request = Request.Builder().url(healthUrl).get().build()
             client.newCall(request).execute().use { resp ->
                 if (!resp.isSuccessful) return@withContext ServerHealth(online = false)
-                val body = resp.body?.string().orEmpty()
+                val body = resp.body.string()
                 val json = org.json.JSONObject(body)
                 ServerHealth(
                     online = json.optString("status") == "ok",

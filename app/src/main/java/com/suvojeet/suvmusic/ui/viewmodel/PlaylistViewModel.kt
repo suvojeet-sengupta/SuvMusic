@@ -415,8 +415,7 @@ class PlaylistViewModel @Inject constructor(
             SortType.ARTIST_NAME -> originalSongs.sortedBy { it.artist.lowercase() }
             SortType.ALBUM_NAME -> originalSongs.sortedBy { it.album.lowercase() }
             SortType.PLAY_TIME -> originalSongs.sortedBy { it.duration }
-            SortType.DATE_ADDED -> originalSongs.sortedBy { it.addedAt } 
-            else -> originalSongs
+            SortType.DATE_ADDED -> originalSongs.sortedBy { it.addedAt }
         }
 
         val finalSongs = if (state.sortOrder == SortOrder.ASCENDING) sortedSongs else sortedSongs.reversed()
@@ -538,7 +537,7 @@ class PlaylistViewModel @Inject constructor(
             } else {
                 youTubeRepository.renamePlaylist(playlistId, name).also { renamed ->
                     if (renamed) {
-                        runCatching {
+                        val _ = runCatching {
                             if (libraryRepository.getPlaylistById(playlistId) != null) {
                                 libraryRepository.updatePlaylistName(playlistId, name)
                             }
@@ -792,7 +791,7 @@ class PlaylistViewModel @Inject constructor(
                 }
                 if (success) {
                     // Drop it from the cached copy too, or the local-first load shows it again.
-                    runCatching { libraryRepository.removeSongFromPlaylist(playlistId, song.id) }
+                    val _ = runCatching { libraryRepository.removeSongFromPlaylist(playlistId, song.id) }
                 }
             }
 
@@ -935,7 +934,7 @@ class PlaylistViewModel @Inject constructor(
 
                 (tokenRemoved && editRemoved && (byToken.isNotEmpty() || bySetVideoId.isNotEmpty())).also { removed ->
                     if (removed) {
-                        runCatching {
+                        val _ = runCatching {
                             selectedSongs.forEach { libraryRepository.removeSongFromPlaylist(playlistId, it.id) }
                         }
                     }

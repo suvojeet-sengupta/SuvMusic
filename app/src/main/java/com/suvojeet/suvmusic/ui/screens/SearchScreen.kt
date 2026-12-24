@@ -621,7 +621,6 @@ private fun LazyGridScope.searchResults(
             ResultFilter.ARTISTS -> uiState.artistResults.isEmpty()
             ResultFilter.ALBUMS -> uiState.albumResults.isEmpty()
             ResultFilter.COMMUNITY_PLAYLISTS, ResultFilter.FEATURED_PLAYLISTS -> uiState.playlistResults.isEmpty()
-            else -> false
         }
         if (isEmpty) { emptyState(); return }
         when (uiState.resultFilter) {
@@ -644,7 +643,6 @@ private fun LazyGridScope.searchResults(
             ResultFilter.COMMUNITY_PLAYLISTS, ResultFilter.FEATURED_PLAYLISTS -> items(uiState.playlistResults, key = { it.id }) { playlist ->
                 PlaylistSearchListItem(playlist = playlist, onClick = { onPlaylistClick(playlist) })
             }
-            else -> {}
         }
         return
     }

@@ -1,5 +1,6 @@
 package com.suvojeet.suvmusic.ui.screens.player
 
+import com.suvojeet.suvmusic.ui.components.rememberControlledSliderState
 import android.app.Activity
 import android.content.Context
 import android.content.pm.ActivityInfo
@@ -49,8 +50,8 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.BrightnessHigh
-import androidx.compose.material.icons.filled.VolumeUp
-import androidx.compose.material.icons.filled.VolumeDown
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.automirrored.filled.VolumeDown
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material3.LoadingIndicator
@@ -65,7 +66,8 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -126,7 +128,7 @@ fun FullScreenVideoPlayer(
     var showDownloadSheet by remember { mutableStateOf(false) }
     var isVideoDownloading by remember { mutableStateOf(false) }
     var videoDownloaded by remember { mutableStateOf(false) }
-    val downloadSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val downloadSheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
 
     LaunchedEffect(playerState.currentSong?.id) {
         val currentSongId = playerState.currentSong?.id
@@ -337,7 +339,7 @@ fun FullScreenVideoPlayer(
                         if (isVolume) {
                             volumeLevel = (volumeLevel - dragAmount / size.height).coerceIn(0f, 1f)
                             gestureStatusText = "${(volumeLevel * 100).toInt()}%"
-                            gestureIcon = if (volumeLevel > 0.6f) Icons.Filled.VolumeUp else Icons.Filled.VolumeDown
+                            gestureIcon = if (volumeLevel > 0.6f) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeDown
                             
                             val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
                             audioManager?.let {
@@ -498,7 +500,7 @@ fun FullScreenVideoPlayer(
                         // Compact controls group
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             BounceButton(onClick = { showQualityDialog = true }) {
-                                val resLabel = playerState.videoQuality?.let { "${it.maxResolution}p" } ?: "Res"
+                                val resLabel = "${playerState.videoQuality.maxResolution}p"
                                 Text(resLabel, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.background(Color.White.copy(alpha = 0.2f), RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 4.dp))
                             }
                             
@@ -572,9 +574,8 @@ fun FullScreenVideoPlayer(
                         }
 
                         Slider(
-                            value = if (playerState.duration > 0) playerState.currentPosition.toFloat() else 0f,
+                            state = rememberControlledSliderState(value = if (playerState.duration > 0) playerState.currentPosition.toFloat() else 0f, valueRange = 0f..playerState.duration.toFloat().coerceAtLeast(1f)),
                             onValueChange = { viewModel.seekTo(it.toLong()) },
-                            valueRange = 0f..playerState.duration.toFloat().coerceAtLeast(1f),
                             colors = SliderDefaults.colors(
                                 thumbColor = dominantColors.primary,
                                 activeTrackColor = dominantColors.primary,

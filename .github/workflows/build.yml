@@ -87,7 +87,7 @@ jobs:
           mv "$APK_FILE" "app/build/outputs/apk/release/SuvMusic-v${{ steps.version.outputs.VERSION_NAME }}-${{ github.run_number }}.apk"
 
       - name: Upload APK Artifact
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: SuvMusic-v${{ steps.version.outputs.VERSION_NAME }}-${{ github.run_number }}-apk
           path: app/build/outputs/apk/release/SuvMusic-v${{ steps.version.outputs.VERSION_NAME }}-${{ github.run_number }}.apk

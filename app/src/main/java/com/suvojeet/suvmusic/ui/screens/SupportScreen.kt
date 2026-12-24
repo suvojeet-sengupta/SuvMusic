@@ -173,7 +173,7 @@ fun SupportScreen(
 }
 
 private fun Context.openUri(uri: String) {
-    runCatching {
+    val _ = runCatching {
         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri)))
     }
 }
@@ -189,7 +189,7 @@ private fun Context.shareText(text: String) {
         type = "text/plain"
         putExtra(Intent.EXTRA_TEXT, text)
     }
-    runCatching {
+    val _ = runCatching {
         startActivity(Intent.createChooser(intent, "Share"))
     }
 }

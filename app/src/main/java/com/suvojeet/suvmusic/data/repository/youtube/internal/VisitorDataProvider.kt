@@ -45,7 +45,7 @@ class VisitorDataProvider @Inject constructor(
                 .build()
             okHttpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@withContext null
-                val body = response.body?.string() ?: return@withContext null
+                val body = response.body.string()
                 parseVisitorData(body)
             }
         } catch (e: Exception) {
@@ -73,7 +73,6 @@ class VisitorDataProvider @Inject constructor(
                         if (element.isString && regex.containsMatchIn(element.content)) {
                             found = element.content
                         }
-                    else -> {}
                 }
             }
             scan(root)

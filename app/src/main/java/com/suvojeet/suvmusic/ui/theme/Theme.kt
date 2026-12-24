@@ -316,7 +316,11 @@ fun SuvMusicTheme(
     if (!view.isInEditMode) {
         SideEffect {
             val window = (view.context as Activity).window
+            // Deprecated (ignored from API 35), but on older versions this keeps the bars fully
+            // transparent instead of enableEdgeToEdge's scrim on 3-button navigation.
+            @Suppress("DEPRECATION")
             window.statusBarColor = Color.Transparent.toArgb()
+            @Suppress("DEPRECATION")
             window.navigationBarColor = Color.Transparent.toArgb()
             WindowCompat.getInsetsController(window, view).apply {
                 isAppearanceLightStatusBars = !darkTheme

@@ -435,7 +435,7 @@ fun WaveformSeeker(
                         }
                 ) {
                     androidx.compose.material3.Slider(
-                        value = currentProgress,
+                        state = rememberControlledSliderState(value = currentProgress),
                         onValueChange = {
                             currentProgress = it
                             onSeek(it)

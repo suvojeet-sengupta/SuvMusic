@@ -55,7 +55,7 @@ class YouTubeApiClient @Inject constructor(
                     android.util.Log.w("YouTubeApiClient", "InnerTube request failed: HTTP ${response.code}")
                     return ""
                 }
-                response.body?.string() ?: ""
+                response.body.string()
             }
         } catch (e: Exception) {
             // Log instead of silently returning "": network errors and InnerTube
@@ -267,7 +267,7 @@ class YouTubeApiClient @Inject constructor(
 
         try {
             okHttpClient.newCall(request).execute().use { response ->
-                val body = try { response.body?.string() } catch (e: Exception) { null }
+                val body = try { response.body.string() } catch (e: Exception) { null }
                 if (!response.isSuccessful) {
                     android.util.Log.e("YouTubeApiClient", "Action failed: $endpoint. Code: ${response.code}, Body: $body")
                     return@withContext null
@@ -385,9 +385,9 @@ class YouTubeApiClient @Inject constructor(
                 .build()
 
             val playerResponse = okHttpClient.newCall(playerRequest).execute()
-            val playerResponseBody = playerResponse.body?.string()
+            val playerResponseBody = playerResponse.body.string()
             
-            if (!playerResponse.isSuccessful || playerResponseBody.isNullOrBlank()) {
+            if (!playerResponse.isSuccessful || playerResponseBody.isBlank()) {
                 android.util.Log.e("YouTubeApiClient", "Player request failed: ${playerResponse.code}")
                 return false
             }
@@ -428,7 +428,7 @@ class YouTubeApiClient @Inject constructor(
 
             val playbackTrackResponse = okHttpClient.newCall(playbackTrackRequest).execute()
             android.util.Log.d("YouTubeApiClient", "Playback tracking response: ${playbackTrackResponse.code}")
-            playbackTrackResponse.body?.close()
+            playbackTrackResponse.body.close()
 
             // Step 3: Hit videostatsWatchtimeUrl (signals watch time - THIS records history)
             val watchtimeTrackingUrl = "$watchtimeUrl&ver=2&cpn=$cpn&el=detailpage&st=0&et=$durationSeconds&len=$durationSeconds&cmt=$durationSeconds"
@@ -443,7 +443,7 @@ class YouTubeApiClient @Inject constructor(
 
             val watchtimeTrackResponse = okHttpClient.newCall(watchtimeTrackRequest).execute()
             android.util.Log.d("YouTubeApiClient", "Watchtime tracking response: ${watchtimeTrackResponse.code}")
-            watchtimeTrackResponse.body?.close()
+            watchtimeTrackResponse.body.close()
 
             return playbackTrackResponse.isSuccessful && watchtimeTrackResponse.isSuccessful
         } catch (e: Exception) {

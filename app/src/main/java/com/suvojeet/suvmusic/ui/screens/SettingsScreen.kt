@@ -1,5 +1,6 @@
 package com.suvojeet.suvmusic.ui.screens
 
+import com.suvojeet.suvmusic.ui.components.rememberControlledSliderState
 import android.content.Intent
 import com.suvojeet.suvmusic.R
 import android.net.Uri
@@ -80,7 +81,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider as M3HorizontalDivider
 import androidx.compose.runtime.Composable
@@ -140,7 +142,7 @@ fun SettingsScreen(
     var showSignOutDialog by remember { mutableStateOf(false) }
     var showAccountsSheet by remember { mutableStateOf(false) }
     var showUpdateChannelSheet by remember { mutableStateOf(false) }
-    val sheetState = rememberModalBottomSheetState()
+    val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden)
 
     // Flat search index over every reachable setting so "crossfade" or "seekbar"
     // deep-links to its screen instead of a guessing game through sub-menus.
@@ -249,7 +251,7 @@ fun SettingsScreen(
                     if (uiState.isLoggedIn) {
                         // User Info
                         ListItem(
-                            headlineContent = {
+                            content = {
                                 Text(
                                     text = uiState.userName ?: "Signed in",
                                     fontWeight = FontWeight.SemiBold,
@@ -335,7 +337,7 @@ fun SettingsScreen(
                     } else {
                         // Sign In Prompt
                         ListItem(
-                            headlineContent = { Text("Sign in to YouTube Music", fontWeight = FontWeight.SemiBold) },
+                            content = { Text("Sign in to YouTube Music", fontWeight = FontWeight.SemiBold) },
                             supportingContent = { Text("Sync playlists and library") },
                             leadingContent = {
                                 Box(
@@ -711,7 +713,7 @@ fun SettingsScreen(
                                         account.name == (uiState.storedAccounts.firstOrNull { it.email == "current" }?.name ?: "")
                         
                         ListItem(
-                            headlineContent = { 
+                            content = { 
                                 Text(
                                     account.name, 
                                     fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal 
@@ -761,7 +763,7 @@ fun SettingsScreen(
                         val isCurrent = account.email == (uiState.storedAccounts.firstOrNull { it.email == "current" }?.email ?: "")
                         
                         ListItem(
-                            headlineContent = { 
+                            content = { 
                                 Text(
                                     account.name, 
                                     fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal 
@@ -813,7 +815,7 @@ fun SettingsScreen(
                 }
 
                 ListItem(
-                    headlineContent = { Text("Add another account", fontWeight = FontWeight.Medium) },
+                    content = { Text("Add another account", fontWeight = FontWeight.Medium) },
                     leadingContent = {
                         Surface(
                             shape = SquircleShape,
@@ -871,7 +873,7 @@ fun SettingsScreen(
                 UpdateChannel.entries.forEach { channel ->
                     val isSelected = uiState.updateChannel == channel
                     ListItem(
-                        headlineContent = { Text(channel.label) },
+                        content = { Text(channel.label) },
                         leadingContent = {
                             androidx.compose.material3.RadioButton(
                                 selected = isSelected,
@@ -927,7 +929,7 @@ private fun SettingsNavigationItem(
     onClick: () -> Unit
 ) {
     ListItem(
-        headlineContent = { 
+        content = { 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, fontWeight = FontWeight.Medium)
                 if (badge != null) {
@@ -977,7 +979,7 @@ private fun SettingsActionItem(
     iconColor: Color = MaterialTheme.colorScheme.onSurfaceVariant
 ) {
     ListItem(
-        headlineContent = { Text(title, fontWeight = FontWeight.Medium, color = titleColor) },
+        content = { Text(title, fontWeight = FontWeight.Medium, color = titleColor) },
         leadingContent = {
             Box(
                 modifier = Modifier
@@ -1047,10 +1049,8 @@ private fun SettingsSliderItem(
             }
         }
         Slider(
-            value = value,
+            state = rememberControlledSliderState(value = value, valueRange = valueRange, steps = steps),
             onValueChange = onValueChange,
-            valueRange = valueRange,
-            steps = steps,
             colors = SliderDefaults.colors(
                 thumbColor = MaterialTheme.colorScheme.primary,
                 activeTrackColor = MaterialTheme.colorScheme.primary

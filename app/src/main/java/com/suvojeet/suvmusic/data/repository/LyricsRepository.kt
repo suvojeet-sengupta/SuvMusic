@@ -75,7 +75,7 @@ class LyricsRepository @Inject constructor(
         } else {
             lyrics.lines.joinToString("\n") { it.text }
         }
-        runCatching {
+        val _ = runCatching {
             lyricsDao.upsert(
                 LyricsEntity(
                     songId = songId,

@@ -1,5 +1,6 @@
 package com.suvojeet.suvmusic.ui.screens
 
+import com.suvojeet.suvmusic.ui.components.rememberControlledSliderState
 import com.suvojeet.suvmusic.ui.components.SettingsSectionTitle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -24,9 +25,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import androidx.compose.material.icons.filled.Lyrics
-import androidx.compose.material.icons.filled.Notes
+import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.Smartphone
-import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -193,7 +194,7 @@ fun MiscScreen(
                     HorizontalDivider()
 
                     ListItem(
-                        headlineContent = { Text("SuvMusic Session", fontWeight = FontWeight.SemiBold) },
+                        content = { Text("SuvMusic Session", fontWeight = FontWeight.SemiBold) },
                         supportingContent = {
                             Text(
                                 if (uiState.isBugReportingSessionActive) "Recording logs... Reproduce the bug now"
@@ -249,7 +250,7 @@ fun MiscScreen(
                 SettingsCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                     SettingsSwitchRow(
                         subtitleMaxLines = Int.MAX_VALUE,
-                        icon = Icons.Default.Notes,
+                        icon = Icons.AutoMirrored.Filled.Notes,
                         title = "Stop music on task clear",
                         subtitle = "Kills the playback service when app is swiped away",
                         checked = uiState.stopMusicOnTaskClear,
@@ -260,7 +261,7 @@ fun MiscScreen(
 
                     SettingsSwitchRow(
                         subtitleMaxLines = Int.MAX_VALUE,
-                        icon = Icons.Default.VolumeOff,
+                        icon = Icons.AutoMirrored.Filled.VolumeOff,
                         title = "Pause music when media is muted",
                         subtitle = "Pauses playback if volume becomes zero",
                         checked = uiState.pauseMusicOnMediaMuted,
@@ -282,7 +283,7 @@ fun MiscScreen(
 
                     SettingsSwitchRow(
                         subtitleMaxLines = Int.MAX_VALUE,
-                        icon = Icons.Default.Notes,
+                        icon = Icons.AutoMirrored.Filled.Notes,
                         title = "Filter local audio by duration",
                         subtitle = "Hide short audio files from your library",
                         checked = uiState.filterLocalByDurationEnabled,
@@ -317,11 +318,8 @@ fun MiscScreen(
                             }
                             
                             Slider(
-                                value = uiState.localDurationFilterThreshold.toFloat(),
-                                onValueChange = { viewModel.setLocalDurationFilterThreshold(it.toInt()) },
-                                valueRange = 0f..300f,
-                                steps = 59
-                            )
+                                state = rememberControlledSliderState(value = uiState.localDurationFilterThreshold.toFloat(), valueRange = 0f..300f, steps = 59),
+                                onValueChange = { viewModel.setLocalDurationFilterThreshold(it.toInt()) },)
                         }
                     }
                     
@@ -441,7 +439,7 @@ private fun MiscNavigationItem(
     onClick: () -> Unit
 ) {
     ListItem(
-        headlineContent = { Text(title, fontWeight = FontWeight.Medium) },
+        content = { Text(title, fontWeight = FontWeight.Medium) },
         supportingContent = subtitle?.let { { Text(it) } },
         leadingContent = {
             Box(

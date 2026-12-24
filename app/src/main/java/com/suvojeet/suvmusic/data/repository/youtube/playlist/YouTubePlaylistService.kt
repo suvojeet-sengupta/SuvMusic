@@ -617,7 +617,7 @@ class YouTubePlaylistService @Inject constructor(
         saved.filter { it.name == UNKNOWN_PLAYLIST_TITLE && !isLocalPlaylist(it.id) }
             .take(MAX_NAME_REPAIRS)
             .forEach { item ->
-                runCatching {
+                val _ = runCatching {
                     val browseId = if (item.id.startsWith("VL")) item.id else "VL${item.id}"
                     val title = parser.parsePlaylist(apiClient.fetchBrowseSignedIfAvailable(browseId), item.id).title
                     if (title != UNKNOWN_PLAYLIST_TITLE) libraryRepository.updatePlaylistName(item.id, title)

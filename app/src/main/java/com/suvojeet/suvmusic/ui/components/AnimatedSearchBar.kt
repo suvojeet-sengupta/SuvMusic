@@ -82,6 +82,9 @@ fun AnimatedSearchBar(
                     MaterialTheme.colorScheme.onSurfaceVariant
             )
             
+            // The value-based BasicTextField is deprecated in favour of TextFieldState. The query
+            // is hoisted to the ViewModel as a String, so moving it is a larger change.
+            @Suppress("DEPRECATION")
             BasicTextField(
                 value = query,
                 onValueChange = onQueryChange,

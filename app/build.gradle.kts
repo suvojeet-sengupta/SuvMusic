@@ -30,9 +30,6 @@ android {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
 
-        // Limit resources to supported languages to reduce APK bloat
-        resourceConfigurations += listOf("en", "hi")
-
         // Load Last.fm keys from local.properties or environment
         val localProperties = Properties()
         val localFile = rootProject.file("local.properties")
@@ -95,6 +92,11 @@ android {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
     }
+    androidResources {
+        // Limit resources to supported languages to reduce APK bloat
+        localeFilters += listOf("en", "hi")
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true

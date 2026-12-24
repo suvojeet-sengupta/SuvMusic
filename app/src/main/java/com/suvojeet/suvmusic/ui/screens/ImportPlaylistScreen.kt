@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentPaste
@@ -83,7 +85,7 @@ fun ImportPlaylistScreen(
                         }
                     ) {
                         Icon(
-                            imageVector = if (canDismiss) Icons.Default.Close else Icons.Default.ArrowBack,
+                            imageVector = if (canDismiss) Icons.Default.Close else Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = if (canDismiss) "Close import" else "Cancel import"
                         )
                     }
@@ -247,7 +249,7 @@ private fun InputView(
         ) {
             Column {
                 ImportFileButton(
-                    icon = Icons.Default.QueueMusic,
+                    icon = Icons.AutoMirrored.Filled.QueueMusic,
                     title = "M3U playlist",
                     subtitle = ".m3u or .m3u8 file from another player",
                     onClick = { m3uPicker.launch("*/*") }

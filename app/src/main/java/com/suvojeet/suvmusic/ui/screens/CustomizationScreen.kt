@@ -1,5 +1,6 @@
 package com.suvojeet.suvmusic.ui.screens
 
+import com.suvojeet.suvmusic.ui.components.rememberControlledSliderState
 import com.suvojeet.suvmusic.ui.components.SettingsSectionTitle
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -131,7 +132,7 @@ fun CustomizationScreen(
     var showPlayerStyleSheet by remember { mutableStateOf(false) }
     var showHomeSectionsSheet by remember { mutableStateOf(false) }
     var showPlayerBackgroundSheet by remember { mutableStateOf(false) }
-    val sheetState = rememberModalBottomSheetState()
+    val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden)
     val customBackgroundPicker = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -396,7 +397,7 @@ fun CustomizationScreen(
 
                 PlayerStyle.entries.filter { it != PlayerStyle.LIQUID_GLASS }.forEach { style ->
                     ListItem(
-                        headlineContent = { Text(style.label) },
+                        content = { Text(style.label) },
                         leadingContent = {
                             RadioButton(
                                 selected = uiState.playerStyle == style,
@@ -442,7 +443,7 @@ fun CustomizationScreen(
                 
                 MiniPlayerStyle.entries.filter { it != MiniPlayerStyle.LIQUID_GLASS }.forEach { style ->
                     ListItem(
-                        headlineContent = { Text(style.label) },
+                        content = { Text(style.label) },
                         leadingContent = {
                             RadioButton(
                                 selected = currentMiniPlayerStyle == style,
@@ -488,7 +489,7 @@ fun CustomizationScreen(
 
                 PlayerBackgroundStyle.entries.forEach { style ->
                     ListItem(
-                        headlineContent = { Text(style.label) },
+                        content = { Text(style.label) },
                         supportingContent = { Text(style.description) },
                         leadingContent = {
                             RadioButton(
@@ -558,7 +559,7 @@ fun CustomizationScreen(
                     val isChecked = ids.any { homeSectionsVisibility.contains(it) }
                     
                     ListItem(
-                        headlineContent = { Text(label) },
+                        content = { Text(label) },
                         trailingContent = {
                             Checkbox(
                                 checked = isChecked,
@@ -603,7 +604,7 @@ private fun CustomizationNavigationItem(
     onClick: () -> Unit
 ) {
     ListItem(
-        headlineContent = { Text(title, fontWeight = FontWeight.Medium) },
+        content = { Text(title, fontWeight = FontWeight.Medium) },
         supportingContent = subtitle?.let { { Text(it, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) } },
         leadingContent = {
             Box(
@@ -711,10 +712,8 @@ private fun TransparencySliderItem(
         Spacer(modifier = Modifier.height(8.dp))
         
         Slider(
-            value = alpha,
+            state = rememberControlledSliderState(value = alpha, valueRange = 0f..1f, steps = 0),
             onValueChange = onAlphaChange,
-            valueRange = 0f..1f,
-            steps = 0,
             colors = SliderDefaults.colors(
                 thumbColor = MaterialTheme.colorScheme.primary,
                 activeTrackColor = MaterialTheme.colorScheme.primary,
@@ -774,10 +773,8 @@ private fun BlurSliderItem(
         Spacer(modifier = Modifier.height(8.dp))
         
         Slider(
-            value = blur,
+            state = rememberControlledSliderState(value = blur, valueRange = 0f..MAX_BLUR_RADIUS, steps = 0),
             onValueChange = onBlurChange,
-            valueRange = 0f..MAX_BLUR_RADIUS,
-            steps = 0,
             colors = SliderDefaults.colors(
                 thumbColor = MaterialTheme.colorScheme.primary,
                 activeTrackColor = MaterialTheme.colorScheme.primary,
@@ -961,10 +958,8 @@ private fun IntensitySliderItem(
         }
         Spacer(modifier = Modifier.height(8.dp))
         Slider(
-            value = intensity,
+            state = rememberControlledSliderState(value = intensity, valueRange = valueRange, steps = 0),
             onValueChange = onIntensityChange,
-            valueRange = valueRange,
-            steps = 0,
             colors = SliderDefaults.colors(
                 thumbColor = MaterialTheme.colorScheme.primary,
                 activeTrackColor = MaterialTheme.colorScheme.primary,

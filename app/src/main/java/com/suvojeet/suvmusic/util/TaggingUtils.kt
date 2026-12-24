@@ -31,7 +31,7 @@ object TaggingUtils {
 
             tag.setField(FieldKey.TITLE, song.title)
             tag.setField(FieldKey.ARTIST, song.artist)
-            tag.setField(FieldKey.ALBUM, song.album ?: "")
+            tag.setField(FieldKey.ALBUM, song.album)
             
             if (albumArtBytes != null && albumArtBytes.isNotEmpty()) {
                 try {

@@ -15,7 +15,7 @@ import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Photo
-import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -112,7 +112,7 @@ internal fun AboutDeveloperSection(onOpenUri: (String) -> Unit) {
                 SocialIconBadge(Icons.Filled.Email) { onOpenUri("mailto:suvojeet@suvojeetsengupta.in") }
                 SocialIconBadge(Icons.Filled.Language) { onOpenUri("https://suvojeet-sengupta.github.io/SuvMusic-Website/") }
                 SocialIconBadge(Icons.Filled.Photo) { onOpenUri("https://www.instagram.com/suvojeet__sengupta") }
-                SocialIconBadge(Icons.Filled.Send) { onOpenUri("https://t.me/suvojeet_sengupta") }
+                SocialIconBadge(Icons.AutoMirrored.Filled.Send) { onOpenUri("https://t.me/suvojeet_sengupta") }
             }
         }
     }

@@ -62,15 +62,15 @@ class CrashReportSender : ReportSender {
         val json = JsonObject().apply {
             addProperty("appName", "SuvMusic")
             addProperty("appPackage", context.packageName)
-            addProperty("appVersion", data.getString(ReportField.APP_VERSION_NAME) ?: "unknown")
+            addProperty("appVersion", data.getString(ReportField.APP_VERSION_NAME))
             addProperty("rating", 0)
             addProperty("category", "crash")
             addProperty("message", "Automatic crash report submitted by SuvMusic.")
             identity.first?.takeIf { it.isNotBlank() }?.let { addProperty("userName", it) }
             identity.second?.takeIf { it.isNotBlank() }?.let { addProperty("userEmail", it) }
-            addProperty("deviceBrand", data.getString(ReportField.BRAND) ?: "unknown")
-            addProperty("deviceModel", data.getString(ReportField.PHONE_MODEL) ?: "unknown")
-            addProperty("osVersion", data.getString(ReportField.ANDROID_VERSION) ?: "unknown")
+            addProperty("deviceBrand", data.getString(ReportField.BRAND))
+            addProperty("deviceModel", data.getString(ReportField.PHONE_MODEL))
+            addProperty("osVersion", data.getString(ReportField.ANDROID_VERSION))
             addProperty("sdkVersion", android.os.Build.VERSION.SDK_INT)
             addProperty("diagnostics", diagnostics)
         }
@@ -162,10 +162,10 @@ class CrashReportSender : ReportSender {
             }
             writer.appendLine()
             writer.appendLine("── Stack Trace ──")
-            writer.appendLine(redactSensitive(data.getString(ReportField.STACK_TRACE) ?: "N/A"))
+            writer.appendLine(redactSensitive(data.getString(ReportField.STACK_TRACE)))
             writer.appendLine()
 
-            data.getString(ReportField.LOGCAT)?.takeIf { it.isNotBlank() }?.let { logcat ->
+            data.getString(ReportField.LOGCAT).takeIf { it.isNotBlank() }?.let { logcat ->
                 writer.appendLine("── Logcat ──")
                 writer.appendLine(redactSensitive(logcat))
             }

@@ -427,7 +427,7 @@ class SpotifyImportHelper @Inject constructor(
         while (nextUrl != null && tracks.size < maxSongs) {
             try {
                 val request = Request.Builder()
-                    .url(nextUrl!!)
+                    .url(nextUrl)
                     .addHeader("Authorization", "Bearer $accessToken")
                     .build()
 

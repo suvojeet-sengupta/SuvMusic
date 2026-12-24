@@ -70,7 +70,7 @@ fun RelatedSheet(
         // surface.
         if (!glassArtwork?.artworkUrl.isNullOrBlank()) {
             com.suvojeet.suvmusic.ui.components.glass.ArtworkBlurBackdrop(
-                artworkUrl = glassArtwork!!.artworkUrl,
+                artworkUrl = glassArtwork.artworkUrl,
                 isDarkTheme = isDarkTheme,
                 dominantColors = dominantColors,
                 modifier = Modifier.fillMaxSize(),

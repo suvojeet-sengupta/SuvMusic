@@ -71,7 +71,7 @@ jobs:
           echo "MSI_NAME=$(basename "$MSI_PATH")" >> $GITHUB_OUTPUT
 
       - name: Upload MSI Artifact
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: SuvMusic-Windows-MSI-${{ github.run_number }}
           path: ${{ steps.locate.outputs.MSI_PATH }}

@@ -15,6 +15,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -545,8 +547,8 @@ fun ServerStatusCard(
                 )
                 if (online) {
                     Spacer(modifier = Modifier.weight(1f))
-                    val rooms = health?.activeRooms ?: 0
-                    val listeners = health?.activeSessions ?: 0
+                    val rooms = health.activeRooms
+                    val listeners = health.activeSessions
                     Text(
                         text = buildString {
                             append("$rooms ${if (rooms == 1) "room" else "rooms"}")
@@ -792,7 +794,7 @@ fun SetupContent(
                         .then(if (isNameValid && isCodeComplete) Modifier.dpadFocusable(onClick = { onJoinRoom(roomCode) }, shape = SquircleShape) else Modifier),
                     shape = SquircleShape
                 ) {
-                    Icon(Icons.Default.Login, null, modifier = Modifier.size(20.dp))
+                    Icon(Icons.AutoMirrored.Filled.Login, null, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(12.dp))
                     Text("Join room", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
                 }
@@ -873,7 +875,7 @@ fun SettingsSection(
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         ListItem(
-            headlineContent = { Text("Connection Settings", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) },
+            content = { Text("Connection Settings", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) },
             trailingContent = { Icon(if (showSettings) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null) },
             modifier = Modifier.dpadFocusable(onClick = onToggleSettings, shape = SquircleShape).clip(SquircleShape),
             colors = ListItemDefaults.colors(containerColor = Color.Transparent)
@@ -1558,7 +1560,7 @@ fun RoomContent(
                     modifier = Modifier.fillMaxWidth().height(56.dp).dpadFocusable(onClick = onLeaveRoom, shape = SquircleShape),
                     shape = SquircleShape
                 ) {
-                    Icon(Icons.Default.Logout, null, modifier = Modifier.size(20.dp))
+                    Icon(Icons.AutoMirrored.Filled.Logout, null, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(12.dp))
                     Text(
                         "Leave Session",
@@ -1667,7 +1669,7 @@ fun SuggestSongSheet(
     val query by viewModel.suggestQuery.collectAsState()
     val results by viewModel.suggestResults.collectAsState()
     val isSearching by viewModel.isSearchingSuggest.collectAsState()
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
@@ -1974,7 +1976,7 @@ fun UserListItem(
 @Composable
 fun SettingsToggleItem(title: String, subtitle: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit, dominantColors: DominantColors) {
     ListItem(
-        headlineContent = { Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold) },
+        content = { Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold) },
         supportingContent = { Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) },
         trailingContent = {
             Switch(
@@ -2208,7 +2210,7 @@ fun BlockedUsersSheet(
                     LazyColumn(modifier = Modifier.fillMaxSize().padding(8.dp)) {
                         items(blockedUsers.toList()) { userId ->
                             ListItem(
-                                headlineContent = { Text(userId, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace), fontWeight = FontWeight.Bold) },
+                                content = { Text(userId, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace), fontWeight = FontWeight.Bold) },
                                 trailingContent = {
                                     TextButton(onClick = { onUnblock(userId) }, modifier = Modifier.dpadFocusable(onClick = { onUnblock(userId) }, shape = SquircleShape)) {
                                         Text("Unblock", fontWeight = FontWeight.Bold)

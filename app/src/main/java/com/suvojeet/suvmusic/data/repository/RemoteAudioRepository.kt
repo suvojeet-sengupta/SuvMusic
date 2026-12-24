@@ -1218,7 +1218,7 @@ class RemoteAudioRepository @Inject constructor(
             .build()
 
         return boundedHttpClient.newCall(request).execute().use { response ->
-            val body = response.body?.string() ?: ""
+            val body = response.body.string()
             if (!response.isSuccessful) {
                 // Legacy endpoints live on their own (third-party) host, so a 429 here
                 // arms the LEGACY backoff only — it must never pause the HQ API, whose

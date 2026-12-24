@@ -140,7 +140,7 @@ fun AlbumScreen(
             type = "text/plain"
         }
         val shareIntent = android.content.Intent.createChooser(sendIntent, "Share Album")
-        androidx.core.content.ContextCompat.startActivity(context, shareIntent, null)
+        context.startActivity(shareIntent)
     }
 
     Box(

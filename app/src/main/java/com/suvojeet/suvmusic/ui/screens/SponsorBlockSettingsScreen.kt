@@ -162,7 +162,7 @@ private fun SponsorBlockCategoryItem(
     onCheckedChange: (Boolean) -> Unit
 ) {
     ListItem(
-        headlineContent = { Text(category.displayName, fontWeight = FontWeight.Medium) },
+        content = { Text(category.displayName, fontWeight = FontWeight.Medium) },
         leadingContent = {
             Box(
                 modifier = Modifier

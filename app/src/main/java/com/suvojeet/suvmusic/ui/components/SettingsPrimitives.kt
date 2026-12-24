@@ -124,7 +124,7 @@ fun SettingsSwitchRow(
 ) {
     val contentAlpha = if (enabled) 1f else 0.38f
     ListItem(
-        headlineContent = {
+        content = {
             Text(
                 title,
                 fontWeight = FontWeight.Medium,

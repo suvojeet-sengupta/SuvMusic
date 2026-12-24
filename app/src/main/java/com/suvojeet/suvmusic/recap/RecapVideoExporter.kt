@@ -276,10 +276,10 @@ object RecapVideoExporter {
                 }
             }
         } finally {
-            runCatching { codec.stop() }
+            val _ = runCatching { codec.stop() }
             codec.release()
-            if (muxerStarted) runCatching { muxer.stop() }
-            runCatching { muxer.release() }
+            if (muxerStarted) { val _ = runCatching { muxer.stop() } }
+            val _ = runCatching { muxer.release() }
             extractor?.release()
             frame.recycle()
         }

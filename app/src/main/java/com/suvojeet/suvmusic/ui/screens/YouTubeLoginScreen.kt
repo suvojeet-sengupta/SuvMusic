@@ -142,7 +142,6 @@ fun YouTubeLoginScreen(
                         settings.apply {
                             javaScriptEnabled = true
                             domStorageEnabled = true
-                            databaseEnabled = true
                             setSupportZoom(true)
                             builtInZoomControls = true
                             displayZoomControls = false
@@ -240,7 +239,7 @@ fun YouTubeLoginScreen(
                                             val packageManager = view?.context?.packageManager
                                             val info = packageManager?.resolveActivity(intent, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
                                             if (info != null) {
-                                                view?.context?.startActivity(intent)
+                                                view.context.startActivity(intent)
                                             }
                                             // If can't handle, just ignore rather than showing error
                                         }

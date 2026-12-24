@@ -66,7 +66,7 @@ fun SongActionsSheet(
     dominantColors: DominantColors? = null,
     isDarkTheme: Boolean = androidx.compose.foundation.isSystemInDarkTheme()
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
     val context = LocalContext.current
     
     val backgroundColor = if (isDarkTheme) {
@@ -116,6 +116,7 @@ fun SongActionsSheet(
                 onDismiss()
                 action()
             }
+            Unit
         }
     }
 

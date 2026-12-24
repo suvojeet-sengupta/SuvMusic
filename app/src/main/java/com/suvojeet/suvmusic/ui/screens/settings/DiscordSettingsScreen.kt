@@ -99,7 +99,7 @@ fun DiscordSettingsScreen(
                     DiscordCard {
                         if (uiState.discordToken.isNotBlank()) {
                             ListItem(
-                                headlineContent = { Text("Connected") },
+                                content = { Text("Connected") },
                                 supportingContent = { Text("Token is set") },
                                 leadingContent = {
                                     Icon(Icons.Default.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
@@ -194,6 +194,8 @@ fun DiscordSettingsScreen(
                 Column {
                     Text("Enter your user token manually. This is stored locally on your device.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(8.dp))
+                    // Password fields keep VisualTransformation; SecureTextField needs TextFieldState.
+                    @Suppress("DEPRECATION")
                     OutlinedTextField(
                         value = token,
                         onValueChange = { token = it },
@@ -262,7 +264,6 @@ fun DiscordSettingsScreen(
                                 // smallest possible blast radius.
                                 settings.javaScriptEnabled = true
                                 settings.domStorageEnabled = true
-                                settings.databaseEnabled = true
                                 settings.useWideViewPort = true
                                 settings.loadWithOverviewMode = true
                                 settings.allowFileAccess = false
@@ -306,7 +307,7 @@ fun DiscordSettingsScreen(
                                         val looksLikeToken = candidate != null &&
                                             candidate.length in 50..120 &&
                                             candidate.matches(Regex("^[A-Za-z0-9_\\-]+\\.[A-Za-z0-9_\\-]+\\.[A-Za-z0-9_\\-]+$"))
-                                        if (isDiscordOrigin && looksLikeToken && candidate != null) {
+                                        if (isDiscordOrigin && looksLikeToken) {
                                             viewModel.setDiscordToken(candidate)
                                             showWebLogin = false
                                         }

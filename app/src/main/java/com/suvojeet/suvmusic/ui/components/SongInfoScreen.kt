@@ -97,7 +97,7 @@ fun SongInfoScreen(
     val codecLabel = (audioCodec ?: "Opus").uppercase()
     // YouTube video results carry their view count in the album slot ("83M views"),
     // which then showed up as the album twice. Only a real album name is shown.
-    val albumName = song.album?.takeIf { it.isNotBlank() && !ViewCountPattern.matches(it.trim()) }
+    val albumName = song.album.takeIf { it.isNotBlank() && !ViewCountPattern.matches(it.trim()) }
     val bitrateLabel = audioBitrate?.let { "$it kbps" } ?: "Variable"
     val year = (song.releaseDate ?: releaseDate)?.take(4)?.takeIf { it.all(Char::isDigit) }
 

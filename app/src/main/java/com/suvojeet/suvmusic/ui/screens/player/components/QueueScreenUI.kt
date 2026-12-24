@@ -12,6 +12,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -129,7 +131,7 @@ fun ModernQueueView(
     ) {
         if (!glassArtwork?.artworkUrl.isNullOrBlank()) {
             com.suvojeet.suvmusic.ui.components.glass.ArtworkBlurBackdrop(
-                artworkUrl = glassArtwork!!.artworkUrl,
+                artworkUrl = glassArtwork.artworkUrl,
                 isDarkTheme = isDarkTheme,
                 dominantColors = dominantColors,
                 modifier = Modifier.fillMaxSize(),
@@ -205,7 +207,7 @@ fun ModernQueueView(
                                 onClearSelection()
                             }
                         }) {
-                            Icon(Icons.Default.PlaylistPlay, null, tint = contentColor)
+                            Icon(Icons.AutoMirrored.Filled.PlaylistPlay, null, tint = contentColor)
                         }
 
                         IconButton(onClick = {
@@ -216,7 +218,7 @@ fun ModernQueueView(
                             }
                             onAddToPlaylistClick(selectedSongs)
                         }) {
-                            Icon(Icons.Default.PlaylistAdd, null, tint = contentColor)
+                            Icon(Icons.AutoMirrored.Filled.PlaylistAdd, null, tint = contentColor)
                         }
                         IconButton(onClick = { onRemoveItems(selectedQueueIndices.toList()) }) {
                             Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error)
@@ -256,7 +258,7 @@ fun ModernQueueView(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Icon(Icons.Default.PlaylistAdd, null, tint = contentColor, modifier = Modifier.size(20.dp))
+                                Icon(Icons.AutoMirrored.Filled.PlaylistAdd, null, tint = contentColor, modifier = Modifier.size(20.dp))
                                 Text(
                                     "Save",
                                     style = MaterialTheme.typography.labelLarge,

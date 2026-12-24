@@ -1,5 +1,6 @@
 package com.suvojeet.suvmusic.ui.screens.settings
 
+import com.suvojeet.suvmusic.ui.components.rememberControlledSliderState
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.background
@@ -87,7 +88,7 @@ fun LastFmSettingsScreen(
                     LastFmCard {
                         if (uiState.lastFmUsername != null) {
                             ListItem(
-                                headlineContent = { Text("Connected as ${uiState.lastFmUsername}") },
+                                content = { Text("Connected as ${uiState.lastFmUsername}") },
                                 supportingContent = { Text("Scrobbling is active") },
                                 trailingContent = {
                                     Button(
@@ -188,10 +189,8 @@ fun LastFmSettingsScreen(
                                // Minimum Duration
                                Text("Minimum Track Duration: ${uiState.scrobbleMinDuration}s", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
                                Slider(
-                                   value = uiState.scrobbleMinDuration.toFloat(),
-                                   onValueChange = { viewModel.setScrobbleMinDuration(it.toInt()) },
-                                   valueRange = 30f..120f,
-                                   steps = 9 // 30, 40, ... 120
+                                   state = rememberControlledSliderState(value = uiState.scrobbleMinDuration.toFloat(), valueRange = 30f..120f, steps = 9 // 30),
+                                   onValueChange = { viewModel.setScrobbleMinDuration(it.toInt()) }, 40, ... 120
                                )
                                Text("Tracks shorter than this won't be scrobbled.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                
@@ -200,10 +199,8 @@ fun LastFmSettingsScreen(
                                // Scrobble Percentage
                                Text("Scrobble Point: ${(uiState.scrobbleDelayPercent * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
                                Slider(
-                                   value = uiState.scrobbleDelayPercent,
-                                   onValueChange = { viewModel.setScrobbleDelayPercent(it) },
-                                   valueRange = 0.5f..1.0f,
-                                   steps = 4 // 50, 60, 70, 80, 90, 100
+                                   state = rememberControlledSliderState(value = uiState.scrobbleDelayPercent, valueRange = 0.5f..1.0f, steps = 4 // 50),
+                                   onValueChange = { viewModel.setScrobbleDelayPercent(it) }, 60, 70, 80, 90, 100
                                )
                                Text("Percentage of track played to trigger scrobble.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                            }
@@ -238,7 +235,8 @@ fun LastFmSettingsScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    
+                    // Password fields keep VisualTransformation; SecureTextField needs TextFieldState.
+                    @Suppress("DEPRECATION")
                     OutlinedTextField(
                         value = password,
                         onValueChange = { password = it },
@@ -326,7 +324,11 @@ fun LastFmSettingsScreen(
                                WebView(ctx).apply {
                                    settings.javaScriptEnabled = true
                                    webViewClient = object : WebViewClient() {
-                                       override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
+                                       override fun shouldOverrideUrlLoading(
+                                           view: WebView?,
+                                           request: android.webkit.WebResourceRequest?,
+                                       ): Boolean {
+                                           val url = request?.url?.toString()
                                            if (url != null && url.startsWith("suvmusic://lastfm-auth")) {
                                                val token = android.net.Uri.parse(url).getQueryParameter("token")
                                                if (token != null) {

@@ -134,7 +134,7 @@ fun AISettingsScreen(
 @Composable
 fun AIProviderItem(name: String, description: String, selected: Boolean, onClick: () -> Unit) {
     ListItem(
-        headlineContent = { Text(name, fontWeight = FontWeight.Bold) },
+        content = { Text(name, fontWeight = FontWeight.Bold) },
         supportingContent = { Text(description, style = MaterialTheme.typography.bodySmall) },
         trailingContent = { RadioButton(selected = selected, onClick = onClick) },
         modifier = Modifier.clickable(onClick = onClick),

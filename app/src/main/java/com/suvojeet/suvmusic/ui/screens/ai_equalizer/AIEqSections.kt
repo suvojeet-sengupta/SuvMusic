@@ -30,8 +30,8 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.Send
-import androidx.compose.material.icons.filled.Undo
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -85,7 +85,7 @@ fun AIEqPromptInput(
                     onClick = onSend,
                     enabled = prompt.isNotBlank() && !isAutoModeEnabled
                 ) {
-                    Icon(Icons.Default.Send, contentDescription = "Process")
+                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Process")
                 }
             }
         }
@@ -225,7 +225,7 @@ fun AIEqResultActions(
             modifier = Modifier.weight(1f),
             shape = RoundedCornerShape(12.dp)
         ) {
-            Icon(Icons.Default.Undo, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(8.dp))
             Text("Revert")
         }

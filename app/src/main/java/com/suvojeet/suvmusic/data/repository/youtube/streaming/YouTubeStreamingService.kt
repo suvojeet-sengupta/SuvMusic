@@ -436,15 +436,13 @@ class YouTubeStreamingService @Inject constructor(
                         val videoUrl = bestVideoStream.content
                         val audioUrl = bestAudioStream.content
                         
-                        if (videoUrl != null && audioUrl != null) {
-                            val videoExtension = if (bestVideoStream.format?.name?.uppercase()?.contains("WEBM") == true) "webm" else "mp4"
-                            val audioExtension = if (bestAudioStream.format?.name?.uppercase()?.contains("OPUS") == true) "opus" else "m4a"
-                            
-                            streamCache.put(videoCacheKey, CachedStream(videoUrl, videoExtension, System.currentTimeMillis()))
-                            streamCache.put(audioCacheKey, CachedStream(audioUrl, audioExtension, System.currentTimeMillis()))
-                            
-                            result = VideoStreamResult(videoUrl, audioUrl, bestVideoStream.resolution)
-                        }
+                        val videoExtension = if (bestVideoStream.format?.name?.uppercase()?.contains("WEBM") == true) "webm" else "mp4"
+                        val audioExtension = if (bestAudioStream.format?.name?.uppercase()?.contains("OPUS") == true) "opus" else "m4a"
+                        
+                        streamCache.put(videoCacheKey, CachedStream(videoUrl, videoExtension, System.currentTimeMillis()))
+                        streamCache.put(audioCacheKey, CachedStream(audioUrl, audioExtension, System.currentTimeMillis()))
+                        
+                        result = VideoStreamResult(videoUrl, audioUrl, bestVideoStream.resolution)
                     }
                 } catch (e: Exception) {
                     android.util.Log.w("YouTubeStreaming", "Failed to get video-only streams for $videoId")
@@ -540,8 +538,8 @@ class YouTubeStreamingService @Inject constructor(
             
             Song.fromYouTube(
                 videoId = videoId,
-                title = streamExtractor.name ?: "Unknown",
-                artist = streamExtractor.uploaderName ?: "Unknown Artist",
+                title = streamExtractor.name,
+                artist = streamExtractor.uploaderName,
                 album = "",
                 thumbnailUrl = streamExtractor.thumbnails.maxByOrNull { it.width * it.height }?.url,
                 duration = streamExtractor.length * 1000,

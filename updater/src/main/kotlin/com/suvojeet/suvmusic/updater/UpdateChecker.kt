@@ -22,7 +22,7 @@ class UpdateChecker(private val client: OkHttpClient) {
         try {
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@withContext null
-                val body = response.body.string() ?: return@withContext null
+                val body = response.body.string()
                 json.decodeFromString(serializer, body)
             }
         } catch (e: Exception) {

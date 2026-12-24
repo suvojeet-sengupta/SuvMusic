@@ -34,7 +34,7 @@ import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.LibraryMusic
-import androidx.compose.material.icons.outlined.QueueMusic
+import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material.icons.outlined.Recommend
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -350,7 +350,7 @@ private fun AccountStep(onSignIn: () -> Unit, onNotNow: () -> Unit) {
                 body = "Home, radio and autoplay follow your listening taste."
             )
             FeatureRow(
-                icon = Icons.Outlined.QueueMusic,
+                icon = Icons.AutoMirrored.Outlined.QueueMusic,
                 title = "Save to your account",
                 body = "New playlists and likes go back to YouTube Music."
             )

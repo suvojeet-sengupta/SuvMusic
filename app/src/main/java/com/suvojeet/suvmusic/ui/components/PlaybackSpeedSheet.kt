@@ -32,7 +32,7 @@ fun PlaybackSpeedSheet(
     dominantColors: DominantColors? = null,
     isDarkTheme: Boolean = androidx.compose.foundation.isSystemInDarkTheme()
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
     
     var sliderSpeed by remember(currentSpeed) { mutableFloatStateOf(currentSpeed) }
     var sliderPitch by remember(currentPitch) { mutableFloatStateOf(currentPitch) }
@@ -193,9 +193,8 @@ private fun ModernSliderSection(
         Spacer(modifier = Modifier.height(8.dp))
         
         Slider(
-            value = value,
+            state = rememberControlledSliderState(value = value, valueRange = valueRange),
             onValueChange = onValueChange,
-            valueRange = valueRange,
             colors = SliderDefaults.colors(
                 thumbColor = accentColor,
                 activeTrackColor = accentColor,

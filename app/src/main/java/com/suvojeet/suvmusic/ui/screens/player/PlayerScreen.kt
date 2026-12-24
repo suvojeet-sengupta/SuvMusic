@@ -73,7 +73,7 @@ import androidx.compose.material3.adaptive.layout.AnimatedPane
 import androidx.compose.material3.adaptive.layout.SupportingPaneScaffold
 import androidx.compose.material3.adaptive.layout.SupportingPaneScaffoldRole
 import androidx.compose.material3.adaptive.navigation.rememberSupportingPaneScaffoldNavigator
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import com.suvojeet.suvmusic.core.model.PlayerBackgroundStyle
 import com.suvojeet.suvmusic.core.model.ThemeMode
 import com.suvojeet.suvmusic.ui.components.rememberDominantColors
@@ -230,9 +230,11 @@ fun PlayerScreen(
     }
     
     // Adaptive Layout Support
-    val adaptiveInfo = currentWindowAdaptiveInfo()
+    val adaptiveInfo = currentWindowAdaptiveInfoV2()
     val windowSizeClass = adaptiveInfo.windowSizeClass
-    val isExpanded = windowSizeClass.windowWidthSizeClass != androidx.window.core.layout.WindowWidthSizeClass.COMPACT
+    val isExpanded = windowSizeClass.isWidthAtLeastBreakpoint(
+        androidx.window.core.layout.WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND
+    )
     val navigator = rememberSupportingPaneScaffoldNavigator()
     
     // Queue Selection & Sections
@@ -898,7 +900,7 @@ fun AdaptiveSupportingContent(
 fun PiPPlayerContent(song: com.suvojeet.suvmusic.core.model.Song?, isVideoMode: Boolean, player: Player?) {
     Box(modifier = Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
         if (isVideoMode && player != null) {
-            player?.let { com.suvojeet.suvmusic.ui.screens.player.components.VideoSurface(player = it, modifier = Modifier.fillMaxSize()) }
+            com.suvojeet.suvmusic.ui.screens.player.components.VideoSurface(player = player, modifier = Modifier.fillMaxSize())
         } else {
             if (song?.thumbnailUrl != null) {
                 coil3.compose.AsyncImage(model = song.thumbnailUrl, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop, alpha = 0.6f)

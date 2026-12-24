@@ -247,7 +247,7 @@ class RingtoneHelper @Inject constructor(
             Log.e(TAG, "Ringtone failed for ${song.id}", e)
             RingtoneResult.Failure(userMessageFor(e))
         } finally {
-            tempFiles.forEach { runCatching { it.delete() } }
+            tempFiles.forEach { val _ = runCatching { it.delete() } }
         }
     }
 
@@ -352,7 +352,7 @@ class RingtoneHelper @Inject constructor(
             target.delete()
             throw e
         } finally {
-            runCatching { dataSource.close() }
+            val _ = runCatching { dataSource.close() }
         }
     }
 
@@ -446,7 +446,7 @@ class RingtoneHelper @Inject constructor(
                 })
                 cont.invokeOnCancellation {
                     // May run on the cancelling thread; Transformer must be touched on Main.
-                    Handler(Looper.getMainLooper()).post { runCatching { transformer.cancel() } }
+                    Handler(Looper.getMainLooper()).post { val _ = runCatching { transformer.cancel() } }
                 }
                 try {
                     transformer.start(edited, output.absolutePath)
@@ -542,7 +542,7 @@ class RingtoneHelper @Inject constructor(
             resolver.update(uri, ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }, null, null)
             return uri
         } catch (e: Throwable) {
-            runCatching { resolver.delete(uri, null, null) }
+            val _ = runCatching { resolver.delete(uri, null, null) }
             throw e
         }
     }

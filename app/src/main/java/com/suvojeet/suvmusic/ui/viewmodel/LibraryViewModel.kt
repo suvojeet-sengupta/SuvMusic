@@ -319,7 +319,7 @@ class LibraryViewModel @Inject constructor(
 
                 // Device-side count needs no network; start it now instead of after the
                 // remote fetch, which left the Cached tile on "0 songs" for a while.
-                val cachedCountJob = launch { runCatching { loadCachedSongCount() } }
+                val cachedCountJob = launch { val _ = runCatching { loadCachedSongCount() } }
 
                 if (sessionManager.isLoggedIn()) {
                     // Show the cached playlists first so the grid isn't empty while the
@@ -353,7 +353,7 @@ class LibraryViewModel @Inject constructor(
      * library. Now a section that fails simply keeps whatever it was already showing.
      */
     private suspend fun fetchRemoteLibrary() = kotlinx.coroutines.coroutineScope {
-        launch { runCatching { youTubeRepository.repairUnknownPlaylistNames() } }
+        launch { val _ = runCatching { youTubeRepository.repairUnknownPlaylistNames() } }
         val playlists = async { runCatching { youTubeRepository.getUserPlaylists(autoSave = false) }.getOrNull() }
         val artists = async { runCatching { youTubeRepository.getLibraryArtists() }.getOrNull() }
         val albums = async { runCatching { youTubeRepository.getLibraryAlbums() }.getOrNull() }
@@ -654,7 +654,7 @@ class LibraryViewModel @Inject constructor(
                 if (!owned) {
                     libraryRepository.removePlaylist(playlistId)
                     if (sessionManager.canPushToYouTube()) {
-                        launch { runCatching { youTubeRepository.ratePlaylist(playlistId, "INDIFFERENT") } }
+                        launch { val _ = runCatching { youTubeRepository.ratePlaylist(playlistId, "INDIFFERENT") } }
                     }
                     refresh()
                     return@launch

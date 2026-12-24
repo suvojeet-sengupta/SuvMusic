@@ -789,7 +789,7 @@ private fun Context.shareText(text: String) {
         type = "text/plain"
         putExtra(Intent.EXTRA_TEXT, text)
     }
-    runCatching { startActivity(Intent.createChooser(intent, "Share SuvMusic")) }
+    val _ = runCatching { startActivity(Intent.createChooser(intent, "Share SuvMusic")) }
 }
 
 private fun Context.copyText(text: String, label: String) {

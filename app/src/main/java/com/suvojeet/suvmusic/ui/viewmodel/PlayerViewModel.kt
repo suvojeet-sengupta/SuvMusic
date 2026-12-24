@@ -1577,7 +1577,7 @@ class PlayerViewModel @Inject constructor(
     private fun backfillLocalLikes() {
         viewModelScope.launch(Dispatchers.IO) {
             if (sessionManager.isLoggedIn()) return@launch
-            runCatching {
+            val _ = runCatching {
                 val cached = libraryRepository.getCachedPlaylistSongs(LIKED_PLAYLIST_ID)
                 val cachedIds = cached.mapTo(HashSet()) { it.id }
                 val missing = listeningHistoryRepository.getLocallyLikedSongs().filter { it.id !in cachedIds }

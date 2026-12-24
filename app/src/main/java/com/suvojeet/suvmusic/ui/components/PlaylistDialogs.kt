@@ -45,7 +45,8 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
@@ -114,7 +115,7 @@ fun AddToPlaylistSheet(
     isLoggedIn: Boolean = true
 ) {
     if (!isVisible) return
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
     var query by rememberSaveable { mutableStateOf("") }
     val filtered = remember(playlists, query) {
         val q = query.trim()
@@ -154,7 +155,7 @@ fun AddToPlaylistSheet(
                 ) {
                     if (!first?.thumbnailUrl.isNullOrBlank()) {
                         AsyncImage(
-                            model = first?.thumbnailUrl,
+                            model = first.thumbnailUrl,
                             contentDescription = null,
                             modifier = Modifier.fillMaxSize(),
                             contentScale = ContentScale.Crop
@@ -431,7 +432,7 @@ fun CreatePlaylistDialog(
     }
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) {
-        runCatching { focusRequester.requestFocus() }
+        val _ = runCatching { focusRequester.requestFocus() }
     }
 
     Dialog(onDismissRequest = { if (!isCreating) onDismiss() }) {

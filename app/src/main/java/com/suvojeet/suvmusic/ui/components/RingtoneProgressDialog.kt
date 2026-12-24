@@ -204,7 +204,7 @@ fun RingtonePermissionDialog(
                     onClick = {
                         if (denied) {
                             // Asking again does nothing once the user chose "Don't ask again".
-                            runCatching {
+                            val _ = runCatching {
                                 context.startActivity(
                                     Intent(
                                         android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,

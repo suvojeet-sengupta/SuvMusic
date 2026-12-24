@@ -188,7 +188,7 @@ private fun LyricsProviderItem(
 ) {
     Column {
         ListItem(
-            headlineContent = { Text(title, fontWeight = FontWeight.Medium) },
+            content = { Text(title, fontWeight = FontWeight.Medium) },
             supportingContent = { Text(subtitle) },
             trailingContent = {
                 com.suvojeet.suvmusic.ui.components.SettingsSwitch(checked = enabled, onCheckedChange = onEnabledChange)
@@ -203,7 +203,7 @@ private fun LyricsProviderItem(
             exit = fadeOut() + shrinkVertically()
         ) {
             ListItem(
-                headlineContent = { 
+                content = { 
                     Text(
                         text = "Preferred",
                         style = MaterialTheme.typography.bodyMedium,

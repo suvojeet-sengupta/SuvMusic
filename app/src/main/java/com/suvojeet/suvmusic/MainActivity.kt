@@ -108,7 +108,7 @@ import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import com.suvojeet.suvmusic.ui.utils.LocalDeviceFormFactor
 import com.suvojeet.suvmusic.ui.utils.rememberDeviceFormFactor
 import com.suvojeet.suvmusic.ui.utils.DeviceFormFactor
@@ -287,7 +287,7 @@ class MainActivity : ComponentActivity() {
                 pureBlack = pureBlackEnabled,
                 albumArtColors = if (albumArtDynamicColorsEnabled && currentThumbnailUrl != null) albumArtColors else null
             ) {
-                val windowSizeClass = currentWindowAdaptiveInfo().windowSizeClass
+                val windowSizeClass = currentWindowAdaptiveInfoV2().windowSizeClass
                 val foldingFeature by produceState<FoldingFeature?>(null) {
                     WindowInfoTracker.getOrCreate(this@MainActivity)
                         .windowLayoutInfo(this@MainActivity)

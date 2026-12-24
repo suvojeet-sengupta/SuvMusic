@@ -10,6 +10,11 @@ plugins {
 }
 
 kotlin {
+    compilerOptions {
+        // expect/actual classes (DominantColorExtractor) are Beta; opt in explicitly.
+        freeCompilerArgs.add("-Xexpect-actual-classes")
+    }
+
     android {
         namespace = "com.suvojeet.suvmusic.composeapp"
         compileSdk {

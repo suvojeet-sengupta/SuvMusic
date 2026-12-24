@@ -27,14 +27,15 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.TimerOff
-import androidx.compose.material.icons.filled.TrendingDown
+import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -70,7 +71,7 @@ fun SleepTimerSheet(
     dominantColors: DominantColors? = null,
     isDarkTheme: Boolean = androidx.compose.foundation.isSystemInDarkTheme()
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
     
     // Determine colors
     val finalBackgroundColor = if (isDarkTheme) {
@@ -303,7 +304,7 @@ fun SleepTimerSheet(
                     ) {
                         TimerChip(
                             label = "Fade 5% / 2m",
-                            icon = Icons.Default.TrendingDown,
+                            icon = Icons.AutoMirrored.Filled.TrendingDown,
                             isSelected = currentOption == SleepTimerOption.FADE_OUT_GENTLE,
                             accentColor = finalAccentColor,
                             contentColorOnBackground = finalContentColor,
@@ -313,7 +314,7 @@ fun SleepTimerSheet(
 
                         TimerChip(
                             label = "Fade 5% / 1m",
-                            icon = Icons.Default.TrendingDown,
+                            icon = Icons.AutoMirrored.Filled.TrendingDown,
                             isSelected = currentOption == SleepTimerOption.FADE_OUT_FAST,
                             accentColor = finalAccentColor,
                             contentColorOnBackground = finalContentColor,

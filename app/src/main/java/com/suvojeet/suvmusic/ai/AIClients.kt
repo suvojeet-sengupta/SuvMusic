@@ -41,13 +41,12 @@ class OpenAIClient(private val apiKey: String, private val model: String) : AICl
 
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    val errBody = response.body?.string().orEmpty()
+                    val errBody = response.body.string()
                     return@withContext Result.failure(
                         Exception("OpenAI error: ${response.code} ${response.message}${if (errBody.isNotBlank()) " — $errBody" else ""}")
                     )
                 }
-                val body = response.body?.string()
-                    ?: return@withContext Result.failure(Exception("OpenAI: empty response"))
+                val body = response.body.string()
                 val jsonResponse = JSONObject(body)
                 val content = jsonResponse
                     .getJSONArray("choices").getJSONObject(0)
@@ -91,8 +90,8 @@ class GeminiClient(private val apiKey: String, private val model: String) : AICl
                 .build()
 
             client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@withContext Result.failure(Exception("Gemini error: ${response.code} ${response.message}\n${response.body?.string()}"))
-                val body = response.body?.string() ?: return@withContext Result.failure(Exception("Empty response"))
+                if (!response.isSuccessful) return@withContext Result.failure(Exception("Gemini error: ${response.code} ${response.message}\n${response.body.string()}"))
+                val body = response.body.string()
                 val jsonResponse = JSONObject(body)
                 val content = jsonResponse.getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text")
                 Result.success(gson.fromJson(extractJsonObject(content), AudioEffectState::class.java))
@@ -134,7 +133,7 @@ class AnthropicClient(private val apiKey: String, private val model: String) : A
 
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@withContext Result.failure(Exception("Anthropic error: ${response.code} ${response.message}"))
-                val body = response.body?.string() ?: return@withContext Result.failure(Exception("Empty response"))
+                val body = response.body.string()
                 val jsonResponse = JSONObject(body)
                 val content = jsonResponse.getJSONArray("content").getJSONObject(0).getString("text")
                 Result.success(gson.fromJson(extractJsonObject(content), AudioEffectState::class.java))
@@ -200,7 +199,7 @@ class ChatProxyClient(
                 if (!response.isSuccessful) {
                     return Result.failure(Exception("Model '$modelToUse' failed: ${response.code} ${response.message}"))
                 }
-                val body = response.body?.string() ?: return Result.failure(Exception("Model '$modelToUse': Empty response"))
+                val body = response.body.string()
                 val jsonResponse = JSONObject(body)
                 if (jsonResponse.has("error")) {
                     return Result.failure(Exception("Model '$modelToUse': ${jsonResponse.getString("error")}"))
