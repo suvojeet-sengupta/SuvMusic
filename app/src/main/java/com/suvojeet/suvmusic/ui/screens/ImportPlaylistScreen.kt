@@ -4,6 +4,9 @@ import android.content.Intent
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,6 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.suvojeet.suvmusic.ui.theme.PillShape
 import com.suvojeet.suvmusic.ui.theme.SquircleShape
 import com.suvojeet.suvmusic.ui.viewmodel.ImportState
 
@@ -61,17 +65,10 @@ fun ImportPlaylistScreen(
                 title = {
                     Column {
                         Text(
-                            "Import Playlist",
+                            "Import playlist",
                             style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.ExtraBold
+                            fontWeight = FontWeight.Bold
                         )
-                        if (importState is ImportState.Idle) {
-                            Text(
-                                "Bring your collection into SuvMusic",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
                     }
                 },
                 navigationIcon = {
@@ -179,92 +176,33 @@ private fun InputView(
     }
 
     Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 24.dp)
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .imePadding()
+            .padding(horizontal = 20.dp, vertical = 8.dp)
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            // Spotify Icon Placeholder
-            Surface(
-                modifier = Modifier.size(56.dp),
-                shape = SquircleShape,
-                color = Color(0xFF1DB954).copy(alpha = 0.15f)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Default.MusicNote, 
-                        contentDescription = "Spotify",
-                        tint = Color(0xFF1DB954), 
-                        modifier = Modifier.size(28.dp)
-                    )
-                }
-            }
-            
-            // YT Music Icon Placeholder
-            Surface(
-                modifier = Modifier.size(56.dp),
-                shape = SquircleShape,
-                color = Color(0xFFFF0000).copy(alpha = 0.15f)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Default.PlayArrow, 
-                        contentDescription = "YT Music",
-                        tint = Color(0xFFFF0000), 
-                        modifier = Modifier.size(28.dp)
-                    )
-                }
-            }
-
-            // File Icon
-            Surface(
-                modifier = Modifier.size(56.dp),
-                shape = SquircleShape,
-                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Default.InsertDriveFile, 
-                        contentDescription = "Files",
-                        tint = MaterialTheme.colorScheme.secondary, 
-                        modifier = Modifier.size(28.dp)
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(24.dp))
-
+        ImportSectionLabel("From a link")
         Text(
-            text = "Transfer Your Music",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.ExtraBold,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center
-        )
-
-        Text(
-            text = "Import a playlist link or choose a file exported from another music app.",
-            style = MaterialTheme.typography.bodyLarge,
+            text = "Paste a public playlist link from Spotify or YouTube Music. We find each song and save it as a new playlist.",
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 12.dp, bottom = 32.dp)
+            modifier = Modifier.padding(bottom = 16.dp)
         )
 
         OutlinedTextField(
             value = url,
             onValueChange = { url = it },
-            label = { Text("Playlist link") },
-            placeholder = { Text("Spotify or YouTube Music URL") },
+            placeholder = { Text("https://open.spotify.com/playlist/…") },
+            leadingIcon = { Icon(Icons.Default.Link, contentDescription = null) },
             singleLine = true,
-            shape = SquircleShape,
+            shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth(),
-            textStyle = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+            textStyle = MaterialTheme.typography.bodyLarge,
+            isError = url.isNotBlank() && !isValidUrl(url),
+            supportingText = if (url.isNotBlank() && !isValidUrl(url)) {
+                { Text("That doesn't look like a Spotify or YouTube Music link") }
+            } else null,
             trailingIcon = {
                 if (url.isNotEmpty()) {
                     IconButton(onClick = { url = "" }) {
@@ -274,7 +212,7 @@ private fun InputView(
                     IconButton(onClick = {
                         scope.launch {
                             val clipText = clipboard.getClipEntry()?.clipData?.getItemAt(0)?.text?.toString()
-                            if (clipText != null) url = clipText
+                            if (clipText != null) url = clipText.trim()
                         }
                     }) {
                         Icon(Icons.Rounded.ContentPaste, contentDescription = "Paste link")
@@ -283,58 +221,72 @@ private fun InputView(
             },
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = MaterialTheme.colorScheme.primary,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outline
+                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
             )
         )
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(16.dp))
 
         Button(
             onClick = { onImport(url.trim()) },
             enabled = isValidUrl(url),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(56.dp),
-            shape = SquircleShape,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary
-            )
+                .height(52.dp),
+            shape = PillShape
         ) {
-            Icon(Icons.Default.Link, contentDescription = null, modifier = Modifier.size(20.dp))
-            Spacer(modifier = Modifier.width(10.dp))
-            Text("Continue with link", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold)
+            Text("Import playlist", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
         }
-        
-        Spacer(modifier = Modifier.height(28.dp))
-        Text(
-            text = "OR IMPORT A PLAYLIST FILE",
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.5.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+
+        Spacer(modifier = Modifier.height(32.dp))
+        ImportSectionLabel("From a file")
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
             modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-        ImportFileButton(
-            icon = Icons.Default.QueueMusic,
-            title = "Import M3U playlist",
-            subtitle = ".m3u or .m3u8 playlist exported from another app",
-            onClick = { m3uPicker.launch("*/*") }
-        )
-        ImportFileButton(
-            icon = Icons.Default.TableChart,
-            title = "Import CSV playlist",
-            subtitle = "Song and artist rows from a spreadsheet export",
-            onClick = { csvPicker.launch("*/*") }
-        )
-        ImportFileButton(
-            icon = Icons.Default.FolderOpen,
-            title = "Import SuvMusic playlist",
-            subtitle = "Restore a previously exported .suv file",
-            onClick = { suvPicker.launch("*/*") }
-        )
+        ) {
+            Column {
+                ImportFileButton(
+                    icon = Icons.Default.QueueMusic,
+                    title = "M3U playlist",
+                    subtitle = ".m3u or .m3u8 file from another player",
+                    onClick = { m3uPicker.launch("*/*") }
+                )
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = 72.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                )
+                ImportFileButton(
+                    icon = Icons.Default.TableChart,
+                    title = "CSV file",
+                    subtitle = "Rows of song title and artist",
+                    onClick = { csvPicker.launch("*/*") }
+                )
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = 72.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                )
+                ImportFileButton(
+                    icon = Icons.Default.FolderOpen,
+                    title = "SuvMusic backup",
+                    subtitle = "A .suv file you exported earlier",
+                    onClick = { suvPicker.launch("*/*") }
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(24.dp))
     }
+}
+
+@Composable
+private fun ImportSectionLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.padding(bottom = 6.dp)
+    )
 }
 
 @Composable
@@ -344,41 +296,34 @@ private fun ImportFileButton(
     subtitle: String,
     onClick: () -> Unit
 ) {
-    Surface(
-        onClick = onClick,
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 5.dp),
-        shape = SquircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        tonalElevation = 2.dp
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.secondaryContainer),
+            contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(SquircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
-            }
-            Spacer(modifier = Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Icon(Icons.Default.ChevronRight, contentDescription = "Choose file", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(22.dp))
         }
+        Spacer(modifier = Modifier.width(16.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Icon(Icons.Default.ChevronRight, contentDescription = "Choose file", tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -505,7 +450,7 @@ private fun ProcessingView(state: ImportState.Processing, onCancel: () -> Unit) 
             ),
             shape = SquircleShape
         ) {
-            Text("Cancel Import", fontWeight = FontWeight.Bold)
+            Text("Cancel import", fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -525,22 +470,23 @@ private fun SuccessView(
         Icon(
             imageVector = Icons.Rounded.CheckCircle,
             contentDescription = null,
-            tint = Color(0xFF00E676), // Success green
+            tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(80.dp)
         )
 
         Spacer(modifier = Modifier.height(24.dp))
 
         Text(
-            text = if (state.failedSongs.isEmpty()) "Import complete" else "Import completed with skipped songs",
-            style = MaterialTheme.typography.headlineMedium,
+            text = if (state.failedSongs.isEmpty()) "Import complete" else "Imported with a few gaps",
+            style = MaterialTheme.typography.headlineSmall,
+            textAlign = TextAlign.Center,
             fontWeight = FontWeight.ExtraBold,
             color = MaterialTheme.colorScheme.onSurface
         )
         
         Text(
             text = if (state.failedSongs.isEmpty()) {
-                "Successfully imported ${state.successCount} of ${state.totalCount} songs."
+                "All ${state.successCount} songs are in your library."
             } else {
                 "Imported ${state.successCount} of ${state.totalCount} songs. ${state.failedSongs.size} songs were skipped."
             },
@@ -570,7 +516,7 @@ private fun SuccessView(
                     
                     state.failedSongs.take(5).forEach { (title, artist) ->
                         Text(
-                            text = "• $title - $artist",
+                            text = "$title · $artist",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onErrorContainer,
                             maxLines = 1,
@@ -580,7 +526,7 @@ private fun SuccessView(
                     
                     if (state.failedSongs.size > 5) {
                         Text(
-                            text = "and ${state.failedSongs.size - 5} more...",
+                            text = "and ${state.failedSongs.size - 5} more",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onErrorContainer,
                             fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
@@ -595,24 +541,24 @@ private fun SuccessView(
         
         Button(
             onClick = onShare,
-            modifier = Modifier.fillMaxWidth().height(56.dp),
+            modifier = Modifier.fillMaxWidth().height(52.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 contentColor = MaterialTheme.colorScheme.onSurface
             ),
-            shape = SquircleShape
+            shape = PillShape
         ) {
              Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
              Spacer(modifier = Modifier.width(8.dp))
-             Text("Share Statistics", fontWeight = FontWeight.Bold)
+             Text("Share", fontWeight = FontWeight.Bold)
         }
         
         Spacer(modifier = Modifier.height(16.dp))
 
         Button(
             onClick = onDone,
-            modifier = Modifier.fillMaxWidth().height(56.dp),
-            shape = SquircleShape
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+            shape = PillShape
         ) {
             Text("Go to Library", fontWeight = FontWeight.ExtraBold)
         }
@@ -631,7 +577,7 @@ private fun LoadingView(onCancel: () -> Unit) {
         )
         Spacer(modifier = Modifier.height(16.dp))
         Text(
-            text = "Fetching Playlist Information...",
+            text = "Reading playlist…",
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface
@@ -667,7 +613,7 @@ private fun ErrorView(message: String, onRetry: () -> Unit) {
         Spacer(modifier = Modifier.height(24.dp))
 
         Text(
-            text = "Import Failed",
+            text = "Import failed",
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.ExtraBold,
             color = MaterialTheme.colorScheme.onSurface
@@ -683,8 +629,8 @@ private fun ErrorView(message: String, onRetry: () -> Unit) {
 
         Button(
             onClick = onRetry,
-            modifier = Modifier.fillMaxWidth().height(56.dp),
-            shape = SquircleShape
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+            shape = PillShape
         ) {
             Text("Try Again", fontWeight = FontWeight.ExtraBold)
         }

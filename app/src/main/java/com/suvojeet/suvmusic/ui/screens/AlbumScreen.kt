@@ -120,7 +120,8 @@ fun AlbumScreen(
         }
     }
 
-    val isTopBarVisible = !isScrolled || !isScrollingDown
+    // Always shown, as on the playlist screen: hidden, the list ran under the status bar.
+    val isTopBarVisible = true
     
     // Dialog/Menu states
     var showMenu by remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -268,6 +269,7 @@ fun AlbumScreen(
                             isSelectionMode = uiState.isSelectionMode,
                             // Album track order is fixed; reordering here was never saved.
                             onReorder = null,
+                            trackNumber = index + 1,
                             onClick = { 
                                 if (uiState.isSelectionMode) {
                                     viewModel.toggleSongSelection(song)
@@ -540,7 +542,8 @@ private fun AlbumHeader(
         // Year and song count
         Text(
             text = buildString {
-                album.year?.let { append("$it • ") }
+                append("Album • ")
+                album.year?.takeIf { it.isNotBlank() }?.let { append("$it • ") }
                 append(com.suvojeet.suvmusic.util.TimeUtil.formatSongCountAndDuration(album.songs))
             },
             style = MaterialTheme.typography.bodySmall,

@@ -133,7 +133,9 @@ fun PlaylistScreen(
         }
     }
     
-    val isTopBarVisible = !isScrolled || !isScrollingDown
+    // Always shown: hiding it on scroll-down let the list run under the status bar
+    // with nothing behind the clock and battery icons.
+    val isTopBarVisible = true
 
     // Dialog states
     var showCreateDialog by remember { mutableStateOf(false) }
@@ -418,7 +420,10 @@ fun PlaylistScreen(
                             isSelectionMode = uiState.isSelectionMode,
                             // Only where the order is really saved: on a mix or someone else's
                             // playlist the handle moved rows that snapped back on reload.
-                            onReorder = if (playlistSearchQuery.isBlank() && uiState.isEditable && uiState.sortType == SortType.CUSTOM) {
+                            // Auto lists (Liked, Top 50, Replay Mix, Cached, Device) have no
+                            // hand-made order, so no handles there either.
+                            onReorder = if (playlistSearchQuery.isBlank() && uiState.isEditable && uiState.sortType == SortType.CUSTOM &&
+                                playlist.id !in AutoPlaylistIds) {
                                 { fromIndex, toIndex -> viewModel.reorderSong(fromIndex, toIndex) }
                             } else null,
                             index = originalIndex,
@@ -880,7 +885,7 @@ private fun PlaylistHeader(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = sortType.name.replace("_", " ").lowercase().replaceFirstChar { it.uppercase() },
+                        text = sortType.label(),
                         style = MaterialTheme.typography.labelMedium,
                         color = contentColor,
                         fontWeight = FontWeight.SemiBold
@@ -897,7 +902,7 @@ private fun PlaylistHeader(
                         DropdownMenuItem(
                             text = { 
                                 Text(
-                                    text = type.name.replace("_", " ").lowercase().replaceFirstChar { it.uppercase() },
+                                    text = type.label(),
                                     fontWeight = if (sortType == type) FontWeight.Bold else FontWeight.Normal
                                 ) 
                             },
@@ -1207,4 +1212,17 @@ private fun PlaylistSearchField(
             unfocusedBorderColor = secondaryContentColor.copy(alpha = 0.35f)
         )
     )
+}
+
+/** Playlists whose order is computed, not arranged by the user. */
+private val AutoPlaylistIds = setOf("LM", "TOP_50", "CACHED_ALL", "DEVICE_SONGS", com.suvojeet.suvmusic.ui.viewmodel.REPLAY_MIX_ID)
+
+/** Plain names for the sort menu ("Custom" told nobody what order that was). */
+private fun SortType.label(): String = when (this) {
+    SortType.CUSTOM -> "Playlist order"
+    SortType.DATE_ADDED -> "Date added"
+    SortType.TRACK_NAME -> "Title"
+    SortType.PLAY_TIME -> "Duration"
+    SortType.ARTIST_NAME -> "Artist"
+    SortType.ALBUM_NAME -> "Album"
 }

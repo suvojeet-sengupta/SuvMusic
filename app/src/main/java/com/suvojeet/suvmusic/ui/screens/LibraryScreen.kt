@@ -15,6 +15,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +41,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Cached
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -85,6 +87,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -422,7 +425,7 @@ fun LibraryScreen(
                     .padding(bottom = 32.dp)
             ) {
                 Text(
-                    text = "Add to Library",
+                    text = "Add to library",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.ExtraBold,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp)
@@ -436,7 +439,7 @@ fun LibraryScreen(
                             showAddMenu = false
                             showCreatePlaylistDialog = true
                         }
-                        .padding(horizontal = 24.dp, vertical = 12.dp),
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
@@ -460,7 +463,7 @@ fun LibraryScreen(
                             showAddMenu = false
                             onImportPlaylist()
                         }
-                        .padding(horizontal = 24.dp, vertical = 12.dp),
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
@@ -474,7 +477,7 @@ fun LibraryScreen(
                     }
                     Spacer(modifier = Modifier.width(16.dp))
                     Column {
-                        Text("Import Playlist", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text("Import playlist", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text("Links, M3U, CSV or SuvMusic files", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
@@ -495,7 +498,7 @@ fun LibraryTopBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 24.dp, end = 24.dp, bottom = 16.dp, top = 16.dp), // Added top padding as it's now in scroll
+            .padding(start = 16.dp, end = 8.dp, bottom = 12.dp, top = 16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -505,9 +508,9 @@ fun LibraryTopBar(
             color = MaterialTheme.colorScheme.onBackground
         )
         
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row {
             IconButton(onClick = onRescanClick) {
-                Icon(Icons.Default.Refresh, contentDescription = "Rescan Media", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(Icons.Default.Refresh, contentDescription = "Rescan device files", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             IconButton(onClick = onHistoryClick) {
                 Icon(Icons.Default.History, contentDescription = "History", tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -528,8 +531,8 @@ fun LibraryTopBar(
                         )
                     } else {
                         Icon(
-                            Icons.Default.Cached,
-                            contentDescription = "Sync",
+                            Icons.Default.CloudSync,
+                            contentDescription = "Sync with YouTube Music",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -546,7 +549,7 @@ fun LibraryFilterChips(
     onFilterSelected: (LibraryFilter) -> Unit
 ) {
     LazyRow(
-        contentPadding = PaddingValues(horizontal = 24.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         items(LibraryFilter.entries, key = { it }) { filter ->
@@ -582,9 +585,9 @@ fun LibraryControlBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp),
+                .padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Bottom
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
                 modifier = Modifier.clickable(onClick = onSortClick),
@@ -653,7 +656,7 @@ fun LibraryControlBar(
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 8.dp)
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
             )
         }
     }
@@ -686,16 +689,16 @@ fun PlaylistsGrid(
         columns = GridCells.Fixed(gridColumns),
         modifier = Modifier.stylishScrollbar(gridState, MaterialTheme.colorScheme.onSurface),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 160.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // Headers as Full Span Items
-        item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { topBar() }
-        item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { 
-             Box(modifier = Modifier.padding(bottom = 16.dp)) { filterChips() }
+        item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { Box(Modifier.fullBleed(16.dp)) { topBar() } }
+        item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+             Box(modifier = Modifier.fullBleed(16.dp)) { filterChips() }
         }
-        item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { 
-             Box(modifier = Modifier.padding(bottom = 8.dp)) { controlBar() }
+        item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+             Box(modifier = Modifier.fullBleed(16.dp)) { controlBar() }
         }
 
         // 1. Smart Playlists (Fixed)
@@ -749,10 +752,17 @@ fun PlaylistsGrid(
         }
         
         // 2. User Playlists
-        items(uiState.playlists, key = { it.id }) { playlist ->
+        val userPlaylists = uiState.playlists.withoutLikedDuplicate()
+        if (userPlaylists.isNotEmpty()) {
+            item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                LibrarySectionLabel("Playlists", modifier = Modifier.padding(top = 8.dp))
+            }
+        }
+        items(userPlaylists, key = { it.id }) { playlist ->
             GridPlaylistCard(
                 playlist = playlist,
-                onClick = { onPlaylistClick(playlist) }
+                onClick = { onPlaylistClick(playlist) },
+                onLongClick = { onMoreClick(playlist) }
             )
         }
     }
@@ -769,7 +779,7 @@ fun SmartPlaylistListItem(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 24.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Surface(
@@ -801,56 +811,57 @@ fun SmartPlaylistCard(
     count: String, // e.g. "Auto playlist" or "343 songs"
     onClick: () -> Unit
 ) {
+    // Compact tile: six of these used to fill the whole first screen as big squares.
     Surface(
-        shape = RoundedCornerShape(8.dp),
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier
-            .aspectRatio(1f)
-            .clickable(onClick = onClick)
+            .fillMaxWidth()
+            .height(68.dp)
     ) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    modifier = Modifier.size(48.dp),
-                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f) // Premium tint
+                    modifier = Modifier.size(22.dp),
+                    tint = MaterialTheme.colorScheme.primary
                 )
-                Spacer(modifier = Modifier.height(16.dp))
             }
-            
-            // Text at bottom start
-             Column(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(12.dp)
-            ) {
-                 Text(
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 if (count.isNotEmpty()) {
-                     AnimatedContent(
-                         targetState = count,
-                         transitionSpec = {
-                             slideInVertically { height -> height } + fadeIn() togetherWith
-                             slideOutVertically { height -> -height } + fadeOut()
-                         },
-                         label = "CountAnimation"
-                     ) { targetCount ->
-                         Text(
+                    AnimatedContent(
+                        targetState = count,
+                        transitionSpec = { fadeIn() togetherWith fadeOut() },
+                        label = "CountAnimation"
+                    ) { targetCount ->
+                        Text(
                             text = targetCount,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                     }
+                    }
                 }
             }
         }
@@ -858,17 +869,42 @@ fun SmartPlaylistCard(
 }
 
 @Composable
+private fun LibrarySectionLabel(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = modifier
+    )
+}
+
+/** The YouTube "Liked Music" playlist (id LM) is the same list as the Liked tile above it. */
+private fun List<PlaylistDisplayItem>.withoutLikedDuplicate() = filter { it.id != "LM" }
+
+/** Lets a full-span grid header reach the screen edges past the grid's content padding. */
+private fun Modifier.fullBleed(padding: androidx.compose.ui.unit.Dp) = layout { measurable, constraints ->
+    val extra = (padding * 2).roundToPx()
+    val width = constraints.maxWidth + extra
+    val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+    layout(constraints.maxWidth, placeable.height) { placeable.place(-extra / 2, 0) }
+}
+
+@Composable
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 fun GridPlaylistCard(
     playlist: PlaylistDisplayItem,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onLongClick: () -> Unit = {}
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .clip(RoundedCornerShape(12.dp))
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
     ) {
         Surface(
-            shape = RoundedCornerShape(8.dp),
+            shape = RoundedCornerShape(12.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             modifier = Modifier.aspectRatio(1f)
         ) {
@@ -892,7 +928,7 @@ fun GridPlaylistCard(
         Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = playlist.name,
-            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             color = MaterialTheme.colorScheme.onSurface
@@ -978,13 +1014,16 @@ fun PlaylistsList(
              )
          }
 
-         items(uiState.playlists, key = { it.id }) { playlist ->
-            // Re-use existing list item style or create simplified one
+         val userPlaylists = uiState.playlists.withoutLikedDuplicate()
+         if (userPlaylists.isNotEmpty()) {
+             item { LibrarySectionLabel("Playlists", modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp)) }
+         }
+         items(userPlaylists, key = { it.id }) { playlist ->
              Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { onPlaylistClick(playlist) }
-                    .padding(horizontal = 24.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
@@ -993,14 +1032,14 @@ fun PlaylistsList(
                     modifier = Modifier.size(56.dp)
                 ) {
                     if (playlist.thumbnailUrl != null) {
-                        AsyncImage(model = playlist.thumbnailUrl, contentDescription = null, contentScale = ContentScale.Crop)
+                        AsyncImage(model = playlist.thumbnailUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     } else {
                         Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.MusicNote, null) }
                     }
                 }
                 Spacer(modifier = Modifier.width(16.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(playlist.name, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+                    Text(playlist.name, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         com.suvojeet.suvmusic.ui.components.PlaylistSourceTag(playlist.id, modifier = Modifier.padding(end = 6.dp))
                         Text(
@@ -1051,7 +1090,7 @@ fun OtherContentList(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { onAlbumClick(album) }
-                            .padding(horizontal = 24.dp, vertical = 10.dp),
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Surface(
@@ -1060,15 +1099,18 @@ fun OtherContentList(
                             modifier = Modifier.size(56.dp)
                         ) {
                             if (album.thumbnailUrl != null) {
-                                AsyncImage(model = album.thumbnailUrl, contentDescription = null, contentScale = ContentScale.Crop)
+                                AsyncImage(model = album.thumbnailUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                             } else {
                                 Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.MusicNote, null) }
                             }
                         }
                         Spacer(modifier = Modifier.width(16.dp))
-                        Column {
-                            Text(album.title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
-                            Text(album.artist, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(album.title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                listOfNotNull("Album", album.artist.takeIf { it.isNotBlank() }, album.year?.takeIf { it.isNotBlank() }).joinToString(" • "),
+                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }
@@ -1079,7 +1121,7 @@ fun OtherContentList(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { onArtistClick(artist.id) }
-                            .padding(horizontal = 24.dp, vertical = 10.dp),
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Surface(
@@ -1088,13 +1130,13 @@ fun OtherContentList(
                             modifier = Modifier.size(56.dp)
                         ) {
                             if (artist.thumbnailUrl != null) {
-                                AsyncImage(model = artist.thumbnailUrl, contentDescription = null, contentScale = ContentScale.Crop)
+                                AsyncImage(model = artist.thumbnailUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                             } else {
                                 Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.Person, null) }
                             }
                         }
                         Spacer(modifier = Modifier.width(16.dp))
-                        Text(artist.name, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+                        Text(artist.name, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     }
                 }
             }
@@ -1111,7 +1153,7 @@ fun OtherContentList(
                                     onSongClick(songs, 0)
                                 }
                             }
-                            .padding(horizontal = 24.dp, vertical = 10.dp),
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Surface(
@@ -1124,14 +1166,39 @@ fun OtherContentList(
                             }
                         }
                         Spacer(modifier = Modifier.width(16.dp))
-                        Column {
-                            Text(folderName, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
-                            Text("$songCount songs", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(folderName, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(com.suvojeet.suvmusic.util.TimeUtil.songCount(songCount), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
             }
             else -> {}
+        }
+        val isEmpty = when (filter) {
+            LibraryFilter.SONGS -> songs.isEmpty()
+            LibraryFilter.ALBUMS -> albums.isEmpty()
+            LibraryFilter.ARTISTS -> artists.isEmpty()
+            LibraryFilter.FOLDERS -> uiState.localFolders.isEmpty()
+            else -> false
+        }
+        if (isEmpty) {
+            item {
+                Text(
+                    text = when (filter) {
+                        LibraryFilter.SONGS -> "Songs you like or keep on this phone show up here."
+                        LibraryFilter.ALBUMS -> "Albums you save show up here."
+                        LibraryFilter.ARTISTS -> "Artists you follow show up here."
+                        else -> "No music folders found on this phone."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 32.dp, vertical = 48.dp)
+                )
+            }
         }
     }
 }
@@ -1139,11 +1206,11 @@ fun OtherContentList(
 // Logic Helper
 fun getCountForFilter(uiState: com.suvojeet.suvmusic.ui.viewmodel.LibraryUiState): String {
     return when(uiState.selectedFilter) {
-        LibraryFilter.PLAYLISTS -> "${uiState.playlists.size} playlists"
+        LibraryFilter.PLAYLISTS -> uiState.playlists.count { it.id != "LM" }.let { if (it == 1) "1 playlist" else "$it playlists" }
         LibraryFilter.SONGS -> com.suvojeet.suvmusic.util.TimeUtil.songCount(uiState.likedSongsCount + uiState.localSongs.size)
         LibraryFilter.ALBUMS ->
             "${(uiState.savedAlbums + uiState.libraryAlbums + uiState.localAlbums).distinctBy { it.id }.size} albums"
-        LibraryFilter.ARTISTS -> "${uiState.libraryArtists.size + uiState.localArtists.size} artists"
+        LibraryFilter.ARTISTS -> "${(uiState.libraryArtists + uiState.localArtists).distinctBy { it.id }.size} artists"
         LibraryFilter.FOLDERS -> "${uiState.localFolders.size} folders"
     }
 }

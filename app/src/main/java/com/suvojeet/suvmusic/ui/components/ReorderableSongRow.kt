@@ -67,7 +67,9 @@ fun LazyItemScope.ReorderableSongRow(
     isSelectionMode: Boolean = false,
     onReorder: ((from: Int, to: Int) -> Unit)? = null,
     onLongClick: () -> Unit = {},
-    onMoreClick: () -> Unit = {}
+    onMoreClick: () -> Unit = {},
+    /** Album tracks: show this number in place of the (identical) cover art. */
+    trackNumber: Int? = null
 ) {
     var offsetY by remember { mutableStateOf(0f) }
     var isDragging by remember { mutableStateOf(false) }
@@ -141,11 +143,30 @@ fun LazyItemScope.ReorderableSongRow(
             )
         }
 
-        // Song Thumbnail
+        if (trackNumber != null) {
+            Box(modifier = Modifier.size(width = 32.dp, height = 48.dp), contentAlignment = Alignment.Center) {
+                if (isCurrentlyPlaying) {
+                    Icon(
+                        imageVector = Icons.Default.PlayArrow,
+                        contentDescription = "Currently playing",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                } else {
+                    Text(
+                        text = trackNumber.toString(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = subtitleColor.copy(alpha = 0.6f),
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+        } else
+        // Song Thumbnail — same 8 dp rounded square as queue, history and search rows.
         Box(
             modifier = Modifier
                 .size(48.dp)
-                .clip(SquircleShape)
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
                 .background(Color(0xFF2A2A2A))
         ) {
             if (song.thumbnailUrl != null) {
@@ -191,7 +212,7 @@ fun LazyItemScope.ReorderableSongRow(
         }
 
         // Current playback marker remains independent from manual selection mode.
-        if (isCurrentlyPlaying && !isSelectionMode) {
+        if (isCurrentlyPlaying && !isSelectionMode && trackNumber == null) {
             Icon(
                 imageVector = Icons.Default.PlayArrow,
                 contentDescription = "Currently playing",
@@ -202,8 +223,9 @@ fun LazyItemScope.ReorderableSongRow(
 
         // Actions Row
         Row(verticalAlignment = Alignment.CenterVertically) {
-            // Drag Handle (Always shown for immediate reordering)
-            Icon(
+            // Drag handle only where the order can really be changed; elsewhere it
+            // moved rows that just snapped back.
+            if (onReorder != null && !isSelectionMode) Icon(
                 imageVector = Icons.Default.DragHandle,
                 contentDescription = "Reorder",
                 tint = subtitleColor.copy(alpha = 0.4f),

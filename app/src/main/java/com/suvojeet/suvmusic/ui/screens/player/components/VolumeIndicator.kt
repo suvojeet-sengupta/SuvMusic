@@ -16,6 +16,9 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -39,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,8 +57,9 @@ import com.suvojeet.suvmusic.ui.components.DominantColors
 import kotlin.math.roundToInt
 
 /**
- * Fluid Vertical Volume Indicator with smooth spring animations.
- * Similar to iOS Control Center / MX Player volume slider.
+ * In-app volume panel: a frosted pill with a flat-topped fill (iOS Control Centre
+ * style), the level in percent and a speaker icon that mutes on tap. Drag or tap
+ * anywhere on the pill to set the level.
  */
 @Composable
 fun VolumeIndicator(
@@ -65,137 +70,116 @@ fun VolumeIndicator(
     onVolumeChange: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val volumePercentage = if (maxVolume > 0) currentVolume.toFloat() / maxVolume else 0f
-    
-    // Smooth spring animation for ultra-fluid fill
+    val fraction = if (maxVolume > 0) (currentVolume.toFloat() / maxVolume).coerceIn(0f, 1f) else 0f
     val animatedFill by animateFloatAsState(
-        targetValue = volumePercentage,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioLowBouncy,
-            stiffness = Spring.StiffnessLow
-        ),
+        targetValue = fraction,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
         label = "VolumeFill"
     )
-    
-    // Smooth animation for percentage text
-    val animatedPercentage by animateFloatAsState(
-        targetValue = volumePercentage * 100,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "VolumePercentage"
-    )
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val latestMax by rememberUpdatedState(maxVolume)
+    val latestVolume by rememberUpdatedState(currentVolume)
+    val latestChange by rememberUpdatedState(onVolumeChange)
+    var volumeBeforeMute by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+
+    // Album colours can be very dark; keep the fill readable on the dark pill.
+    val fillColor = androidx.compose.runtime.remember(dominantColors.accent) {
+        val a = dominantColors.accent
+        if (a.luminance() < 0.3f) androidx.compose.ui.graphics.lerp(a, Color.White, 0.45f) else a
+    }
+    val onFill = if (fillColor.luminance() > 0.55f) Color.Black else Color.White
+    val panel = MaterialTheme.colorScheme.surfaceContainerHigh
+    val onPanel = MaterialTheme.colorScheme.onSurface
+    val shape = RoundedCornerShape(30.dp)
+
+    fun setFromY(y: Float, height: Float) {
+        val max = latestMax
+        if (max <= 0 || height <= 0f) return
+        val newVol = ((1f - y / height) * max).roundToInt().coerceIn(0, max)
+        if (newVol != latestVolume && (newVol == 0 || newVol == max)) {
+            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+        }
+        latestChange(newVol)
+    }
 
     AnimatedVisibility(
         visible = isVisible,
-        enter = fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMedium)) + 
-                slideInHorizontally(
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                        stiffness = Spring.StiffnessMedium
-                    )
-                ) { it / 2 } +
-                scaleIn(
-                    initialScale = 0.8f,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                        stiffness = Spring.StiffnessMedium
-                    )
-                ),
-        exit = fadeOut(animationSpec = spring(stiffness = Spring.StiffnessHigh)) + 
-               slideOutHorizontally(
-                   animationSpec = spring(stiffness = Spring.StiffnessHigh)
-               ) { it / 2 } +
-               scaleOut(
-                   targetScale = 0.8f,
-                   animationSpec = spring(stiffness = Spring.StiffnessHigh)
-               ),
+        enter = fadeIn(spring(stiffness = Spring.StiffnessMedium)) +
+            slideInHorizontally(spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMedium)) { it / 2 } +
+            scaleIn(spring(stiffness = Spring.StiffnessMedium), initialScale = 0.9f),
+        exit = fadeOut(spring(stiffness = Spring.StiffnessHigh)) +
+            slideOutHorizontally(spring(stiffness = Spring.StiffnessHigh)) { it / 2 } +
+            scaleOut(spring(stiffness = Spring.StiffnessHigh), targetScale = 0.9f),
         modifier = modifier
     ) {
         Box(
             modifier = Modifier
-                .width(52.dp)
-                .height(200.dp)
-                .clip(RoundedCornerShape(20.dp))
-                .background(
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.98f)
-                )
+                .width(60.dp)
+                .height(228.dp)
+                .shadow(16.dp, shape)
+                .clip(shape)
+                .background(panel.copy(alpha = 0.97f))
+                .border(1.dp, onPanel.copy(alpha = 0.10f), shape)
                 .pointerInput(Unit) {
                     detectVerticalDragGestures(
-                        onDragStart = { offset ->
-                            val newPct = 1f - (offset.y / size.height)
-                            val newVol = (newPct * maxVolume).roundToInt().coerceIn(0, maxVolume)
-                            onVolumeChange(newVol)
-                        },
+                        onDragStart = { setFromY(it.y, size.height.toFloat()) },
                         onVerticalDrag = { change, _ ->
                             change.consume()
-                            val newPct = 1f - (change.position.y / size.height)
-                            val newVol = (newPct * maxVolume).roundToInt().coerceIn(0, maxVolume)
-                            onVolumeChange(newVol)
+                            setFromY(change.position.y, size.height.toFloat())
                         }
                     )
                 }
                 .pointerInput(Unit) {
                     detectTapGestures { offset ->
-                        val newPct = 1f - (offset.y / size.height)
-                        val newVol = (newPct * maxVolume).roundToInt().coerceIn(0, maxVolume)
-                        onVolumeChange(newVol)
+                        // The bottom 56 dp is the mute button; the rest sets the level.
+                        if (offset.y > size.height - 56.dp.toPx()) {
+                            val max = latestMax
+                            if (latestVolume > 0) {
+                                volumeBeforeMute = latestVolume
+                                latestChange(0)
+                            } else {
+                                latestChange(volumeBeforeMute.takeIf { it > 0 } ?: (max / 3).coerceAtLeast(1))
+                            }
+                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                        } else {
+                            setFromY(offset.y, size.height.toFloat())
+                        }
                     }
                 }
         ) {
-            // Background track with subtle pattern
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(dominantColors.onBackground.copy(alpha = 0.08f))
-            )
-
-            // Animated filled part (Bottom to Top) with gradient
+            // Flat-topped fill rising from the bottom; the pill's clip rounds its base.
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .fillMaxHeight(animatedFill.coerceIn(0f, 1f))
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                dominantColors.accent,
-                                dominantColors.primary
-                            )
-                        )
-                    )
+                    .fillMaxHeight(animatedFill)
+                    .background(fillColor)
             )
 
-            // Content Overlay (Icon at bottom, Percentage at top)
-            Column(
+            val percent = (fraction * 100).roundToInt()
+            // Text sits in the top 44 dp: dark/light depending on whether the fill reaches it.
+            Text(
+                text = "$percent%",
+                color = if (animatedFill > 0.86f) onFill else onPanel,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(vertical = 16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.SpaceBetween
-            ) {
-                // Percentage Text with animated value
-                Text(
-                    text = "${animatedPercentage.roundToInt()}",
-                    color = if (volumePercentage > 0.45f) Color.White else dominantColors.onBackground,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold
-                )
-
-                // Volume Icon - changes based on level
-                Icon(
-                    imageVector = when {
-                        volumePercentage == 0f -> Icons.AutoMirrored.Filled.VolumeOff
-                        volumePercentage < 0.5f -> Icons.AutoMirrored.Filled.VolumeDown
-                        else -> Icons.AutoMirrored.Filled.VolumeUp
-                    },
-                    contentDescription = "Volume",
-                    tint = if (volumePercentage < 0.12f) dominantColors.onBackground else Color.White,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
+                    .align(Alignment.TopCenter)
+                    .padding(top = 16.dp)
+            )
+            Icon(
+                imageVector = when {
+                    fraction == 0f -> Icons.AutoMirrored.Filled.VolumeOff
+                    fraction < 0.5f -> Icons.AutoMirrored.Filled.VolumeDown
+                    else -> Icons.AutoMirrored.Filled.VolumeUp
+                },
+                contentDescription = if (fraction == 0f) "Unmute" else "Mute",
+                tint = if (animatedFill > 0.12f) onFill else onPanel,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 18.dp)
+                    .size(24.dp)
+            )
         }
     }
 }
