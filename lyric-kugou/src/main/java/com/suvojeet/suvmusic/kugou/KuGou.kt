@@ -8,7 +8,7 @@ import io.ktor.client.request.parameter
 import io.ktor.http.ContentType
 import io.ktor.http.encodeURLParameter
 import io.ktor.serialization.kotlinx.json.json
-import io.ktor.util.decodeBase64String
+import kotlin.io.encoding.Base64
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import java.lang.Integer.min
@@ -46,7 +46,7 @@ object KuGou {
         runCatching {
             val keyword = generateKeyword(title, artist, album)
             getLyricsCandidate(keyword, duration)?.let { candidate ->
-                downloadLyrics(candidate.id, candidate.accesskey).content.decodeBase64String()
+                downloadLyrics(candidate.id, candidate.accesskey).content.decodeBase64Lyrics()
                     .normalize()
             } ?: throw IllegalStateException("No lyrics candidate")
         }
@@ -58,13 +58,13 @@ object KuGou {
         searchSongs(keyword).data.info.forEach {
             if (duration == -1 || abs(it.duration - duration) <= DURATION_TOLERANCE) {
                 searchLyricsByHash(it.hash).candidates.firstOrNull()?.let { candidate ->
-                    downloadLyrics(candidate.id, candidate.accesskey).content.decodeBase64String()
+                    downloadLyrics(candidate.id, candidate.accesskey).content.decodeBase64Lyrics()
                         .normalize().let(callback)
                 }
             }
         }
         searchLyricsByKeyword(keyword, duration).candidates.forEach { candidate ->
-            downloadLyrics(candidate.id, candidate.accesskey).content.decodeBase64String()
+            downloadLyrics(candidate.id, candidate.accesskey).content.decodeBase64Lyrics()
                 .normalize().let(callback)
         }
     }
@@ -201,3 +201,11 @@ object KuGou {
 
     private const val DURATION_TOLERANCE = 8
 }
+
+/**
+ * KuGou returns lyrics as base64-encoded UTF-8 text. The MIME decoder skips stray line breaks
+ * and optional padding is accepted, matching the lenient decoder this replaced.
+ */
+private val lyricsBase64 = Base64.Mime.withPadding(Base64.PaddingOption.PRESENT_OPTIONAL)
+
+private fun String.decodeBase64Lyrics(): String = lyricsBase64.decode(this).decodeToString()

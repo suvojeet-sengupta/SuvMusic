@@ -71,7 +71,7 @@ class UpdateDownloader @Inject constructor(
             return
         }
 
-        updatesDir().listFiles()?.forEach { runCatching { it.delete() } }
+        updatesDir().listFiles()?.forEach { ignoringErrors { it.delete() } }
 
         val request = DownloadManager.Request(Uri.parse(url))
             .setTitle("Downloading SuvMusic Update")
@@ -99,9 +99,9 @@ class UpdateDownloader @Inject constructor(
 
     fun cancel() {
         stopProgressTracking()
-        if (downloadId != -1L) runCatching { downloadManager.remove(downloadId) }
+        if (downloadId != -1L) ignoringErrors { downloadManager.remove(downloadId) }
         downloadId = -1
-        targetFile?.let { runCatching { it.delete() } }
+        targetFile?.let { ignoringErrors { it.delete() } }
         _downloadState.value = DownloadState.Idle
     }
 
@@ -144,7 +144,7 @@ class UpdateDownloader @Inject constructor(
                         return@launch
                     }
                     DownloadManager.STATUS_FAILED -> {
-                        runCatching { downloadManager.remove(downloadId) }
+                        ignoringErrors { downloadManager.remove(downloadId) }
                         _downloadState.value = DownloadState.Error(failureMessage(reason))
                         return@launch
                     }
@@ -154,7 +154,7 @@ class UpdateDownloader @Inject constructor(
                         stalledPolls = if (bytes == lastBytes) stalledPolls + 1 else 0
                         lastBytes = bytes
                         if (status == DownloadManager.STATUS_PAUSED && stalledPolls > 240) {
-                            runCatching { downloadManager.remove(downloadId) }
+                            ignoringErrors { downloadManager.remove(downloadId) }
                             _downloadState.value = DownloadState.Error("Download stalled. Check your connection and retry.")
                             return@launch
                         }
@@ -172,12 +172,12 @@ class UpdateDownloader @Inject constructor(
             return
         }
         if (!hashMatches(file)) {
-            runCatching { file.delete() }
+            ignoringErrors { file.delete() }
             _downloadState.value = DownloadState.Error("Update rejected: checksum mismatch")
             return
         }
         if (!isValidApk(file)) {
-            runCatching { file.delete() }
+            ignoringErrors { file.delete() }
             _downloadState.value = DownloadState.Error("Downloaded update is corrupted. Please retry.")
             return
         }
@@ -221,7 +221,7 @@ class UpdateDownloader @Inject constructor(
                 Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.parse("package:${context.packageName}")
             ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            runCatching { context.startActivity(settings) }
+            ignoringErrors { context.startActivity(settings) }
             return
         }
 
@@ -256,5 +256,13 @@ class UpdateDownloader @Inject constructor(
         digest.digest().joinToString("") { "%02x".format(it) }
     } catch (_: Exception) {
         null
+    }
+}
+
+/** Runs best-effort cleanup work where a failure is harmless and needs no handling. */
+private inline fun ignoringErrors(block: () -> Unit) {
+    try {
+        block()
+    } catch (_: Exception) {
     }
 }

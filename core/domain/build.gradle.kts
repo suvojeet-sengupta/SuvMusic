@@ -4,7 +4,12 @@ plugins {
 }
 
 kotlin {
-    androidLibrary {
+    compilerOptions {
+        // expect/actual classes (MusicPlayer, DatabaseDriverFactory) are Beta; opt in explicitly.
+        freeCompilerArgs.add("-Xexpect-actual-classes")
+    }
+
+    android {
         namespace = "com.suvojeet.suvmusic.core.domain"
         compileSdk = 37
         minSdk = 26
@@ -22,13 +27,13 @@ kotlin {
     }
 
     sourceSets {
-        val commonMain by getting {
+        getByName("commonMain") {
             dependencies {
                 implementation(project(":core:model"))
                 implementation(libs.kotlinx.coroutines.core)
             }
         }
-        val androidMain by getting {
+        getByName("androidMain") {
             dependencies {
                 // Media3 ExoPlayer — Phase 4.2 Android audio backend. The
                 // shared MusicPlayer expect/actual delegates to ExoPlayer
@@ -40,7 +45,7 @@ kotlin {
                 implementation(libs.androidx.media3.common)
             }
         }
-        val desktopMain by getting {
+        getByName("desktopMain") {
             dependencies {
                 // VLCJ — Phase 4.1 Desktop audio backend. Uses LibVLC native
                 // libraries that the user must have installed (typically via

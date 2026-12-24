@@ -5,7 +5,12 @@ plugins {
 }
 
 kotlin {
-    androidLibrary {
+    compilerOptions {
+        // expect/actual classes (MusicPlayer, DatabaseDriverFactory) are Beta; opt in explicitly.
+        freeCompilerArgs.add("-Xexpect-actual-classes")
+    }
+
+    android {
         namespace = "com.suvojeet.suvmusic.core.db"
         compileSdk = 37
         minSdk = 26
@@ -23,20 +28,20 @@ kotlin {
     }
 
     sourceSets {
-        val commonMain by getting {
+        getByName("commonMain") {
             dependencies {
                 implementation(libs.kotlinx.coroutines.core)
                 implementation(libs.sqldelight.coroutines)
             }
         }
 
-        val androidMain by getting {
+        getByName("androidMain") {
             dependencies {
                 implementation(libs.sqldelight.android.driver)
             }
         }
 
-        val desktopMain by getting {
+        getByName("desktopMain") {
             dependencies {
                 implementation(libs.sqldelight.jvm.driver)
             }

@@ -28,7 +28,7 @@ import androidx.compose.material.icons.filled.BlurOn
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.FormatAlignLeft
+import androidx.compose.material.icons.automirrored.filled.FormatAlignLeft
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -280,7 +280,7 @@ fun AppearanceSettingsScreen(
             SectionTitle("Lyrics")
             SettingsCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                 NavRow(
-                    icon = Icons.Default.FormatAlignLeft,
+                    icon = Icons.AutoMirrored.Filled.FormatAlignLeft,
                     title = "Lyrics Text Position",
                     subtitle = lyricsTextPosition.label,
                     onClick = { showLyricsPositionSheet = true },

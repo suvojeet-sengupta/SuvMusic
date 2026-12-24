@@ -29,9 +29,9 @@ import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Photo
-import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -273,7 +273,7 @@ private fun DeveloperCard(onOpenUri: (String) -> Unit) {
                 SocialIconBadge(Icons.Filled.Code) { onOpenUri("https://github.com/suvojeet-sengupta") }
                 SocialIconBadge(Icons.Filled.Language) { onOpenUri("https://suvojeet-sengupta.github.io/SuvMusic-Website/") }
                 SocialIconBadge(Icons.Filled.Photo) { onOpenUri("https://www.instagram.com/suvojeet__sengupta") }
-                SocialIconBadge(Icons.Filled.Send) { onOpenUri("https://t.me/suvojeet_sengupta") }
+                SocialIconBadge(Icons.AutoMirrored.Filled.Send) { onOpenUri("https://t.me/suvojeet_sengupta") }
                 SocialIconBadge(Icons.Filled.Email) { onOpenUri("mailto:suvojeet@suvojeetsengupta.in") }
             }
         }
@@ -365,7 +365,7 @@ private fun LibraryCard(
             }
 
             Icon(
-                imageVector = Icons.Rounded.OpenInNew,
+                imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),

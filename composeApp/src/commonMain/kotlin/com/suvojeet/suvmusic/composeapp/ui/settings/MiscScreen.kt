@@ -15,11 +15,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import androidx.compose.material.icons.filled.Lyrics
-import androidx.compose.material.icons.filled.Notes
+import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Smartphone
-import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -80,7 +80,7 @@ fun MiscScreen(
             SectionTitle("Advanced & Experimental")
             SettingsCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                 SwitchRow(
-                    icon = Icons.Default.Notes,
+                    icon = Icons.AutoMirrored.Filled.Notes,
                     title = "Stop music on task clear",
                     subtitle = "Kills the playback service when app is swiped away",
                     checked = stopMusicOnTaskClear,
@@ -90,7 +90,7 @@ fun MiscScreen(
                 )
                 ThinDivider()
                 SwitchRow(
-                    icon = Icons.Default.VolumeOff,
+                    icon = Icons.AutoMirrored.Filled.VolumeOff,
                     title = "Pause music when media is muted",
                     subtitle = "Pauses playback if volume becomes zero",
                     checked = pauseMusicOnMediaMuted,
@@ -110,7 +110,7 @@ fun MiscScreen(
                 )
                 ThinDivider()
                 SwitchRow(
-                    icon = Icons.Default.Notes,
+                    icon = Icons.AutoMirrored.Filled.Notes,
                     title = "Filter local audio by duration",
                     subtitle = "Hide short audio files from your library",
                     checked = filterLocalByDurationEnabled,

@@ -22,7 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.TrendingUp
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Card
@@ -44,7 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.suvojeet.suvmusic.core.domain.player.MusicPlayer
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
@@ -305,7 +305,7 @@ private fun TrendingChips(onSearchQuery: (String) -> Unit) {
                 label = { Text(query) },
                 leadingIcon = {
                     Icon(
-                        Icons.Filled.TrendingUp,
+                        Icons.AutoMirrored.Filled.TrendingUp,
                         contentDescription = null,
                         modifier = Modifier.size(AssistChipDefaults.IconSize),
                     )
@@ -349,7 +349,7 @@ private fun greetingForCurrentTime(): String {
     // ExperimentalTime). The Instant returned interoperates with
     // kotlinx-datetime's `toLocalDateTime` extension.
     val hour = Clock.System.now()
-        .toLocalDateTime(TimeZone.currentSystemDefault())
+        .toLocalDateTime(TimeZoneContext.System.currentTimeZone())
         .hour
     return when (hour) {
         in 5..11 -> "Good morning"

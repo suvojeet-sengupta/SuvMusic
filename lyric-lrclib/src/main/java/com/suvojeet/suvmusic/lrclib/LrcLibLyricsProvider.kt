@@ -45,7 +45,7 @@ class LrcLibLyricsProvider @Inject constructor(
             val response = okHttpClient.newCall(request).execute()
             
             if (response.isSuccessful) {
-                val responseBody = response.body?.string()
+                val responseBody = response.body.string()
                 if (!responseBody.isNullOrBlank() && responseBody != "null") {
                     val json = JsonParser.parseString(responseBody).asJsonObject
                     
@@ -71,7 +71,7 @@ class LrcLibLyricsProvider @Inject constructor(
             
             val searchResponse = okHttpClient.newCall(searchRequest).execute()
             if (searchResponse.isSuccessful) {
-                val searchBody = searchResponse.body?.string()
+                val searchBody = searchResponse.body.string()
                 if (!searchBody.isNullOrBlank() && searchBody != "[]") {
                     val results = JsonParser.parseString(searchBody).asJsonArray
                     

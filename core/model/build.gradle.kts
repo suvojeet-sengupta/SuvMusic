@@ -8,7 +8,7 @@ plugins {
 }
 
 kotlin {
-    androidLibrary {
+    android {
         namespace = "com.suvojeet.suvmusic.core.model"
         compileSdk = 37
         minSdk = 26
@@ -30,7 +30,7 @@ kotlin {
         // is the one allowed addition — it gives us `Clock.System.now()` so
         // data classes can pick up timestamps in default parameters without
         // reaching for the JVM-only `System.currentTimeMillis()`.
-        val commonMain by getting {
+        getByName("commonMain") {
             dependencies {
                 implementation(libs.kotlinx.datetime)
             }
@@ -39,7 +39,7 @@ kotlin {
         // androidMain currently only holds the `Song.fromLocal(Uri, Uri)`
         // convenience factory, which still references android.net.Uri.
         // Everything else has migrated to commonMain.
-        val androidMain by getting {
+        getByName("androidMain") {
             // No deps for now.
         }
     }

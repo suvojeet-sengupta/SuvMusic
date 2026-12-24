@@ -29,7 +29,7 @@ import androidx.compose.material.icons.filled.Feedback
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
@@ -119,7 +119,7 @@ fun SupportScreen(
                         supportingContent = { Text("For Updates (@TechToli)") },
                         leadingContent = {
                             Icon(
-                                imageVector = Icons.Default.Send,
+                                imageVector = Icons.AutoMirrored.Filled.Send,
                                 contentDescription = null,
                                 tint = Color(0xFF0088CC),
                                 modifier = Modifier.size(24.dp),
@@ -140,7 +140,7 @@ fun SupportScreen(
                         supportingContent = { Text("For Support (@Tech_Toli)") },
                         leadingContent = {
                             Icon(
-                                imageVector = Icons.Default.Send,
+                                imageVector = Icons.AutoMirrored.Filled.Send,
                                 contentDescription = null,
                                 tint = Color(0xFF0088CC),
                                 modifier = Modifier.size(24.dp),
@@ -298,7 +298,7 @@ fun SupportScreen(
                 )
                 ThinDivider()
                 SupportListItem(
-                    icon = Icons.Default.Send,
+                    icon = Icons.AutoMirrored.Filled.Send,
                     title = "Join Telegram",
                     subtitle = "Channel and support group",
                     accentColor = primaryColor,
@@ -366,7 +366,7 @@ fun SupportScreen(
                 )
                 ThinDivider()
                 SupportListItem(
-                    icon = Icons.Default.Send,
+                    icon = Icons.AutoMirrored.Filled.Send,
                     title = "Telegram DM",
                     subtitle = "@suvojeet_sengupta",
                     accentColor = primaryColor,

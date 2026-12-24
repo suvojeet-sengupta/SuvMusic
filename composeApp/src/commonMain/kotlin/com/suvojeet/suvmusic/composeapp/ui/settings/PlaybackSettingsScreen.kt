@@ -23,10 +23,10 @@ import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.PhoneCallback
+import androidx.compose.material.icons.automirrored.filled.PhoneCallback
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Vibration
-import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -245,7 +245,7 @@ fun PlaybackSettingsScreen(
             SectionTitle("Volume")
             SettingsCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                 SwitchRow(
-                    icon = Icons.Default.VolumeUp,
+                    icon = Icons.AutoMirrored.Filled.VolumeUp,
                     title = "In-App Volume Slider",
                     subtitle = "Show volume slider overlay when adjusting volume",
                     checked = state.volumeSliderEnabled,
@@ -269,7 +269,7 @@ fun PlaybackSettingsScreen(
                 )
                 ThinDivider()
                 SwitchRow(
-                    icon = Icons.Default.PhoneCallback,
+                    icon = Icons.AutoMirrored.Filled.PhoneCallback,
                     title = "Auto-resume After Calls",
                     subtitle = "Automatically resume playback when a call ends",
                     checked = state.autoResumeAfterCall,
@@ -277,7 +277,7 @@ fun PlaybackSettingsScreen(
                 )
                 ThinDivider()
                 SwitchRow(
-                    icon = Icons.Default.VolumeUp,
+                    icon = Icons.AutoMirrored.Filled.VolumeUp,
                     title = "Volume Boost",
                     subtitle = "Boost volume beyond 100%. Use with caution.",
                     checked = state.volumeBoostEnabled,

@@ -7,7 +7,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lightbulb
-import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -26,7 +26,7 @@ internal fun AboutInformationSection(
     AboutCard(modifier = Modifier.padding(horizontal = 16.dp)) {
         InfoListItem(
             icon = Icons.Default.Language,
-            trailingIcon = Icons.Default.OpenInNew,
+            trailingIcon = Icons.AutoMirrored.Filled.OpenInNew,
             title = "Official Website",
             subtitle = "Visit the official SuvMusic website",
             onClick = { onOpenUri("https://suvojeet-sengupta.github.io/SuvMusic-Website/") },
@@ -34,7 +34,7 @@ internal fun AboutInformationSection(
         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = dividerColor)
         InfoListItem(
             icon = Icons.Default.Security,
-            trailingIcon = Icons.Default.OpenInNew,
+            trailingIcon = Icons.AutoMirrored.Filled.OpenInNew,
             title = "Privacy Policy",
             subtitle = "Review how SuvMusic handles your data",
             onClick = { onOpenUri("https://suvojeet-sengupta.github.io/SuvMusic-Website/suvmusic-privacy.html") },

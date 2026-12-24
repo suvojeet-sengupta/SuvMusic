@@ -85,27 +85,26 @@ class NewPipeDownloaderImpl(
 
             // Prevent OOM by limiting response size (e.g., 10MB limit for metadata)
             val body = response.body
-            val responseBodyString = if (body != null) {
-                val limit = 10 * 1024 * 1024L // 10MB
-                val contentLength = body.contentLength()
-                if (contentLength > limit) {
-                    android.util.Log.w("NewPipeDL", "body too large (${contentLength} > $limit), returning empty: $shortUrl")
-                    "" // Return empty for too large files (likely streams not metadata)
-                } else {
-                    try {
-                        // Peek or read conservatively
-                        val source = body.source()
-                        source.request(limit) // Request up to limit
-                        if (source.buffer.size > limit) {
-                            android.util.Log.w("NewPipeDL", "body exceeded limit during read, returning empty: $shortUrl")
-                            ""
-                        } else body.string()
-                    } catch (e: Exception) {
-                        android.util.Log.w("NewPipeDL", "body read threw ${e.javaClass.simpleName}: ${e.message}; $shortUrl")
+            // OkHttp 5 always gives a (possibly empty) body here.
+            val limit = 10 * 1024 * 1024L // 10MB
+            val contentLength = body.contentLength()
+            val responseBodyString = if (contentLength > limit) {
+                android.util.Log.w("NewPipeDL", "body too large (${contentLength} > $limit), returning empty: $shortUrl")
+                "" // Return empty for too large files (likely streams not metadata)
+            } else {
+                try {
+                    // Peek or read conservatively
+                    val source = body.source()
+                    source.request(limit) // Request up to limit
+                    if (source.buffer.size > limit) {
+                        android.util.Log.w("NewPipeDL", "body exceeded limit during read, returning empty: $shortUrl")
                         ""
-                    }
+                    } else body.string()
+                } catch (e: Exception) {
+                    android.util.Log.w("NewPipeDL", "body read threw ${e.javaClass.simpleName}: ${e.message}; $shortUrl")
+                    ""
                 }
-            } else ""
+            }
 
             val responseHeaders = mutableMapOf<String, MutableList<String>>()
             response.headers.forEach { (name, value) ->
