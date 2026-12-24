@@ -20,8 +20,8 @@ android {
         applicationId = "com.suvojeet.suvmusic"
         minSdk = 26
         targetSdk = 37
-        versionCode = 49
-        versionName = "2.7.0.0"
+        versionCode = 50
+        versionName = "3.0.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         

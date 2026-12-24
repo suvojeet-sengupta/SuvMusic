@@ -1,5 +1,32 @@
 # Changelog
 
+## [3.0.0.0] - 2026-12-25
+
+### Changed
+- **Two New Player Styles**: Orbit, with a round cover and the seek bar around its rim, and Frost, with frosted glass. Both play videos, switch between song and video, let you swipe the cover to skip with a short mix into the next song, and show a heart when you double-tap to like.
+- **YT Music Style**: The YT Music player style now looks and behaves much closer to YouTube Music.
+- **Video**: Songs find their music video more reliably, fullscreen controls are full size, and video mode no longer gets stuck on loading.
+- **Endless Autoplay**: When the queue runs out, similar songs keep playing, based on your YouTube Music taste or, when signed out, on what you play. Switch it in the queue.
+- **Playback**: Recovers from playback errors on its own much more often, and streamed songs no longer speed up and slow down slightly.
+- **Double-tap Seek**: Double-tap the left or right side of the player to skip back or forward, with an animation that shows how far.
+- **Artists**: Artist pages load without signing in and combine YouTube Music and HQ Audio. Songs with several artists open a picker to choose one.
+- **Song Info**: A redesigned song info page with a large cover, details from both YouTube Music and HQ Audio, credits and stats.
+- **Home**: A cleaner Home with a greeting, plain mood pills and recently played songs. Long-press any album, song or playlist to remove it.
+- **Search**: A modernized search screen. The YouTube Music tab no longer jumps back to HQ Audio.
+- **Queue**: The queue now has the same design as Related.
+- **Recap**: Recap was redesigned in a YouTube Music style, with fixed numbers.
+- **History**: Synced YouTube history shows real dates.
+- **Playlists**: Create playlists and add songs to them with or without a YouTube login. Playlist, album, library and import screens were polished, and importing no longer crashes.
+- **Set as Ringtone**: A more reliable ringtone flow with a new trimmer, and Create your own mix works again.
+- **Start Radio**: Start radio from any song is faster and more reliable.
+- **Equalizer and Volume**: A new equalizer screen and an improved in-app volume panel.
+- **Lyrics**: The lyrics screen now matches the rest of the app.
+- **New Look**: A refined SuvMusic logo, a new first-time welcome screen and a credits tree that names everyone the app builds on.
+- **Likes**: Liked songs stay in sync on your phone, and likes count more in suggestions when you are signed out.
+- **Support**: A new support sheet if you want to help keep SuvMusic going.
+- **Listen Together**: Hidden for now while its server is rebuilt.
+- **Under the Hood**: Built on the latest Android media libraries and Android 17 tools, with many small fixes.
+
 ## [2.7.0.0] - 2026-12-03
 
 ### Changed
