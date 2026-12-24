@@ -110,7 +110,15 @@ class SmartQueueManager @Inject constructor(
             val candidates = if (isRadioMode) {
                 recommendationEngine.getMoreForRadio(seedId, blockedIds, BATCH_SIZE)
             } else {
-                recommendationEngine.getUpNext(currentSong, queue, BATCH_SIZE)
+                // Autoplay follows the tail of the queue the way YouTube Music does, and
+                // each retry needs a different seed — re-asking with the same song only
+                // returned the same, already-queued results.
+                val seedSong = when (attempt) {
+                    1 -> queue.lastOrNull() ?: currentSong
+                    2 -> currentSong
+                    else -> queue.getOrNull((queue.size / 2).coerceAtLeast(0)) ?: currentSong
+                }
+                recommendationEngine.getUpNext(seedSong, queue, BATCH_SIZE)
             }
 
             val addedIds = allNewSongs.map { it.id }.toSet()

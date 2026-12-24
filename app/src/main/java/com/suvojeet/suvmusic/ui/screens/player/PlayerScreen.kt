@@ -400,20 +400,31 @@ fun PlayerScreen(
     val positionProvider = remember { { liveStateHolder.value.currentPosition } }
     val durationProvider = remember { { liveStateHolder.value.duration } }
 
+    val doubleTapSeekState = com.suvojeet.suvmusic.ui.screens.player.components.rememberDoubleTapSeekState()
+    val latestActions by androidx.compose.runtime.rememberUpdatedState(actions)
     val handleDoubleTapSeek: (Boolean) -> Unit = remember {
         { forward ->
             val currentPos = liveStateHolder.value.currentPosition
             val duration = liveStateHolder.value.duration
             val current = pendingSeekPosition ?: currentPos
             val seekAmount = doubleTapSeekSeconds.value.coerceAtLeast(1) * 1000L
-            val newPos = if (forward) (current + seekAmount).coerceAtMost(duration) else (current - seekAmount).coerceAtLeast(0)
-            pendingSeekPosition = newPos
-            seekDebounceJob?.cancel()
-            seekDebounceJob = coroutineScope.launch {
-                delay(400)
-                actions.onSeekTo(newPos)
-                delay(600)
-                pendingSeekPosition = null
+            // Duration is 0 while a stream is still resolving: clamp only when it's known,
+            // and stop just short of the end so a forward seek doesn't skip the song.
+            val maxPos = if (duration > 0) (duration - 1_000L).coerceAtLeast(0) else Long.MAX_VALUE
+            val newPos = if (forward) (current + seekAmount).coerceAtMost(maxPos).coerceAtLeast(current)
+                else (current - seekAmount).coerceAtLeast(0)
+            doubleTapSeekState.register(forward, newPos - current)
+            if (newPos != current) {
+                pendingSeekPosition = newPos
+                seekDebounceJob?.cancel()
+                // Short debounce: a run of taps lands as one seek, but a single
+                // double-tap still feels immediate.
+                seekDebounceJob = coroutineScope.launch {
+                    delay(250)
+                    latestActions.onSeekTo(newPos)
+                    delay(700)
+                    pendingSeekPosition = null
+                }
             }
         }
     }
@@ -471,6 +482,9 @@ fun PlayerScreen(
             }
 
             val playerMainContent: @Composable () -> Unit = {
+                androidx.compose.runtime.CompositionLocalProvider(
+                    com.suvojeet.suvmusic.ui.screens.player.components.LocalDoubleTapSeekState provides doubleTapSeekState
+                ) {
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     // Only use the side-by-side (artwork left / controls right) layout when the
                     // screen is actually landscape. A tablet held in portrait is wide enough to
@@ -634,6 +648,8 @@ fun PlayerScreen(
                             )
                         }
                     }
+                    com.suvojeet.suvmusic.ui.screens.player.components.DoubleTapSeekOverlay(doubleTapSeekState)
+                }
                 }
             }
 
@@ -814,7 +830,7 @@ fun AdaptiveSupportingContent(
                 currentSong = song, queue = playerState.queue, upNextSongs = upNextSongs, selectedQueueIndices = selectedQueueIndices,
                 onToggleSelection = { playerViewModel.toggleQueueSelection(it) }, onSelectAll = { playerViewModel.selectAllQueueItems() }, onClearSelection = { playerViewModel.clearQueueSelection() },
                 currentIndex = playerState.currentIndex, isPlaying = playerState.isPlaying, shuffleEnabled = playerState.shuffleEnabled, repeatMode = playerState.repeatMode,
-                isAutoplayEnabled = playerState.isAutoplayEnabled, isFavorite = playerState.isLiked, isRadioMode = state.isRadioMode, isLoadingMore = state.isLoadingMoreSongs,
+                isAutoplayEnabled = playerState.isAutoplayEnabled, autoplayUsesYouTube = rememberYouTubeLoggedIn(), isFavorite = playerState.isLiked, isRadioMode = state.isRadioMode, isLoadingMore = state.isLoadingMoreSongs,
                 selectedQueueMix = playerViewModel.queueMix.collectAsStateWithLifecycle().value,
                 loadingQueueMix = playerViewModel.loadingQueueMix.collectAsStateWithLifecycle().value,
                 onSelectQueueMix = playerViewModel::selectQueueMix,
@@ -858,7 +874,7 @@ fun AdaptiveSupportingContent(
                 currentSong = song, queue = playerState.queue, upNextSongs = upNextSongs, selectedQueueIndices = selectedQueueIndices,
                 onToggleSelection = { playerViewModel.toggleQueueSelection(it) }, onSelectAll = { playerViewModel.selectAllQueueItems() }, onClearSelection = { playerViewModel.clearQueueSelection() },
                 currentIndex = playerState.currentIndex, isPlaying = playerState.isPlaying, shuffleEnabled = playerState.shuffleEnabled, repeatMode = playerState.repeatMode,
-                isAutoplayEnabled = playerState.isAutoplayEnabled, isFavorite = playerState.isLiked, isRadioMode = state.isRadioMode, isLoadingMore = state.isLoadingMoreSongs,
+                isAutoplayEnabled = playerState.isAutoplayEnabled, autoplayUsesYouTube = rememberYouTubeLoggedIn(), isFavorite = playerState.isLiked, isRadioMode = state.isRadioMode, isLoadingMore = state.isLoadingMoreSongs,
                 selectedQueueMix = playerViewModel.queueMix.collectAsStateWithLifecycle().value,
                 loadingQueueMix = playerViewModel.loadingQueueMix.collectAsStateWithLifecycle().value,
                 onSelectQueueMix = playerViewModel::selectQueueMix,
@@ -935,7 +951,7 @@ fun BoxScope.OverlaysContent(
                     currentSong = song, queue = playerState.queue, upNextSongs = upNextSongs, selectedQueueIndices = selectedQueueIndices,
                     onToggleSelection = { playerViewModel.toggleQueueSelection(it) }, onSelectAll = { playerViewModel.selectAllQueueItems() }, onClearSelection = { playerViewModel.clearQueueSelection() },
                     currentIndex = playerState.currentIndex, isPlaying = playerState.isPlaying, shuffleEnabled = playerState.shuffleEnabled, repeatMode = playerState.repeatMode,
-                    isAutoplayEnabled = playerState.isAutoplayEnabled, isFavorite = playerState.isLiked, isRadioMode = state.isRadioMode, isLoadingMore = state.isLoadingMoreSongs,
+                    isAutoplayEnabled = playerState.isAutoplayEnabled, autoplayUsesYouTube = rememberYouTubeLoggedIn(), isFavorite = playerState.isLiked, isRadioMode = state.isRadioMode, isLoadingMore = state.isLoadingMoreSongs,
                 selectedQueueMix = playerViewModel.queueMix.collectAsStateWithLifecycle().value,
                 loadingQueueMix = playerViewModel.loadingQueueMix.collectAsStateWithLifecycle().value,
                 onSelectQueueMix = playerViewModel::selectQueueMix,
@@ -1097,4 +1113,12 @@ private fun codecInfoLabel(codec: String?, bitrateKbps: Int?): String? {
         else -> codec.uppercase()
     }
     return if (bitrateKbps != null && bitrateKbps > 0) "$name · $bitrateKbps kbps" else name
+}
+
+/** Whether YouTube Music is signed in, so autoplay can say whose picks it plays. */
+@Composable
+private fun rememberYouTubeLoggedIn(): Boolean {
+    val sessionManager: SessionManager = org.koin.compose.koinInject()
+    return sessionManager.isLoggedInFlow
+        .collectAsStateWithLifecycle(initialValue = remember { sessionManager.isLoggedIn() }).value
 }

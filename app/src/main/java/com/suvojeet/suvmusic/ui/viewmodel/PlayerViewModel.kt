@@ -713,7 +713,15 @@ class PlayerViewModel @Inject constructor(
     }
     
     fun toggleAutoplay() {
-        musicPlayer.toggleAutoplay()
+        val enable = !playerState.value.isAutoplayEnabled
+        // Autoplay only extends the queue while "Keep Playing" is on; switching autoplay
+        // on with it off used to do nothing at all.
+        if (enable && !automixEnabled) {
+            automixEnabled = true
+            viewModelScope.launch { sessionManager.setAutomix(true) }
+        }
+        // The queue-position observer sees the flag change and refills if we're near the end.
+        musicPlayer.setAutoplayEnabled(enable)
     }
 
     /**

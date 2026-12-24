@@ -1,28 +1,60 @@
 package com.suvojeet.suvmusic.ui.components.player
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import coil3.compose.AsyncImage
 import com.suvojeet.suvmusic.core.model.ArtistCreditInfo
 import com.suvojeet.suvmusic.ui.components.DominantColors
+import com.suvojeet.suvmusic.ui.components.SharpArtwork
 
+/**
+ * Picker shown when a song credits more than one artist. Same bottom-sheet language as
+ * the song menu: handle, header, hairline, then rows with a round photo, the artist's
+ * roles on this song and a chevron.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MultipleArtistsDialog(
     artists: List<ArtistCreditInfo>,
@@ -30,124 +62,182 @@ fun MultipleArtistsDialog(
     onDismiss: () -> Unit,
     dominantColors: DominantColors
 ) {
-    Dialog(
+    // One row per artist: "Music" and "Lyricist" for one person become "Music · Lyricist".
+    val rows = remember(artists) { mergeByArtist(artists) }
+
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
+        contentWindowInsets = { WindowInsets(0) }
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth(0.9f)
-                .wrapContentHeight()
-                .padding(vertical = 24.dp),
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 6.dp
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(bottom = 12.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .padding(24.dp)
-                    .fillMaxWidth()
-            ) {
+            Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
                 Text(
-                    text = "Artists",
-                    style = MaterialTheme.typography.headlineSmall,
+                    "Artists",
+                    style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                
-                Spacer(modifier = Modifier.height(16.dp))
-                
-                LazyColumn(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(artists) { artist ->
-                        ArtistItem(
-                            artist = artist,
+                Text(
+                    if (rows.isEmpty()) "Finding who's on this song…"
+                    else "${rows.size} on this song",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 480.dp),
+                contentPadding = PaddingValues(vertical = 6.dp)
+            ) {
+                if (rows.isEmpty()) {
+                    items(3) { ArtistRowSkeleton() }
+                } else {
+                    items(rows, key = { it.key }) { row ->
+                        ArtistRow(
+                            row = row,
+                            accent = dominantColors.accent,
                             onClick = {
-                                artist.artistId?.let { 
+                                row.artistId?.let {
                                     onArtistClick(it)
                                     onDismiss()
                                 }
-                            },
-                            dominantColors = dominantColors
+                            }
                         )
                     }
-                }
-                
-                Spacer(modifier = Modifier.height(24.dp))
-                
-                TextButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.align(Alignment.End)
-                ) {
-                    Text("Close", color = dominantColors.accent)
                 }
             }
         }
     }
 }
 
+private data class ArtistRowData(
+    val key: String,
+    val name: String,
+    val roles: String,
+    val thumbnailUrl: String?,
+    val artistId: String?
+)
+
+private fun mergeByArtist(artists: List<ArtistCreditInfo>): List<ArtistRowData> =
+    artists
+        .filter { it.name.isNotBlank() }
+        .groupBy { it.artistId?.takeIf { id -> id.isNotBlank() } ?: it.name.trim().lowercase() }
+        .map { (key, credits) ->
+            val first = credits.first()
+            ArtistRowData(
+                key = key,
+                name = first.name.trim(),
+                roles = credits.map { it.role.trim() }
+                    .filter { it.isNotBlank() }
+                    .distinct()
+                    .joinToString(" · ")
+                    .ifEmpty { "Artist" },
+                thumbnailUrl = credits.firstNotNullOfOrNull { it.thumbnailUrl?.takeIf { url -> url.isNotBlank() } },
+                artistId = credits.firstNotNullOfOrNull { it.artistId?.takeIf { id -> id.isNotBlank() } }
+            )
+        }
+
 @Composable
-private fun ArtistItem(
-    artist: ArtistCreditInfo,
-    onClick: () -> Unit,
-    dominantColors: DominantColors
-) {
+private fun ArtistRow(row: ArtistRowData, accent: Color, onClick: () -> Unit) {
+    val enabled = row.artistId != null
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(enabled = artist.artistId != null, onClick = onClick)
-            .padding(8.dp),
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 24.dp, vertical = 10.dp)
+            .alpha(if (enabled) 1f else 0.55f),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Circular Avatar
         Box(
-            modifier = Modifier
-                .size(56.dp)
+            Modifier
+                .size(52.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                .background(accent.copy(alpha = 0.16f)),
             contentAlignment = Alignment.Center
         ) {
-            if (artist.thumbnailUrl != null) {
-                AsyncImage(
-                    model = artist.thumbnailUrl,
-                    contentDescription = artist.name,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
+            if (row.thumbnailUrl != null) {
+                SharpArtwork(
+                    row.thumbnailUrl,
+                    Modifier
+                        .size(52.dp)
+                        .clip(CircleShape),
+                    large = false
                 )
             } else {
-                val initials = artist.name.split(" ")
-                    .filter { it.isNotBlank() }
-                    .take(2)
-                    .map { it.first().uppercaseChar() }
-                    .joinToString("")
-                
                 Text(
-                    text = initials.ifEmpty { "?" },
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    initials(row.name),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = accent
                 )
             }
         }
-        
-        Spacer(modifier = Modifier.width(16.dp))
-        
-        Column {
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
             Text(
-                text = artist.name,
+                row.name,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = if (artist.artistId != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = artist.role,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                if (enabled) row.roles else "${row.roles} · no artist page",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (enabled) {
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
 }
+
+@Composable
+private fun ArtistRowSkeleton() {
+    val pulse by rememberInfiniteTransition(label = "artistSkeleton").animateFloat(
+        initialValue = 0.35f,
+        targetValue = 0.7f,
+        animationSpec = infiniteRepeatable(tween(800), RepeatMode.Reverse),
+        label = "pulse"
+    )
+    val fill = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 10.dp)
+            .alpha(pulse),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Box(Modifier.size(52.dp).clip(CircleShape).background(fill))
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.width(140.dp).height(14.dp).clip(RoundedCornerShape(4.dp)).background(fill))
+            Box(Modifier.width(80.dp).height(12.dp).clip(RoundedCornerShape(4.dp)).background(fill))
+        }
+    }
+}
+
+private fun initials(name: String): String =
+    name.split(" ").filter { it.isNotBlank() }.take(2)
+        .joinToString("") { it.first().uppercaseChar().toString() }
+        .ifEmpty { "?" }

@@ -217,6 +217,7 @@ fun AlbumArtwork(
     val currentOnDoubleTapRight by rememberUpdatedState(onDoubleTapRight)
     val currentOnLike by rememberUpdatedState(onDoubleTapLike)
     val currentSeekSides by rememberUpdatedState(seekOnDoubleTapSides)
+    val seekRun = LocalDoubleTapSeekState.current
     val likeBurst = rememberLikeBurstState()
 
     BoxWithConstraints(
@@ -238,6 +239,14 @@ fun AlbumArtwork(
                 )
                 .pointerInput(Unit) {
                     detectTapGestures(
+                        // After a double-tap seek, single taps on the same side keep
+                        // seeking (YouTube behaviour) until the run times out.
+                        onTap = { offset ->
+                            val forward = offset.x >= size.width / 2
+                            if (currentSeekSides && seekRun?.isRunActive(forward) == true) {
+                                if (forward) currentOnDoubleTapRight() else currentOnDoubleTapLeft()
+                            }
+                        },
                         onDoubleTap = { offset ->
                             val like = currentOnLike
                             val third = size.width / 3f

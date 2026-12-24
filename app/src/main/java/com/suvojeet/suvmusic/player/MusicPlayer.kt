@@ -436,6 +436,12 @@ class MusicPlayer @Inject constructor(
         scope.launch {
             sessionManager.automixEnabledFlow.collect { automixEnabled = it }
         }
+        // Autoplay is remembered across launches (it used to reset to off every start).
+        scope.launch {
+            sessionManager.autoplayEnabledFlow.collect { enabled ->
+                _playerState.update { it.copy(isAutoplayEnabled = enabled) }
+            }
+        }
         scope.launch {
             sessionManager.smartMixEnabledFlow.collect { smartMixEnabled = it }
         }
@@ -3508,7 +3514,12 @@ class MusicPlayer @Inject constructor(
     fun getPlayer(): Player? = mediaController
     
     fun toggleAutoplay() {
-        _playerState.update { it.copy(isAutoplayEnabled = !it.isAutoplayEnabled) }
+        setAutoplayEnabled(!_playerState.value.isAutoplayEnabled)
+    }
+
+    fun setAutoplayEnabled(enabled: Boolean) {
+        _playerState.update { it.copy(isAutoplayEnabled = enabled) }
+        scope.launch { sessionManager.setAutoplayEnabled(enabled) }
     }
     
     fun updateRadioMode(isRadioMode: Boolean) {

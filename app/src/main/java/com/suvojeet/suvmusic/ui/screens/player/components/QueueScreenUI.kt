@@ -76,6 +76,8 @@ fun ModernQueueView(
     repeatMode: RepeatMode,
     isAutoplayEnabled: Boolean,
     isFavorite: Boolean,
+    /** Logged in to YouTube Music: autoplay follows its picks for this account. */
+    autoplayUsesYouTube: Boolean = false,
     isRadioMode: Boolean = false,
     isLoadingMore: Boolean = false,
     selectedQueueMix: QueueMix = QueueMix.ALL,
@@ -446,6 +448,23 @@ fun ModernQueueView(
                     }
                 }
 
+                if (!isSelectionMode && !isRadioMode) {
+                    item(key = "autoplay_switch", contentType = "autoplay_switch") {
+                        AutoplayRow(
+                            enabled = isAutoplayEnabled,
+                            loading = isLoadingMore,
+                            usesYouTube = autoplayUsesYouTube,
+                            accent = dominantColors.accent,
+                            contentColor = contentColor,
+                            secondaryColor = secondaryContentColor,
+                            onToggle = {
+                                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                onToggleAutoplay()
+                            }
+                        )
+                    }
+                }
+
                 if (isLoadingMore) {
                     item {
                         Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
@@ -455,6 +474,71 @@ fun ModernQueueView(
                 }
             }
         }
+    }
+}
+
+/**
+ * YouTube Music's end-of-queue Autoplay switch: says where the songs come from, and
+ * flips without leaving the queue.
+ */
+@Composable
+private fun AutoplayRow(
+    enabled: Boolean,
+    loading: Boolean,
+    usesYouTube: Boolean,
+    accent: Color,
+    contentColor: Color,
+    secondaryColor: Color,
+    onToggle: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(contentColor.copy(alpha = 0.07f))
+            .clickable(onClick = onToggle)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            Icons.Default.AllInclusive,
+            contentDescription = null,
+            tint = if (enabled) accent else secondaryColor,
+            modifier = Modifier.size(26.dp)
+        )
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                "Autoplay",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = contentColor
+            )
+            Text(
+                when {
+                    !enabled -> "Playback stops when the queue ends"
+                    loading -> "Finding more songs…"
+                    usesYouTube -> "Similar songs from YouTube Music, tuned to your account"
+                    else -> "SuvMusic picks based on what you listen to"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = secondaryColor,
+                maxLines = 2
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Switch(
+            checked = enabled,
+            onCheckedChange = { onToggle() },
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = accent,
+                uncheckedThumbColor = contentColor.copy(alpha = 0.6f),
+                uncheckedTrackColor = contentColor.copy(alpha = 0.12f),
+                uncheckedBorderColor = contentColor.copy(alpha = 0.3f)
+            )
+        )
     }
 }
 

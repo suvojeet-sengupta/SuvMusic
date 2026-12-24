@@ -1,117 +1,72 @@
 package com.suvojeet.suvmusic.ui.components
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.VerticalDivider
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.suvojeet.suvmusic.ui.components.DominantColors
-import com.suvojeet.suvmusic.ui.components.BetaBadge
 import kotlin.math.abs
-
-@Composable
-private fun ControlKnob(
-    label: String,
-    value: Float,
-    onValueChange: (Float) -> Unit,
-    modifier: Modifier = Modifier,
-    dominantColor: Color,
-    enabled: Boolean = true,
-    contentColor: Color = MaterialTheme.colorScheme.onSurface
-) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(contentColor.copy(alpha = 0.08f))
-            .padding(12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = if (enabled) contentColor else contentColor.copy(alpha = 0.5f),
-            fontWeight = FontWeight.Bold
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Slider(
-            value = value,
-            onValueChange = onValueChange,
-            valueRange = 0f..1f,
-            enabled = enabled,
-            colors = SliderDefaults.colors(
-                thumbColor = dominantColor,
-                activeTrackColor = dominantColor,
-                inactiveTrackColor = contentColor.copy(alpha = 0.2f)
-            )
-        )
-        Text(
-            text = "${(value * 100).toInt()}%",
-            style = MaterialTheme.typography.labelSmall,
-            color = if (enabled) contentColor else contentColor.copy(alpha = 0.5f),
-            fontWeight = FontWeight.ExtraBold
-        )
-    }
-}
+import kotlin.math.roundToInt
 
 val EqPresets = mapOf(
     "Flat" to floatArrayOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f),
@@ -124,6 +79,11 @@ val EqPresets = mapOf(
     "Vocal" to floatArrayOf(-2f, -1f, 0f, 2f, 4f, 4f, 2f, 0f, -1f, -2f),
     "Electronic" to floatArrayOf(5f, 4f, 1f, 0f, -2f, 2f, 1f, 3f, 4f, 5f)
 )
+
+private val BandLabels = listOf("31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k")
+
+private const val BAND_RANGE = 12f
+private const val PREAMP_RANGE = 15f
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -147,609 +107,457 @@ fun EqualizerSheet(
     dominantColors: DominantColors? = null,
     isDarkTheme: Boolean = androidx.compose.foundation.isSystemInDarkTheme()
 ) {
+    if (!isVisible) return
+
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val haptic = LocalHapticFeedback.current
 
-    // Determine colors
-    val finalBackgroundColor = if (isDarkTheme) {
-        dominantColors?.secondary ?: MaterialTheme.colorScheme.surface
-    } else {
-        MaterialTheme.colorScheme.surface
+    val background = if (isDarkTheme) dominantColors?.secondary ?: MaterialTheme.colorScheme.surface
+        else MaterialTheme.colorScheme.surface
+    val ink = if (isDarkTheme) dominantColors?.onBackground ?: Color.White else Color.Black
+    val accent = dominantColors?.accent ?: dominantColor
+
+    var isEnabled by remember(initialEnabled) { mutableStateOf(initialEnabled) }
+    var bands by remember(initialBands) { mutableStateOf(initialBands.copyOf()) }
+    var preamp by remember { mutableFloatStateOf(initialPreamp) }
+    var bassBoost by remember { mutableFloatStateOf(initialBassBoost) }
+    var virtualizer by remember { mutableFloatStateOf(initialVirtualizer) }
+    LaunchedEffect(initialPreamp) { preamp = initialPreamp }
+    LaunchedEffect(initialBassBoost) { bassBoost = initialBassBoost }
+    LaunchedEffect(initialVirtualizer) { virtualizer = initialVirtualizer }
+
+    // The selected preset is derived from the bands, so it can never disagree with them.
+    val selectedPreset = remember(bands) {
+        EqPresets.entries.firstOrNull { (_, preset) ->
+            preset.size == bands.size && preset.zip(bands).all { (a, b) -> abs(a - b) < 0.01f }
+        }?.key ?: "Custom"
     }
-    val finalContentColor = if (isDarkTheme) {
-        dominantColors?.onBackground ?: Color.White
-    } else {
-        Color.Black
+
+    fun setBand(index: Int, value: Float) {
+        val snapped = if (abs(value) < 0.5f) 0f else value
+        if (snapped == bands[index]) return
+        bands = bands.copyOf().also { it[index] = snapped }
+        onBandChange(index, snapped)
     }
-    val finalAccentColor = dominantColors?.accent ?: dominantColor
-    if (isVisible) {
-        // State management
-        var isEnabled by remember(initialEnabled) { mutableStateOf(initialEnabled) }
-        
-        // Find if current bands match any preset
-        val initialPreset = remember(initialBands) {
-            EqPresets.entries.find { entry ->
-                entry.value.size == initialBands.size && 
-                entry.value.zip(initialBands).all { (a, b) -> abs(a - b) < 0.01f }
-            }?.key ?: "Custom"
-        }
-        var selectedPreset by remember(initialPreset) { mutableStateOf(initialPreset) }
-        
-        // Local bands to sync with UI
-        var localBands by remember(initialBands) { 
-            mutableStateOf(initialBands.copyOf())
-        }
-        
-        var preampValue by remember { mutableFloatStateOf(initialPreamp) }
-        androidx.compose.runtime.LaunchedEffect(initialPreamp) {
-            preampValue = initialPreamp
-        }
-        
-        var bassBoostValue by remember { mutableFloatStateOf(initialBassBoost) }
-        androidx.compose.runtime.LaunchedEffect(initialBassBoost) {
-            bassBoostValue = initialBassBoost
-        }
-        
-        var virtualizerValue by remember { mutableFloatStateOf(initialVirtualizer) }
-        androidx.compose.runtime.LaunchedEffect(initialVirtualizer) {
-            virtualizerValue = initialVirtualizer
-        }
 
-        val frequencies = remember { 
-            listOf("31Hz", "62Hz", "125Hz", "250Hz", "500Hz", "1kHz", "2kHz", "4kHz", "8kHz", "16kHz")
-        }
-
-        // Pre-calculate all MaterialTheme properties to avoid @Composable invocation issues in sub-scopes
-        val colorScheme = MaterialTheme.colorScheme
-        val typography = MaterialTheme.typography
-        
-        val onSurfaceVariantColor = colorScheme.onSurfaceVariant
-        val surfaceVariantColor = colorScheme.surfaceVariant
-        val outlineColor = colorScheme.outline
-        
-        val titleLargeStyle = typography.titleLarge
-        val labelSmallStyle = typography.labelSmall
-        val labelLargeStyle = typography.labelLarge
-        
-        val resetEnabledColor = finalAccentColor
-        val resetDisabledColor = finalContentColor.copy(alpha = 0.38f)
-        
-        val switchColors = SwitchDefaults.colors(
-            checkedThumbColor = Color.White,
-            checkedTrackColor = finalAccentColor,
-            uncheckedThumbColor = outlineColor,
-            uncheckedTrackColor = surfaceVariantColor
-        )
-        
-        val curveBgColor = finalContentColor.copy(alpha = 0.08f)
-        val centerLineColor = finalContentColor.copy(alpha = 0.2f)
-        
-        val dbMarkingColor = finalContentColor.copy(alpha = 0.5f)
-        val dividerColor = finalContentColor.copy(alpha = 0.1f)
-        
-        val sliderColors = SliderDefaults.colors(
-            thumbColor = finalAccentColor,
-            activeTrackColor = finalAccentColor,
-            inactiveTrackColor = finalContentColor.copy(alpha = 0.2f),
-            disabledThumbColor = finalContentColor.copy(alpha = 0.38f),
-            disabledActiveTrackColor = finalContentColor.copy(alpha = 0.12f),
-            disabledInactiveTrackColor = finalContentColor.copy(alpha = 0.12f)
-        )
-
-        ModalBottomSheet(
-            onDismissRequest = onDismiss,
-            sheetState = sheetState,
-            containerColor = finalBackgroundColor,
-            contentColor = finalContentColor,
-            dragHandle = { BottomSheetDefaults.DragHandle() },
-            contentWindowInsets = { androidx.compose.foundation.layout.WindowInsets(0) }
-        ) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = background,
+        contentColor = ink,
+        dragHandle = { BottomSheetDefaults.DragHandle(color = ink.copy(alpha = 0.3f)) },
+        contentWindowInsets = { WindowInsets(0) }
+    ) {
         Column(
-            modifier = Modifier
+            Modifier
                 .fillMaxWidth()
-                .padding(bottom = 32.dp)
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(bottom = 20.dp)
         ) {
-            // Header Section
+            // Header: title and the master switch, nothing else competing with it.
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = "Equalizer",
-                        style = titleLargeStyle,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = finalContentColor
-                    )
-                    Text(
-                        text = "10-Band Parametric",
-                        style = labelSmallStyle,
-                        color = finalContentColor.copy(alpha = 0.6f)
-                    )
-                }
-                
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    androidx.compose.material3.TextButton(
-                        onClick = {
-                            onReset()
-                            onPreampChange(0f)
-                            onBassBoostChange(0f)
-                            onVirtualizerChange(0f)
-                            preampValue = 0f
-                            bassBoostValue = 0f
-                            virtualizerValue = 0f
-                            selectedPreset = "Flat"
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        },
-                        enabled = isEnabled
-                    ) {
-                        Text(
-                            text = "Reset",
-                            style = labelLargeStyle,
-                            color = if (isEnabled) resetEnabledColor else resetDisabledColor
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.width(8.dp))
-
-                    Box(contentAlignment = Alignment.TopEnd) {
-                        androidx.compose.material3.IconButton(
-                            onClick = {
-                                onDismiss()
-                                onAIEqualizerClick()
-                            },
-                            enabled = isEnabled
-                        ) {
-                            androidx.compose.material3.Icon(
-                                imageVector = Icons.Default.Tune,
-                                contentDescription = "Sound Tuner",
-                                tint = if (isEnabled) finalAccentColor else finalContentColor.copy(alpha = 0.38f)
-                            )
-                        }
-                        if (isEnabled) {
-                            BetaBadge(
-                                modifier = Modifier
-                                    .padding(top = 2.dp, end = 2.dp)
-                                    .graphicsLayer { 
-                                        scaleX = 0.65f
-                                        scaleY = 0.65f
-                                        transformOrigin = TransformOrigin.Center
-                                    },
-                                containerColor = finalAccentColor,
-                                contentColor = Color.White
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.width(12.dp))
-                    
-                    // Master Switch with Label for visibility
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(if (isEnabled) finalAccentColor.copy(alpha = 0.1f) else Color.Transparent)
-                            .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
-                            .clickable {
-                                isEnabled = !isEnabled
-                                onEnabledChange(isEnabled)
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            }
-                    ) {
-                        Text(
-                            text = if (isEnabled) "ON" else "OFF",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Black,
-                            color = if (isEnabled) finalAccentColor else finalContentColor.copy(alpha = 0.4f)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Switch(
-                            checked = isEnabled,
-                            onCheckedChange = { 
-                                isEnabled = it
-                                onEnabledChange(it)
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            },
-                            colors = switchColors,
-                            modifier = Modifier.scale(0.85f)
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Visual EQ Curve Preview
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(100.dp)
-                    .padding(horizontal = 24.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(curveBgColor)
-            ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val width = size.width
-                    val height = size.height
-                    val centerY = height / 2
-                    val step = width / (localBands.size - 1)
-                    
-                    val path = Path()
-                    val fillPath = Path()
-                    
-                    localBands.forEachIndexed { index, gain ->
-                        // Map gain (-12 to 12) to Y coordinate
-                        val y = centerY - (gain / 12f) * (height / 2.2f)
-                        val x = index * step
-                        
-                        if (index == 0) {
-                            path.moveTo(x, y)
-                            fillPath.moveTo(x, height)
-                            fillPath.lineTo(x, y)
-                        } else {
-                            // Smooth Cubic Bézier
-                            val prevX = (index - 1) * step
-                            val prevY = centerY - (localBands[index - 1] / 12f) * (height / 2.2f)
-                            
-                            val cp1x = prevX + (x - prevX) / 2
-                            val cp2x = prevX + (x - prevX) / 2
-                            
-                            path.cubicTo(cp1x, prevY, cp2x, y, x, y)
-                            fillPath.cubicTo(cp1x, prevY, cp2x, y, x, y)
-                        }
-                        
-                        if (index == localBands.size - 1) {
-                            fillPath.lineTo(x, height)
-                            fillPath.close()
-                        }
-                    }
-                    
-                    // Draw fill gradient
-                    drawPath(
-                        path = fillPath,
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                finalAccentColor.copy(alpha = 0.5f),
-                                finalAccentColor.copy(alpha = 0.1f),
-                                Color.Transparent
-                            )
-                        )
-                    )
-                    
-                    // Draw main curve
-                    drawPath(
-                        path = path,
-                        color = if (isEnabled) finalAccentColor else finalContentColor.copy(alpha = 0.3f),
-                        style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round),
-                        alpha = if (isEnabled) 1f else 0.5f
-                    )
-                    
-                    // Draw center line (0dB)
-                    drawLine(
-                        color = centerLineColor,
-                        start = androidx.compose.ui.geometry.Offset(0f, centerY),
-                        end = androidx.compose.ui.geometry.Offset(width, centerY),
-                        strokeWidth = 1.dp.toPx()
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // Preamp, Bass Boost, Virtualizer
-            Row(
-                modifier = Modifier
+                Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                // Bass Boost
-                ControlKnob(
-                    label = "Bass Boost",
-                    value = bassBoostValue,
-                    onValueChange = { newValue ->
-                        bassBoostValue = newValue
-                        onBassBoostChange(newValue)
+                Column(Modifier.weight(1f)) {
+                    Text("Equalizer", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = ink)
+                    Text(
+                        if (isEnabled) "$selectedPreset · preamp ${formatDb(preamp)}" else "Off",
+                        fontSize = 13.sp,
+                        color = ink.copy(alpha = 0.6f)
+                    )
+                }
+                Switch(
+                    checked = isEnabled,
+                    onCheckedChange = {
+                        isEnabled = it
+                        onEnabledChange(it)
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     },
-                    modifier = Modifier.weight(1f),
-                    dominantColor = finalAccentColor,
-                    enabled = isEnabled,
-                    contentColor = finalContentColor
-                )
-
-                // Virtualizer
-                ControlKnob(
-                    label = "Virtualizer",
-                    value = virtualizerValue,
-                    onValueChange = { newValue ->
-                        virtualizerValue = newValue
-                        onVirtualizerChange(newValue)
-                    },
-                    modifier = Modifier.weight(1f),
-                    dominantColor = finalAccentColor,
-                    enabled = isEnabled,
-                    contentColor = finalContentColor
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = accent,
+                        uncheckedThumbColor = ink.copy(alpha = 0.6f),
+                        uncheckedTrackColor = ink.copy(alpha = 0.12f),
+                        uncheckedBorderColor = ink.copy(alpha = 0.3f)
+                    )
                 )
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(Modifier.height(16.dp))
 
-            // Presets Horizontal List
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                item {
-                    PresetChip(
-                        name = "Custom",
-                        isSelected = selectedPreset == "Custom",
-                        onClick = { selectedPreset = "Custom" },
-                        dominantColor = finalAccentColor,
-                        contentColorOnBackground = finalContentColor
-                    )
-                }
-                items(EqPresets.keys.toList()) { presetName ->
-                    PresetChip(
-                        name = presetName,
-                        isSelected = selectedPreset == presetName,
-                        onClick = {
-                            selectedPreset = presetName
-                            val presetBands = EqPresets[presetName] ?: return@PresetChip
-                            localBands = presetBands.copyOf()
-                            onBandsChange(presetBands)
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        },
-                        dominantColor = finalAccentColor,
-                        enabled = isEnabled,
-                        contentColorOnBackground = finalContentColor
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(32.dp))
-
-            // Slider Section with dB markings
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(280.dp)
-                    .padding(horizontal = 8.dp)
-            ) {
-                // Background dB markings
-                Column(
+            Column(Modifier.alpha(if (isEnabled) 1f else 0.45f)) {
+                EqCurve(
+                    bands = bands,
+                    accent = accent,
+                    ink = ink,
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(bottom = 40.dp, top = 20.dp),
-                    verticalArrangement = Arrangement.SpaceBetween
+                        .fillMaxWidth()
+                        .height(84.dp)
+                        .padding(horizontal = 24.dp)
+                )
+
+                Spacer(Modifier.height(16.dp))
+
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    val dbLabels = listOf("+12", "+6", "0", "-6", "-12")
-                    for (db in dbLabels) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = db,
-                                style = labelSmallStyle,
-                                color = dbMarkingColor,
-                                modifier = Modifier.width(28.dp),
-                                fontSize = 9.sp
-                            )
-                            HorizontalDivider(
-                                color = dividerColor,
-                                modifier = Modifier.weight(1f)
-                            )
+                    if (selectedPreset == "Custom") {
+                        item { PresetChip("Custom", selected = true, accent = accent, ink = ink, enabled = isEnabled) {} }
+                    }
+                    items(EqPresets.keys.toList()) { name ->
+                        PresetChip(name, selected = name == selectedPreset, accent = accent, ink = ink, enabled = isEnabled) {
+                            val preset = EqPresets[name] ?: return@PresetChip
+                            bands = preset.copyOf()
+                            onBandsChange(preset)
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         }
                     }
                 }
 
-                // Vertical Sliders
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Spacer(modifier = Modifier.width(20.dp)) // Offset for labels
-                    
-                    // Preamp Slider
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .width(44.dp)
-                            .fillMaxHeight()
-                    ) {
-                        var sliderValue by remember { mutableFloatStateOf(preampValue) }
-                        androidx.compose.runtime.LaunchedEffect(preampValue) {
-                            sliderValue = preampValue
-                        }
+                Spacer(Modifier.height(20.dp))
 
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .weight(1f)
-                                .width(44.dp)
-                        ) {
-                            Slider(
-                                value = sliderValue,
-                                onValueChange = { 
-                                    sliderValue = it
-                                    preampValue = it
-                                    onPreampChange(it)
-                                },
-                                valueRange = -15f..15f,
-                                enabled = isEnabled,
-                                colors = sliderColors,
-                                modifier = Modifier
-                                    .graphicsLayer {
-                                        rotationZ = 270f
-                                        transformOrigin = TransformOrigin(0.5f, 0.5f)
-                                    }
-                                    .layout { measurable, constraints ->
-                                        val placeable = measurable.measure(
-                                            Constraints(
-                                                minWidth = constraints.minHeight,
-                                                maxWidth = constraints.maxHeight,
-                                                minHeight = constraints.minWidth,
-                                                maxHeight = constraints.maxWidth
-                                            )
-                                        )
-                                        layout(placeable.height, placeable.width) {
-                                            placeable.place(-placeable.width / 2 + placeable.height / 2, -placeable.height / 2 + placeable.width / 2)
-                                        }
-                                    }
-                                    .width(200.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "Preamp",
-                            style = labelSmallStyle,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isEnabled) finalContentColor else finalContentColor.copy(alpha = 0.4f)
+                // Preamp + 10 bands, all on screen at once.
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(250.dp)
+                        .padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    EqFader(
+                        value = preamp,
+                        range = PREAMP_RANGE,
+                        label = "Pre",
+                        accent = ink.copy(alpha = 0.85f),
+                        ink = ink,
+                        enabled = isEnabled,
+                        onValueChange = {
+                            preamp = if (abs(it) < 0.5f) 0f else it
+                            onPreampChange(preamp)
+                        },
+                        onReset = { preamp = 0f; onPreampChange(0f) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    Box(
+                        Modifier
+                            .padding(vertical = 28.dp)
+                            .width(1.dp)
+                            .fillMaxHeight()
+                            .background(ink.copy(alpha = 0.12f))
+                    )
+                    bands.forEachIndexed { index, gain ->
+                        EqFader(
+                            value = gain,
+                            range = BAND_RANGE,
+                            label = BandLabels.getOrElse(index) { "" },
+                            accent = accent,
+                            ink = ink,
+                            enabled = isEnabled,
+                            onValueChange = { setBand(index, it) },
+                            onReset = { setBand(index, 0f) },
+                            modifier = Modifier.weight(1f)
                         )
                     }
+                }
+                Text(
+                    "Drag a band · double-tap to reset it · Hz",
+                    fontSize = 11.sp,
+                    color = ink.copy(alpha = 0.45f),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp)
+                )
 
-                    VerticalDivider(
-                        modifier = Modifier.height(200.dp).padding(vertical = 20.dp),
-                        color = dividerColor
-                    )
+                Spacer(Modifier.height(20.dp))
 
-                    for (index in localBands.indices) {
-                        val gain = localBands[index]
-                        var sliderValue by remember { mutableFloatStateOf(gain) }
-                        
-                        // Sync with localBands (e.g. when preset changes)
-                        androidx.compose.runtime.LaunchedEffect(gain) {
-                            if (sliderValue != gain) {
-                                sliderValue = gain
-                            }
-                        }
-
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier
-                                .width(44.dp)
-                                .fillMaxHeight()
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .width(44.dp)
-                                    .pointerInput(Unit) {
-                                        detectTapGestures(
-                                            onDoubleTap = {
-                                                if (isEnabled) {
-                                                    sliderValue = 0f
-                                                    val newBands = localBands.copyOf()
-                                                    newBands[index] = 0f
-                                                    localBands = newBands
-                                                    onBandChange(index, 0f)
-                                                    selectedPreset = "Custom"
-                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                }
-                                            }
-                                        )
-                                    }
-                            ) {
-                                Slider(
-                                    value = sliderValue,
-                                    onValueChange = { newValue ->
-                                        // Snap to 0
-                                        val finalValue = if (abs(newValue) < 0.5f) 0f else newValue
-                                        
-                                        // Haptic on center snap or extremes
-                                        if ((sliderValue != 0f && finalValue == 0f) || 
-                                            (finalValue >= 11.9f && sliderValue < 11.9f) ||
-                                            (finalValue <= -11.9f && sliderValue > -11.9f)) {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        }
-                                        
-                                        sliderValue = finalValue
-                                        val newBands = localBands.copyOf()
-                                        newBands[index] = finalValue
-                                        localBands = newBands
-                                        onBandChange(index, finalValue)
-                                        selectedPreset = "Custom"
-                                    },
-                                    valueRange = -12f..12f,
-                                    enabled = isEnabled,
-                                    colors = sliderColors,
-                                    modifier = Modifier
-                                        .graphicsLayer {
-                                            rotationZ = 270f
-                                            transformOrigin = TransformOrigin(0.5f, 0.5f)
-                                        }
-                                        .layout { measurable, constraints ->
-                                            val placeable = measurable.measure(
-                                                Constraints(
-                                                    minWidth = constraints.minHeight,
-                                                    maxWidth = constraints.maxHeight,
-                                                    minHeight = constraints.minWidth,
-                                                    maxHeight = constraints.maxWidth
-                                                )
-                                            )
-                                            layout(placeable.height, placeable.width) {
-                                                placeable.place(-placeable.width / 2 + placeable.height / 2, -placeable.height / 2 + placeable.width / 2)
-                                            }
-                                        }
-                                        .width(200.dp)
-                                )
-                            }
-                            
-                            Spacer(modifier = Modifier.height(8.dp))
-                            
-                            Text(
-                                text = frequencies[index],
-                                style = labelSmallStyle,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isEnabled) finalContentColor else finalContentColor.copy(alpha = 0.4f)
-                            )
-                        }
+                Column(
+                    Modifier.padding(horizontal = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    LevelBar("Bass boost", bassBoost, accent, ink, isEnabled) {
+                        bassBoost = it
+                        onBassBoostChange(it)
                     }
-                    Spacer(modifier = Modifier.width(24.dp))
+                    LevelBar("Virtualizer", virtualizer, accent, ink, isEnabled) {
+                        virtualizer = it
+                        onVirtualizerChange(it)
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(20.dp))
+
+            Row(
+                Modifier.padding(horizontal = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                ActionPill(Icons.Default.Refresh, "Reset", ink, enabled = isEnabled, modifier = Modifier.weight(1f)) {
+                    onReset()
+                    onPreampChange(0f)
+                    onBassBoostChange(0f)
+                    onVirtualizerChange(0f)
+                    bands = FloatArray(bands.size)
+                    preamp = 0f
+                    bassBoost = 0f
+                    virtualizer = 0f
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                }
+                ActionPill(Icons.Default.Tune, "Sound Tuner · Beta", ink, enabled = isEnabled, modifier = Modifier.weight(1.4f)) {
+                    onDismiss()
+                    onAIEqualizerClick()
                 }
             }
         }
     }
 }
+
+private fun formatDb(value: Float): String {
+    val rounded = value.roundToInt()
+    return when {
+        rounded > 0 -> "+$rounded dB"
+        rounded < 0 -> "$rounded dB"
+        else -> "0 dB"
+    }
+}
+
+/** Response curve across the 10 bands, filled above/below the 0 dB line. */
+@Composable
+private fun EqCurve(bands: FloatArray, accent: Color, ink: Color, modifier: Modifier) {
+    Canvas(
+        modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(ink.copy(alpha = 0.06f))
+    ) {
+        if (bands.size < 2) return@Canvas
+        val pad = 12.dp.toPx()
+        val w = size.width - pad * 2
+        val mid = size.height / 2
+        val amp = size.height / 2 - 10.dp.toPx()
+        val step = w / (bands.size - 1)
+        fun y(g: Float) = mid - (g / BAND_RANGE) * amp
+
+        val line = Path()
+        bands.forEachIndexed { i, g ->
+            val x = pad + i * step
+            if (i == 0) line.moveTo(x, y(g)) else {
+                val px = pad + (i - 1) * step
+                val cx = (px + x) / 2
+                line.cubicTo(cx, y(bands[i - 1]), cx, y(g), x, y(g))
+            }
+        }
+        val fill = Path().apply {
+            addPath(line)
+            lineTo(pad + w, mid)
+            lineTo(pad, mid)
+            close()
+        }
+        drawLine(ink.copy(alpha = 0.15f), Offset(0f, mid), Offset(size.width, mid), 1.dp.toPx())
+        drawPath(fill, Brush.verticalGradient(listOf(accent.copy(alpha = 0.35f), accent.copy(alpha = 0.05f), accent.copy(alpha = 0.35f))))
+        drawPath(line, accent, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round))
+    }
+}
+
+/**
+ * A vertical fader whose fill grows from the 0 dB line toward the value, so a flat EQ
+ * looks flat. Drag anywhere on the column; double-tap resets.
+ */
+@Composable
+private fun EqFader(
+    value: Float,
+    range: Float,
+    label: String,
+    accent: Color,
+    ink: Color,
+    enabled: Boolean,
+    onValueChange: (Float) -> Unit,
+    onReset: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+    val latestValue by rememberUpdatedState(value)
+    val latestChange by rememberUpdatedState(onValueChange)
+    val latestReset by rememberUpdatedState(onReset)
+    val latestEnabled by rememberUpdatedState(enabled)
+
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            formatShort(value),
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (value == 0f) ink.copy(alpha = 0.45f) else accent,
+            maxLines = 1
+        )
+        Spacer(Modifier.height(6.dp))
+        Box(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .pointerInput(range) {
+                    detectTapGestures(onDoubleTap = {
+                        if (latestEnabled) {
+                            latestReset()
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        }
+                    })
+                }
+                .pointerInput(range) {
+                    var dragValue = 0f
+                    detectDragGestures(
+                        onDragStart = { dragValue = latestValue },
+                        onDrag = { change, delta ->
+                            if (!latestEnabled) return@detectDragGestures
+                            change.consume()
+                            val perPx = (range * 2) / size.height
+                            val before = dragValue
+                            dragValue = (dragValue - delta.y * perPx).coerceIn(-range, range)
+                            val crossedZero = (before > 0f) != (dragValue > 0f) && before != 0f
+                            if (crossedZero || (abs(dragValue) == range && abs(before) != range)) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                            latestChange(dragValue)
+                        }
+                    )
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(Modifier.fillMaxSize()) {
+                val trackW = 6.dp.toPx()
+                val left = (size.width - trackW) / 2
+                val mid = size.height / 2
+                val usable = size.height / 2 - 6.dp.toPx()
+                val y = mid - (value / range) * usable
+                val r = CornerRadius(trackW / 2)
+                drawRoundRect(ink.copy(alpha = 0.12f), Offset(left, 0f), Size(trackW, size.height), r)
+                // Fill from 0 dB to the value.
+                val top = minOf(mid, y)
+                val h = abs(mid - y)
+                if (h > 0.5f) drawRoundRect(accent, Offset(left, top), Size(trackW, h), r)
+                drawLine(ink.copy(alpha = 0.3f), Offset(left - 4.dp.toPx(), mid), Offset(left + trackW + 4.dp.toPx(), mid), 1.dp.toPx())
+                // Thumb.
+                val thumbW = 22.dp.toPx().coerceAtMost(size.width)
+                val thumbH = 8.dp.toPx()
+                drawRoundRect(
+                    color = if (value == 0f) ink.copy(alpha = 0.85f) else accent,
+                    topLeft = Offset((size.width - thumbW) / 2, y - thumbH / 2),
+                    size = Size(thumbW, thumbH),
+                    cornerRadius = CornerRadius(thumbH / 2)
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(label, fontSize = 10.sp, fontWeight = FontWeight.Medium, color = ink.copy(alpha = 0.7f), maxLines = 1)
+    }
+}
+
+private fun formatShort(value: Float): String {
+    val r = value.roundToInt()
+    return if (r > 0) "+$r" else "$r"
+}
+
+/** Horizontal 0–100% control with its label and value inside the bar. */
+@Composable
+private fun LevelBar(
+    label: String,
+    value: Float,
+    accent: Color,
+    ink: Color,
+    enabled: Boolean,
+    onValueChange: (Float) -> Unit
+) {
+    val latestChange by rememberUpdatedState(onValueChange)
+    val latestEnabled by rememberUpdatedState(enabled)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(ink.copy(alpha = 0.08f))
+            .pointerInput(Unit) {
+                detectTapGestures { offset ->
+                    if (latestEnabled) latestChange((offset.x / size.width).coerceIn(0f, 1f))
+                }
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures { change, _ ->
+                    if (!latestEnabled) return@detectHorizontalDragGestures
+                    change.consume()
+                    latestChange((change.position.x / size.width).coerceIn(0f, 1f))
+                }
+            }
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth(value.coerceIn(0f, 1f))
+                .height(48.dp)
+                .background(accent.copy(alpha = 0.55f))
+        )
+        Row(
+            Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = ink, modifier = Modifier.weight(1f))
+            Text("${(value * 100).roundToInt()}%", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = ink.copy(alpha = 0.8f))
+        }
+    }
 }
 
 @Composable
 private fun PresetChip(
     name: String,
-    isSelected: Boolean,
-    onClick: () -> Unit,
-    dominantColor: Color,
-    enabled: Boolean = true,
-    contentColorOnBackground: Color = MaterialTheme.colorScheme.onSurface
+    selected: Boolean,
+    accent: Color,
+    ink: Color,
+    enabled: Boolean,
+    onClick: () -> Unit
 ) {
-    val labelLarge = MaterialTheme.typography.labelLarge
-
     Surface(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(12.dp),
-        color = if (isSelected) dominantColor else contentColorOnBackground.copy(alpha = 0.08f),
-        contentColor = if (isSelected) Color.White else contentColorOnBackground,
-        modifier = Modifier.alpha(if (enabled || isSelected) 1f else 0.5f)
+        shape = RoundedCornerShape(50),
+        color = if (selected) accent else ink.copy(alpha = 0.08f),
+        contentColor = if (selected) Color.White else ink
     ) {
         Text(
-            text = name,
-            style = labelLarge,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+            name,
+            fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
         )
     }
 }
 
-// Add alpha modifier extension if not present in scope or imports
-private fun Modifier.alpha(alpha: Float): Modifier = this.then(
-    Modifier.graphicsLayer { this.alpha = alpha }
-)
+@Composable
+private fun ActionPill(
+    icon: ImageVector,
+    label: String,
+    ink: Color,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(50),
+        color = ink.copy(alpha = 0.08f),
+        contentColor = ink,
+        modifier = modifier.alpha(if (enabled) 1f else 0.5f)
+    ) {
+        Row(
+            Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
+            Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
+    }
+}
