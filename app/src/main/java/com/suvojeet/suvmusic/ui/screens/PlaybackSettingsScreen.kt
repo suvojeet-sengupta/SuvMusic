@@ -346,8 +346,9 @@ fun PlaybackSettingsScreen(
                             )
                         }
                         Slider(
-                            state = rememberControlledSliderState(value = uiState.crossfadeMs.toFloat(), valueRange = 0f..12000f, steps = 23 // 0),
-                            onValueChange = { viewModel.setCrossfadeMs(it.toInt()) }, 500, 1000, ... 12000
+                            // 0, 500, 1000, ... 12000
+                            state = rememberControlledSliderState(value = uiState.crossfadeMs.toFloat(), valueRange = 0f..12000f, steps = 23),
+                            onValueChange = { viewModel.setCrossfadeMs(it.toInt()) },
                         )
                     }
                 }

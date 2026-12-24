@@ -189,8 +189,9 @@ fun LastFmSettingsScreen(
                                // Minimum Duration
                                Text("Minimum Track Duration: ${uiState.scrobbleMinDuration}s", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
                                Slider(
-                                   state = rememberControlledSliderState(value = uiState.scrobbleMinDuration.toFloat(), valueRange = 30f..120f, steps = 9 // 30),
-                                   onValueChange = { viewModel.setScrobbleMinDuration(it.toInt()) }, 40, ... 120
+                                   // 30, 40, ... 120
+                                   state = rememberControlledSliderState(value = uiState.scrobbleMinDuration.toFloat(), valueRange = 30f..120f, steps = 9),
+                                   onValueChange = { viewModel.setScrobbleMinDuration(it.toInt()) },
                                )
                                Text("Tracks shorter than this won't be scrobbled.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                
@@ -199,8 +200,9 @@ fun LastFmSettingsScreen(
                                // Scrobble Percentage
                                Text("Scrobble Point: ${(uiState.scrobbleDelayPercent * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
                                Slider(
-                                   state = rememberControlledSliderState(value = uiState.scrobbleDelayPercent, valueRange = 0.5f..1.0f, steps = 4 // 50),
-                                   onValueChange = { viewModel.setScrobbleDelayPercent(it) }, 60, 70, 80, 90, 100
+                                   // 50, 60, 70, 80, 90, 100
+                                   state = rememberControlledSliderState(value = uiState.scrobbleDelayPercent, valueRange = 0.5f..1.0f, steps = 4),
+                                   onValueChange = { viewModel.setScrobbleDelayPercent(it) },
                                )
                                Text("Percentage of track played to trigger scrobble.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                            }
