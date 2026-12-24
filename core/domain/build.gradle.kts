@@ -11,7 +11,10 @@ kotlin {
 
     android {
         namespace = "com.suvojeet.suvmusic.core.domain"
-        compileSdk = 37
+        compileSdk {
+            // Compose 1.13 and Coil 3.7 need compiling against 37.1 or later.
+            version = release(37) { minorApiLevel = 2 }
+        }
         minSdk = 26
         withHostTestBuilder { }
     }

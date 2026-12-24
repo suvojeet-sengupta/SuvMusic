@@ -9,6 +9,7 @@ plugins {
 android {
     namespace = "com.suvojeet.suvmusic.lyric.simpmusic"
     compileSdk = 37
+    compileSdkMinor = 2
 
     defaultConfig {
         minSdk = 26

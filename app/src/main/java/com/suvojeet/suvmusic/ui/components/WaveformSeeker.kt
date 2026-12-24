@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.nativePaint
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LinearWavyProgressIndicator
@@ -312,7 +313,7 @@ fun WaveformSeeker(
                                     // Active glowing line
                                     // Glow effect
                                     drawIntoCanvas { c ->
-                                        val paint = Paint().asFrameworkPaint().apply {
+                                        val paint = Paint().nativePaint.apply {
                                             color = activeColor.toArgb()
                                             setShadowLayer(15f, 0f, 0f, activeColor.toArgb())
                                         }
@@ -330,7 +331,7 @@ fun WaveformSeeker(
                                     // Custom Neon thumb - High glow diamond
                                     val thumbSize = if (isDragging) 12.dp.toPx() else 9.dp.toPx()
                                     drawIntoCanvas { c ->
-                                        val paint = Paint().asFrameworkPaint().apply {
+                                        val paint = Paint().nativePaint.apply {
                                             color = Color.White.toArgb()
                                             setShadowLayer(20f, 0f, 0f, activeColor.toArgb())
                                         }
