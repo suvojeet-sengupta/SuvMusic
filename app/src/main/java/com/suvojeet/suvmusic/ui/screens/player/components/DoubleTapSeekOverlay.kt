@@ -12,6 +12,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -90,7 +92,9 @@ class DoubleTapSeekState {
     }
 
     companion object {
-        const val RUN_WINDOW_MS = 900L
+        // Single taps are only recognised after the double-tap timeout (~300 ms), so the
+        // window has to cover that plus a comfortable gap between taps.
+        const val RUN_WINDOW_MS = 1200L
     }
 }
 
@@ -115,14 +119,21 @@ fun DoubleTapSeekOverlay(state: DoubleTapSeekState, modifier: Modifier = Modifie
         state.hide()
     }
 
+    // Keep the last side while fading out; direction drops to 0 when hidden, which
+    // made the bubble jump to the left during its exit.
+    var lastForward by remember { mutableStateOf(true) }
+    if (direction != 0) lastForward = direction > 0
+
     Box(modifier.fillMaxSize()) {
-        val forward = direction > 0
+        val forward = lastForward
         AnimatedVisibility(
             visible = direction != 0,
             enter = fadeIn(tween(120)),
             exit = fadeOut(tween(260)),
             modifier = Modifier
-                .fillMaxHeight()
+                // Around the artwork band rather than the whole screen, so the
+                // controls below don't get washed out.
+                .fillMaxHeight(0.62f)
                 .fillMaxWidth(0.4f)
                 .align(if (forward) Alignment.CenterEnd else Alignment.CenterStart)
         ) {
@@ -136,9 +147,9 @@ fun DoubleTapSeekOverlay(state: DoubleTapSeekState, modifier: Modifier = Modifie
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Canvas(Modifier.fillMaxSize()) {
                     // Half-moon: a big circle whose centre sits off the screen edge.
-                    val r = size.height * 0.75f
-                    val cx = if (forward) size.width + r * 0.45f else -r * 0.45f
-                    drawCircle(Color.White.copy(alpha = 0.10f), radius = r, center = Offset(cx, size.height / 2))
+                    val r = size.height * 0.62f
+                    val cx = if (forward) size.width + r * 0.5f else -r * 0.5f
+                    drawCircle(Color.White.copy(alpha = 0.09f), radius = r, center = Offset(cx, size.height / 2))
                     // Ripple grows from the screen edge and fades.
                     val p = ripple.value
                     if (p < 1f) {
@@ -149,7 +160,13 @@ fun DoubleTapSeekOverlay(state: DoubleTapSeekState, modifier: Modifier = Modifie
                         )
                     }
                 }
-                SeekLabel(forward = forward, seconds = state.seconds, hitEdge = state.hitEdge, tick = tick)
+                Box(
+                    Modifier
+                        .background(Color.Black.copy(alpha = 0.28f), androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    SeekLabel(forward = forward, seconds = state.seconds, hitEdge = state.hitEdge, tick = tick)
+                }
             }
         }
     }

@@ -37,6 +37,7 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -437,10 +438,11 @@ class MusicPlayer @Inject constructor(
             sessionManager.automixEnabledFlow.collect { automixEnabled = it }
         }
         // Autoplay is remembered across launches (it used to reset to off every start).
+        // Read once: collecting the flow re-applied the stored value on every unrelated
+        // DataStore write, which could flip a switch the user had just changed back.
         scope.launch {
-            sessionManager.autoplayEnabledFlow.collect { enabled ->
-                _playerState.update { it.copy(isAutoplayEnabled = enabled) }
-            }
+            val enabled = sessionManager.autoplayEnabledFlow.first()
+            _playerState.update { it.copy(isAutoplayEnabled = enabled) }
         }
         scope.launch {
             sessionManager.smartMixEnabledFlow.collect { smartMixEnabled = it }
