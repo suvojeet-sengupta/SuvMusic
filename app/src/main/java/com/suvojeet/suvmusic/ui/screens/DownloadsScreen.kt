@@ -93,7 +93,7 @@ import com.suvojeet.suvmusic.ui.viewmodel.SongStatus
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.filled.VideoLibrary
-import androidx.compose.material3.TabRow
+import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Tab
 
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -466,7 +466,7 @@ fun DownloadsScreen(
                     val videosCount = downloadedVideos.size
 
                     // Songs / Videos tab strip
-                    TabRow(
+                    SecondaryTabRow(
                         selectedTabIndex = selectedTab,
                         containerColor = Color.Transparent,
                         contentColor = dominantColors.accent,

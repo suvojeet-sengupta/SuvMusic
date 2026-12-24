@@ -211,14 +211,13 @@ fun RingtoneTrimmerDialog(
                     }
 
                     RangeSlider(
-                        value = rangeStart..rangeEnd,
+                        state = rememberControlledRangeSliderState(rangeStart, rangeEnd, 0f..sliderMax),
                         onValueChange = { new ->
                             val fixed = constrainRange(new, rangeStart..rangeEnd, sliderMax)
                             rangeStart = fixed.start
                             rangeEnd = fixed.endInclusive
                             stopPreview()
                         },
-                        valueRange = 0f..sliderMax,
                         modifier = Modifier.fillMaxWidth(),
                         colors = SliderDefaults.colors(
                             thumbColor = MaterialTheme.colorScheme.primary,

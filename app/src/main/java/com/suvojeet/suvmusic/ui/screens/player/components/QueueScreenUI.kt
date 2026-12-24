@@ -379,9 +379,8 @@ fun ModernQueueView(
                     val isHistoryRow = index < currentIndex
                     val latestIndex by androidx.compose.runtime.rememberUpdatedState(index)
                     val latestOnRemove by androidx.compose.runtime.rememberUpdatedState(onRemoveItems)
-                    val dismissState = rememberSwipeToDismissBoxState(
-                        confirmValueChange = { it != SwipeToDismissBoxValue.StartToEnd }
-                    )
+                    // Start-to-end is already off via enableDismissFromStartToEnd = false.
+                    val dismissState = rememberSwipeToDismissBoxState()
                     LaunchedEffect(dismissState.currentValue) {
                         if (dismissState.currentValue == SwipeToDismissBoxValue.EndToStart) {
                             latestOnRemove(listOf(latestIndex))

@@ -1,5 +1,6 @@
 package com.suvojeet.suvmusic.ui.components
 
+import androidx.compose.material3.RangeSliderState
 import androidx.compose.material3.SliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -19,5 +20,25 @@ fun rememberControlledSliderState(
 ): SliderState {
     val state = remember(steps, valueRange) { SliderState(value, steps, valueRange) }
     state.value = value
+    return state
+}
+
+/** [RangeSliderState] that follows [start]..[end] from the caller, like the old value-based RangeSlider. */
+@Composable
+fun rememberControlledRangeSliderState(
+    start: Float,
+    end: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    steps: Int = 0,
+): RangeSliderState {
+    val state = remember(steps, valueRange) { RangeSliderState(start, end, steps, valueRange) }
+    // The setters clamp each thumb against the other, so move them in an order that never crosses.
+    if (start > state.endValue) {
+        state.endValue = end
+        state.startValue = start
+    } else {
+        state.startValue = start
+        state.endValue = end
+    }
     return state
 }

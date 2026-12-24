@@ -300,7 +300,7 @@ fun LastFmSettingsScreen(
     if (showWebLogin) {
         val authUrl = remember { viewModel.getLastFmAuthUrl() }
         
-        AlertDialog(
+        BasicAlertDialog(
             onDismissRequest = { showWebLogin = false },
             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
             modifier = Modifier.fillMaxSize().padding(16.dp),

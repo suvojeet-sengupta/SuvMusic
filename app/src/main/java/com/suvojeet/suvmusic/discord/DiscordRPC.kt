@@ -255,7 +255,7 @@ class DiscordRPC(
     }
 
     fun isWebSocketConnected(): Boolean {
-        return websocket?.incoming != null && websocket?.outgoing?.isClosedForSend == false
+        return websocket?.outgoing?.isClosedForSend == false
     }
 
     private suspend inline fun <reified T> send(op: OpCode, d: T?) {

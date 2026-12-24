@@ -258,6 +258,9 @@ fun SearchScreen(
                         isSearchActive = false
                         focusManager.clearFocus()
                     }
+                    // Deprecated in favour of SearchBarState + TextFieldState; the query and
+                    // expanded flag live in the ViewModel, so that migration is a separate change.
+                    @Suppress("DEPRECATION")
                     SearchBar(
                         inputField = {
                             SearchBarDefaults.InputField(

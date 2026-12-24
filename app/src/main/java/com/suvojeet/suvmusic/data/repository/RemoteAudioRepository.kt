@@ -1330,7 +1330,7 @@ class RemoteAudioRepository @Inject constructor(
                 explicitContent = dto.explicitContent,
                 copyright = dto.copyright?.decodeHtml(),
                 hasLyrics = dto.hasLyrics,
-                year = dto.year?.toString(),
+                year = dto.year,
                 releaseDate = dto.releaseDate,
                 artists = dto.artists?.all.orEmpty().map { artist ->
                     com.suvojeet.suvmusic.core.model.ArtistCreditInfo(

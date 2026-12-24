@@ -2020,6 +2020,8 @@ class MusicPlayer @Inject constructor(
     private fun pickBestRemoteMatch(song: Song, candidates: List<Song>): Song? =
         HqSongMatcher.pickBest(song, candidates)
 
+    // onTimeout inside select is still @ExperimentalCoroutinesApi.
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private suspend fun resolveAndPlayCurrentItem(song: Song, index: Int, shouldPlay: Boolean = true) {
         resolutionMutex.withLock {
             try {

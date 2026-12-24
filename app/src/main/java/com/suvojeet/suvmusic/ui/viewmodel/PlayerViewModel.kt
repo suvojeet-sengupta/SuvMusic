@@ -1644,7 +1644,7 @@ class PlayerViewModel @Inject constructor(
                             title = obj.getString("title"),
                             artist = obj.getString("artist"),
                             album = obj.optString("album", ""),
-                            thumbnailUrl = if (obj.isNull("thumbnailUrl")) null else obj.optString("thumbnailUrl", null as String?),
+                            thumbnailUrl = if (obj.isNull("thumbnailUrl")) null else obj.getString("thumbnailUrl"),
                             duration = obj.getLong("duration"),
                             source = try { 
                                 SongSource.valueOf(obj.getString("source")) 
