@@ -14,6 +14,8 @@ plugins {
 android {
     namespace = "com.suvojeet.suvmusic"
     compileSdk = 37
+    // Compose 1.13 and Coil 3.7 AARs require compiling against 37.1 or later.
+    compileSdkMinor = 2
 
     defaultConfig {
         applicationId = "com.suvojeet.suvmusic"
