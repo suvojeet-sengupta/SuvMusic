@@ -69,6 +69,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.koin.compose.viewmodel.koinViewModel
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
@@ -101,7 +102,7 @@ fun SearchScreen(
     viewModel: SearchViewModel = koinViewModel(),
     playlistViewModel: PlaylistManagementViewModel = koinViewModel()
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val focusManager = LocalFocusManager.current
     val context = LocalContext.current
     var isSearchActive by remember { mutableStateOf(false) }
@@ -109,7 +110,9 @@ fun SearchScreen(
     var showSongMenu by remember { mutableStateOf(false) }
     var selectedSong: Song? by remember { mutableStateOf(null) }
     
-    val listState = rememberLazyListState()
+    // The content grid. Hoisted so header/focus logic can observe the list that
+    // actually scrolls (this used to watch an unattached LazyListState).
+    val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
     
     // Scroll tracking for hiding headers
     var isHeaderVisible by remember { mutableStateOf(true) }
@@ -131,19 +134,22 @@ fun SearchScreen(
         }
     }
 
-    // Always show header at the very top
-    LaunchedEffect(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) {
-        if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) {
-            isHeaderVisible = true
-        }
+    // Always show header at the very top. derivedStateOf so scrolling only
+    // invalidates when the at-top flag flips, not on every scroll frame.
+    val isAtTop by remember {
+        derivedStateOf { gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0 }
+    }
+    LaunchedEffect(isAtTop) {
+        if (isAtTop) isHeaderVisible = true
     }
     
     // Always show headers when search is expanded/active
     val effectiveHeaderVisibility = isHeaderVisible || isSearchActive
     
-    androidx.compose.runtime.LaunchedEffect(listState.isScrollInProgress) {
-        if (listState.isScrollInProgress) {
-            focusManager.clearFocus()
+    // Observed off-composition so scroll start/stop doesn't recompose the screen.
+    LaunchedEffect(gridState) {
+        snapshotFlow { gridState.isScrollInProgress }.collect { scrolling ->
+            if (scrolling) focusManager.clearFocus()
         }
     }
     
@@ -454,7 +460,8 @@ fun SearchScreen(
                 com.suvojeet.suvmusic.ui.utils.WindowSize.Compact -> 1
                 else -> 2
             }
-            val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+            // Pair categories up once per list change, not on every recomposition.
+            val browseRows = remember(uiState.browseCategories) { uiState.browseCategories.chunked(2) }
             // New results should start at the top, not wherever the last list was scrolled.
             LaunchedEffect(uiState.query, uiState.resultFilter, uiState.selectedTab, uiState.isLoading) {
                 if (uiState.isLoading) gridState.scrollToItem(0)
@@ -469,7 +476,7 @@ fun SearchScreen(
                 contentPadding = PaddingValues(top = 4.dp, bottom = 160.dp)
             ) {
                 if (uiState.isLoading) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "search_loading", contentType = "loading") {
                         // Skeleton rows instead of a bare spinner: the list doesn't
                         // jump when results land, and perceived load time drops.
                         SearchResultsSkeleton(modifier = Modifier.padding(top = 8.dp))
@@ -498,7 +505,7 @@ fun SearchScreen(
                     // Trending first, as a compact chip row: it used to sit below ~30 genre
                     // tiles, and only appeared when there were no recent searches at all.
                     if (uiState.trendingSearches.isNotEmpty()) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "trending", contentType = "trending") {
                             Column(modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
                                 com.suvojeet.suvmusic.ui.components.SearchSectionHeader(
                                     title = "Trending searches",
@@ -513,7 +520,7 @@ fun SearchScreen(
                     }
 
                     if (uiState.selectedTab == SearchTab.REMOTE) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "hq_intro", contentType = "hq_intro") {
                             HqAudioIntroCard(modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp))
                         }
                     }
@@ -521,26 +528,36 @@ fun SearchScreen(
                     // "Start browsing" — colored category tiles laid out two per row.
                     // Categories come from getMoodsAndGenres() (see SearchViewModel), so
                     // nothing here is hardcoded; clicking one runs onCategoryClick().
-                    if (uiState.selectedTab == SearchTab.YOUTUBE_MUSIC && uiState.browseCategories.isNotEmpty()) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            Column(modifier = Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 8.dp)) {
-                                com.suvojeet.suvmusic.ui.components.SearchSectionHeader(title = "Start browsing", ruleAbove = false)
-                                uiState.browseCategories.chunked(2).forEach { rowItems ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 10.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        rowItems.forEach { category ->
-                                            com.suvojeet.suvmusic.ui.components.BrowseMoodTile(
-                                                category = category,
-                                                onClick = { viewModel.onCategoryClick(category) },
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                        }
-                                        // Keep a lone trailing tile half-width instead of stretched.
-                                        if (rowItems.size == 1) Spacer(modifier = Modifier.weight(1f))
-                                    }
+                    if (uiState.selectedTab == SearchTab.YOUTUBE_MUSIC && browseRows.isNotEmpty()) {
+                        // One lazy item per row of tiles: this used to be a single item holding
+                        // a Column of ~15 rows (30 tiles, 60 shadowed layers), all composed and
+                        // measured at once, which is what made the browse grid stutter.
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "browse_header", contentType = "browse_header") {
+                            com.suvojeet.suvmusic.ui.components.SearchSectionHeader(
+                                title = "Start browsing",
+                                ruleAbove = false,
+                                modifier = Modifier.padding(top = 24.dp)
+                            )
+                        }
+                        itemsIndexed(
+                            items = browseRows,
+                            key = { index, row -> "browse_${index}_${row.first().browseId}_${row.first().title}" },
+                            span = { _, _ -> GridItemSpan(maxLineSpan) },
+                            contentType = { _, _ -> "browse_row" }
+                        ) { _, rowItems ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                rowItems.forEach { category ->
+                                    com.suvojeet.suvmusic.ui.components.BrowseMoodTile(
+                                        category = category,
+                                        onClick = { viewModel.onCategoryClick(category) },
+                                        modifier = Modifier.weight(1f)
+                                    )
                                 }
+                                // Keep a lone trailing tile half-width instead of stretched.
+                                if (rowItems.size == 1) Spacer(modifier = Modifier.weight(1f))
                             }
                         }
                     }
@@ -566,21 +583,8 @@ fun SearchScreen(
             )
         }
         
-        val playlistMgmtState by playlistViewModel.uiState.collectAsState()
-        if (playlistMgmtState.showAddToPlaylistSheet && playlistMgmtState.selectedSongs.isNotEmpty()) {
-            AddToPlaylistSheet(
-                songs = playlistMgmtState.selectedSongs,
-                isVisible = true,
-                playlists = playlistMgmtState.userPlaylists,
-                isLoading = playlistMgmtState.isLoadingPlaylists || playlistMgmtState.isAddingSong,
-                onDismiss = { playlistViewModel.hideAddToPlaylistSheet() },
-                onAddToPlaylist = { playlistId -> playlistViewModel.addSongsToPlaylist(playlistId) },
-                onCreateNewPlaylist = { playlistViewModel.showCreatePlaylistDialog() }
-            )
-        }        
-        if (playlistMgmtState.showCreatePlaylistDialog) {
-             CreatePlaylistDialog(isVisible = playlistMgmtState.showCreatePlaylistDialog, isCreating = playlistMgmtState.isCreatingPlaylist, onDismiss = { playlistViewModel.hideCreatePlaylistDialog() }, onCreate = { title, description, isPrivate, syncWithYt -> playlistViewModel.createPlaylist(title, description, isPrivate, syncWithYt) }, isLoggedIn = true)
-        }
+        // Add to playlist: sheet, create dialog, duplicate prompt and messages.
+        com.suvojeet.suvmusic.ui.components.PlaylistManagementHost(viewModel = playlistViewModel)
     }
 }
 

@@ -191,54 +191,46 @@ class ArtistViewModel @Inject constructor(
         }
     }
 
-    fun startRadio(onPlaylistReady: (List<Song>) -> Unit) {
+    /**
+     * Artist radio. Hands back the artist's songs as seeds plus YouTube's own artist
+     * station id; the player plays a seed right away and fills the queue from the
+     * station (falling back to radios of the seeds), so nothing here has to download a
+     * whole playlist before music starts.
+     */
+    fun startRadio(onRadioReady: (List<Song>, String?) -> Unit) {
         val currentArtist = _uiState.value.artist ?: return
-        
+        if (_uiState.value.isStartingRadio) return
+
         viewModelScope.launch {
-            _uiState.update { 
+            _uiState.update {
                 it.copy(
                     isStartingRadio = true,
-                    radioStatus = "Connecting with ${currentArtist.name} radio station..."
-                ) 
+                    radioStatus = "Tuning in to ${currentArtist.name} radio..."
+                )
             }
-            
             try {
                 // Artist radio always uses YouTube — HQ Audio source only swaps playback.
-
-                // 1. Get radio ID
-                val radioId = currentArtist.channelId?.let { youTubeRepository.getArtistRadioId(it) }
-                val allSongs = mutableListOf<Song>()
-
-                if (radioId != null) {
-                    // 2. Fetch songs from this radio/playlist
-                    _uiState.update { it.copy(radioStatus = "Creating radio station...") }
-                    val playlist = youTubeRepository.getPlaylist(radioId)
-                    
-                    if (playlist.songs.isNotEmpty()) {
-                        // Tag songs as part of Artist Radio
-                        val radioSongs = playlist.songs.map { song ->
-                            song.copy(album = "Artist Radio: ${currentArtist.name}")
-                        }
-                        allSongs.addAll(radioSongs)
+                val stationId = try {
+                    currentArtist.channelId?.let { youTubeRepository.getArtistRadioId(it) }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    null
+                }
+                val seeds = currentArtist.songs.ifEmpty {
+                    try {
+                        youTubeRepository.getArtistTopSongs(currentArtist.name, currentArtist.id)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        emptyList()
                     }
                 }
-                
-                // 3. Supplement with more tracks from artist profile and search if needed
-                if (allSongs.size < 20) {
-                    _uiState.update { it.copy(radioStatus = "Searching for more ${currentArtist.name} tracks...") }
-                    val topSongs = youTubeRepository.getArtistTopSongs(currentArtist.name, currentArtist.id)
-                    allSongs.addAll(topSongs.filter { song -> 
-                        allSongs.none { it.id == song.id }
-                    })
-                }
-
-                if (allSongs.isNotEmpty()) {
-                    onPlaylistReady(allSongs.distinctBy { it.id })
+                if (seeds.isEmpty()) {
+                    com.suvojeet.suvmusic.util.SnackbarUtil.showMessage("Couldn't start ${currentArtist.name} radio. Check your connection.")
                 } else {
-                    onPlaylistReady(currentArtist.songs)
+                    onRadioReady(seeds.distinctBy { it.id }, stationId)
                 }
-            } catch (e: Exception) {
-                onPlaylistReady(currentArtist.songs)
             } finally {
                 _uiState.update { it.copy(isStartingRadio = false, radioStatus = null) }
             }

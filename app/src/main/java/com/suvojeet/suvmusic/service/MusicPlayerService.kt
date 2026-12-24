@@ -1003,10 +1003,12 @@ class MusicPlayerService : MediaLibraryService() {
                                         val mediaItems = radioSongs.map { createPlayableMediaItem(it) }
                                         withContext(kotlinx.coroutines.Dispatchers.Main) {
                                             val player = session.player
+                                            // Skip tracks already in the queue (and the seed itself).
+                                            val queued = (0 until player.mediaItemCount)
+                                                .mapTo(HashSet()) { player.getMediaItemAt(it).mediaId }
+                                            val fresh = mediaItems.filter { it.mediaId !in queued }
                                             val insertAt = player.currentMediaItemIndex + 1
-                                            mediaItems.forEachIndexed { i, item ->
-                                                player.addMediaItem(insertAt + i, item)
-                                            }
+                                            player.addMediaItems(insertAt, fresh)
                                         }
                                         android.util.Log.d("MusicPlayerService", "Radio: added ${radioSongs.size} songs to queue")
                                     } else {

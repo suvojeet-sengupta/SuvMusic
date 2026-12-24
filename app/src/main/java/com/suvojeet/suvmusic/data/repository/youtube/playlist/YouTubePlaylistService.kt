@@ -28,9 +28,18 @@ import javax.inject.Singleton
 
 /** Outcome of adding songs to a playlist, so callers don't each invent their own messages. */
 sealed interface AddToPlaylistResult {
-    data class Added(val count: Int) : AddToPlaylistResult
+    /**
+     * @param skippedDuplicates songs left out because the playlist already had them.
+     * @param unavailable songs that have no YouTube Music equivalent, so a YouTube playlist
+     *   can't hold them (device files, HQ tracks with no match).
+     */
+    data class Added(
+        val count: Int,
+        val skippedDuplicates: Int = 0,
+        val unavailable: Int = 0
+    ) : AddToPlaylistResult
     data class PartiallyAdded(val count: Int, val total: Int) : AddToPlaylistResult
-    data class AlreadyPresent(val songTitle: String) : AddToPlaylistResult
+    data class AlreadyPresent(val songTitle: String, val count: Int = 1) : AddToPlaylistResult
     data class Failed(val reason: String) : AddToPlaylistResult
 }
 
@@ -475,11 +484,19 @@ class YouTubePlaylistService @Inject constructor(
     suspend fun addSongToPlaylist(playlistId: String, videoId: String): Boolean =
         apiClient.editPlaylist(playlistId, listOf(addVideoAction(videoId)))
 
-    suspend fun addSongsToPlaylist(playlistId: String, videoIds: List<String>): Boolean {
+    /**
+     * @param allowDuplicates YouTube rejects the whole edit when any video is already in the
+     *   playlist; DEDUPE_OPTION_SKIP tells it to skip that check and add anyway.
+     */
+    suspend fun addSongsToPlaylist(
+        playlistId: String,
+        videoIds: List<String>,
+        allowDuplicates: Boolean = false
+    ): Boolean {
         if (videoIds.isEmpty()) return true
         // Chunked to stay under InnerTube's per-request action limit.
         return videoIds.chunked(50).all { chunk ->
-            apiClient.editPlaylist(playlistId, chunk.map { addVideoAction(it) })
+            apiClient.editPlaylist(playlistId, chunk.map { addVideoAction(it, allowDuplicates) })
         }
     }
 
@@ -550,32 +567,47 @@ class YouTubePlaylistService @Inject constructor(
      * like* the user ("You", or the account name) emptied this list whenever YouTube
      * localised the byline or filled it with a track count instead — which is exactly when
      * the add-to-playlist sheet showed nothing to add to.
+     *
+     * The library table also holds every YouTube playlist the user has merely opened
+     * (opening one caches it), so those rows go through the same ownership filter instead
+     * of all being offered as targets — and they are left out entirely while signed out,
+     * when no YouTube playlist can be edited.
      */
     suspend fun getUserEditablePlaylists(): List<PlaylistDisplayItem> = withContext(Dispatchers.IO) {
         repairUnknownPlaylistNames()
-        val playlists = mutableListOf<PlaylistDisplayItem>()
-
-        try {
-            libraryRepository.getSavedPlaylists().firstOrNull()?.let { playlists.addAll(it) }
+        val saved = try {
+            libraryRepository.getSavedPlaylists().firstOrNull().orEmpty()
         } catch (e: Exception) {
             e.printStackTrace()
+            emptyList<PlaylistDisplayItem>()
+        }
+        val local = saved.filter { isLocalPlaylist(it.id) }
+
+        if (!sessionManager.isLoggedIn() || sessionManager.isYouTubePullOnlyEnabled()) {
+            return@withContext local.distinctBy { it.id }
         }
 
-        if (!sessionManager.isLoggedIn()) return@withContext playlists.distinctBy { it.id }
-        if (sessionManager.isYouTubePullOnlyEnabled()) {
-            return@withContext playlists.filter { isLocalPlaylist(it.id) }.distinctBy { it.id }
-        }
-
-        try {
-            val userName = sessionManager.getUserName().orEmpty()
-            getUserPlaylists(autoSave = false)
-                .filter { isEditableYouTubePlaylist(it, userName) }
-                .forEach { playlists.add(it) }
+        val userName = sessionManager.getUserName().orEmpty()
+        val remote = try {
+            getUserPlaylists(autoSave = false).filter { isEditableYouTubePlaylist(it, userName) }
         } catch (e: Exception) {
             e.printStackTrace()
+            emptyList<PlaylistDisplayItem>()
+        }
+        val remoteIds = remote.map { it.id.removePrefix("VL") }.toSet()
+        // Rows for playlists created here keep showing even before YouTube lists them.
+        val savedOwn = saved.filter { item ->
+            !isLocalPlaylist(item.id) &&
+                item.id.removePrefix("VL") !in remoteIds &&
+                isEditableYouTubePlaylist(item, userName)
+        }
+        // The library row carries the cached song count, the remote row the real one.
+        val remoteWithCounts = remote.map { item ->
+            val cached = saved.firstOrNull { it.id.removePrefix("VL") == item.id.removePrefix("VL") }
+            if (item.songCount == 0 && cached != null && cached.songCount > 0) item.copy(songCount = cached.songCount) else item
         }
 
-        playlists.distinctBy { it.id }
+        (local + savedOwn + remoteWithCounts).distinctBy { it.id.removePrefix("VL") }
     }
 
     /** Heals rows saved before the parser could read titles from two-column responses. */
@@ -615,63 +647,158 @@ class YouTubePlaylistService @Inject constructor(
     }
 
     /**
+     * Why YouTube playlists can't be edited right now, or null when they can. Checked before
+     * any work (matching songs, network calls) so the user gets the real reason.
+     */
+    suspend fun youTubeWriteBlocker(): String? = when {
+        !sessionManager.isLoggedIn() -> "Sign in to YouTube Music to add to this playlist"
+        sessionManager.isYouTubePullOnlyEnabled() -> SessionManager.YOUTUBE_PULL_ONLY_MESSAGE
+        !networkMonitor.isCurrentlyConnected() -> "You're offline. Couldn't update the YouTube Music playlist"
+        else -> null
+    }
+
+    /**
+     * Of [songs], the ones [playlistId] already holds, judged against the library table —
+     * the songs of a local playlist, or the cached copy of a YouTube one.
+     */
+    suspend fun findSongsAlreadyInPlaylist(playlistId: String, songs: List<Song>): List<Song> =
+        withContext(Dispatchers.IO) {
+            if (songs.isEmpty()) return@withContext emptyList()
+            try {
+                val ids = libraryRepository.getCachedPlaylistSongs(playlistId).map { it.id }.toHashSet()
+                if (ids.isEmpty()) emptyList() else songs.filter { it.id in ids }
+            } catch (e: Exception) {
+                emptyList()
+            }
+        }
+
+    /** The ids among [playlistIds] whose cached songs already include every one of [songs]. */
+    suspend fun playlistsContainingAll(playlistIds: List<String>, songs: List<Song>): Set<String> =
+        withContext(Dispatchers.IO) {
+            if (songs.isEmpty() || playlistIds.isEmpty()) return@withContext emptySet()
+            val songIds = songs.map { it.id }.toSet()
+            playlistIds.filterTo(HashSet()) { id ->
+                try {
+                    if (songIds.size == 1) {
+                        libraryRepository.isSongInPlaylist(id, songIds.first())
+                    } else {
+                        val cached = libraryRepository.getCachedPlaylistSongs(id).map { it.id }.toHashSet()
+                        cached.containsAll(songIds)
+                    }
+                } catch (e: Exception) {
+                    false
+                }
+            }
+        }
+
+    /**
      * Adds [songs] to whichever kind of playlist [playlistId] is, and keeps the local cache
      * in step. Both the player sheet and the playlist screen route through here so their
      * duplicate handling, thumbnail backfill and cache mirroring can't drift apart.
+     *
+     * For a YouTube playlist the songs must already carry YouTube video ids (see
+     * YouTubeRepository.addSongsToAnyPlaylist, which maps them).
+     *
+     * @param allowDuplicates add songs even when the playlist already has them.
+     * @param isNewPlaylist the playlist was just created, so its (empty) cache can be
+     *   written from scratch.
      */
-    suspend fun addSongsToAnyPlaylist(playlistId: String, songs: List<Song>): AddToPlaylistResult =
+    suspend fun addSongsToAnyPlaylist(
+        playlistId: String,
+        songs: List<Song>,
+        allowDuplicates: Boolean = false,
+        isNewPlaylist: Boolean = false
+    ): AddToPlaylistResult =
         withContext(Dispatchers.IO) {
             if (songs.isEmpty()) return@withContext AddToPlaylistResult.Failed("No songs selected")
 
             // Liked Songs is served from the local cache rather than a playlist edit, so it
             // takes the local path even though its id is a YouTube one.
             if (isLocalPlaylist(playlistId) || playlistId == LIKED_ID) {
-                return@withContext addToLocalPlaylist(playlistId, songs)
+                return@withContext addToLocalPlaylist(playlistId, songs, allowDuplicates)
             }
 
-            if (!sessionManager.isLoggedIn()) {
-                return@withContext AddToPlaylistResult.Failed("Sign in to edit YouTube playlists")
-            }
-            if (sessionManager.isYouTubePullOnlyEnabled()) {
-                return@withContext AddToPlaylistResult.Failed(SessionManager.YOUTUBE_PULL_ONLY_MESSAGE)
+            youTubeWriteBlocker()?.let { return@withContext AddToPlaylistResult.Failed(it) }
+
+            val batch = if (allowDuplicates) songs else songs.distinctBy { it.id }
+            val existing = if (allowDuplicates) emptySet<String>()
+            else findSongsAlreadyInPlaylist(playlistId, batch).map { it.id }.toSet()
+            val toAdd = batch.filter { it.id !in existing }
+            if (toAdd.isEmpty()) {
+                return@withContext AddToPlaylistResult.AlreadyPresent(
+                    songTitle = batch.first().title,
+                    count = batch.size
+                )
             }
 
-            val success = addSongsToPlaylist(playlistId, songs.map { it.id })
+            val success = addSongsToPlaylist(playlistId, toAdd.map { it.id }, allowDuplicates)
             if (!success) {
-                return@withContext AddToPlaylistResult.Failed("YouTube rejected the change")
+                val reason = if (!networkMonitor.isCurrentlyConnected()) {
+                    "You're offline. Couldn't update the YouTube Music playlist"
+                } else if (!allowDuplicates && toAdd.size == 1) {
+                    // YouTube refuses a duplicate add unless told to allow it.
+                    "YouTube Music didn't accept the change. The song may already be in this playlist"
+                } else {
+                    "YouTube Music didn't accept the change. Try again"
+                }
+                return@withContext AddToPlaylistResult.Failed(reason)
             }
-            mirrorAddToLocalCacheIfCached(playlistId, songs)
-            AddToPlaylistResult.Added(songs.size)
+            if (isNewPlaylist) {
+                try {
+                    libraryRepository.appendPlaylistSongs(playlistId, toAdd, 0)
+                    backfillThumbnail(playlistId, toAdd.first())
+                } catch (e: Exception) {
+                    // Best-effort — the songs already reached YouTube.
+                }
+            } else {
+                mirrorAddToLocalCacheIfCached(playlistId, toAdd, allowDuplicates)
+            }
+            AddToPlaylistResult.Added(toAdd.size, skippedDuplicates = batch.size - toAdd.size)
         }
 
-    private suspend fun addToLocalPlaylist(playlistId: String, songs: List<Song>): AddToPlaylistResult {
-        var added = 0
-        var duplicate: String? = null
+    private suspend fun addToLocalPlaylist(
+        playlistId: String,
+        songs: List<Song>,
+        allowDuplicates: Boolean
+    ): AddToPlaylistResult {
+        val batch = if (allowDuplicates) songs else songs.distinctBy { it.id }
+        val existing = if (allowDuplicates) emptySet<String>()
+        else findSongsAlreadyInPlaylist(playlistId, batch).map { it.id }.toSet()
+        val toAdd = batch.filter { it.id !in existing }
+        val skipped = batch.size - toAdd.size
+        if (toAdd.isEmpty()) {
+            return AddToPlaylistResult.AlreadyPresent(batch.first().title, count = batch.size)
+        }
 
-        for (song in songs) {
-            try {
-                if (libraryRepository.isSongInPlaylist(playlistId, song.id)) {
-                    duplicate = song.title
-                    continue
-                }
-                libraryRepository.addSongToPlaylist(playlistId, song)
-
-                // A playlist created empty has no art until its first song supplies some.
-                val item = libraryRepository.getPlaylistById(playlistId)
-                if (item != null && item.thumbnailUrl.isNullOrBlank()) {
-                    libraryRepository.updatePlaylistThumbnail(playlistId, song.thumbnailUrl)
-                }
-                added++
-            } catch (e: Exception) {
-                e.printStackTrace()
+        val added = try {
+            // One write for the whole batch: appendPlaylistSongs picks the next free order.
+            libraryRepository.appendPlaylistSongs(playlistId, toAdd, 0)
+            toAdd.size
+        } catch (e: Exception) {
+            e.printStackTrace()
+            // Fall back to one at a time so one bad row doesn't sink the rest.
+            toAdd.count { song ->
+                runCatching { libraryRepository.addSongToPlaylist(playlistId, song) }.isSuccess
             }
         }
+        if (added > 0) backfillThumbnail(playlistId, toAdd.first())
 
         return when {
-            added == songs.size -> AddToPlaylistResult.Added(added)
-            added > 0 -> AddToPlaylistResult.PartiallyAdded(added, songs.size)
-            duplicate != null -> AddToPlaylistResult.AlreadyPresent(duplicate)
-            else -> AddToPlaylistResult.Failed("Couldn't add to playlist")
+            added == toAdd.size -> AddToPlaylistResult.Added(added, skippedDuplicates = skipped)
+            added > 0 -> AddToPlaylistResult.PartiallyAdded(added, batch.size)
+            else -> AddToPlaylistResult.Failed("Couldn't save to the playlist")
+        }
+    }
+
+    /** A playlist created empty has no art until its first song supplies some. */
+    private suspend fun backfillThumbnail(playlistId: String, song: Song) {
+        try {
+            val item = libraryRepository.getPlaylistById(playlistId)
+            if (item != null && item.thumbnailUrl.isNullOrBlank() && !song.thumbnailUrl.isNullOrBlank()) {
+                libraryRepository.updatePlaylistThumbnail(playlistId, song.thumbnailUrl)
+            }
+        } catch (e: Exception) {
+            // Cosmetic only.
         }
     }
 
@@ -680,12 +807,16 @@ class YouTubePlaylistService @Inject constructor(
      * scratch here would leave the local-first loader showing just the newly added songs
      * and hiding the rest until a full re-fetch.
      */
-    private suspend fun mirrorAddToLocalCacheIfCached(playlistId: String, songs: List<Song>) {
+    private suspend fun mirrorAddToLocalCacheIfCached(
+        playlistId: String,
+        songs: List<Song>,
+        allowDuplicates: Boolean = false
+    ) {
         try {
             val cached = libraryRepository.getCachedPlaylistSongs(playlistId)
             if (cached.isEmpty()) return
             val existingIds = cached.map { it.id }.toSet()
-            val toAdd = songs.filter { it.id !in existingIds }
+            val toAdd = if (allowDuplicates) songs else songs.filter { it.id !in existingIds }
             if (toAdd.isNotEmpty()) {
                 libraryRepository.appendPlaylistSongs(playlistId, toAdd, cached.size)
             }
@@ -702,8 +833,11 @@ class YouTubePlaylistService @Inject constructor(
             build()
         }
 
-    private fun addVideoAction(videoId: String): JSONObject =
-        playlistAction("ACTION_ADD_VIDEO") { put("addedVideoId", videoId) }
+    private fun addVideoAction(videoId: String, allowDuplicates: Boolean = false): JSONObject =
+        playlistAction("ACTION_ADD_VIDEO") {
+            put("addedVideoId", videoId)
+            if (allowDuplicates) put("dedupeOption", "DEDUPE_OPTION_SKIP")
+        }
 
     private fun removeVideoAction(setVideoId: String): JSONObject =
         playlistAction("ACTION_REMOVE_VIDEO") { put("setVideoId", setVideoId) }

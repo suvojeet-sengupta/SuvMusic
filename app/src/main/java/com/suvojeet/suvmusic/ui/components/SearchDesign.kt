@@ -48,6 +48,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import com.suvojeet.suvmusic.core.model.BrowseCategory
 import com.suvojeet.suvmusic.core.model.RecentSearchItem
 import com.suvojeet.suvmusic.ui.theme.SquircleShape
@@ -117,9 +120,9 @@ fun BrowseMoodTile(
     Box(
         modifier = modifier
             .height(84.dp)
-            .clip(RoundedCornerShape(18.dp))
+            .clip(TileShape)
             .background(brush)
-            .dpadFocusable(onClick = onClick, shape = RoundedCornerShape(18.dp))
+            .dpadFocusable(onClick = onClick, shape = TileShape)
     ) {
         Box(
             modifier = Modifier
@@ -167,14 +170,18 @@ private fun BoxScope.TiltedSlab(
     Box(
         modifier = Modifier
             .align(Alignment.CenterStart)
+            .size(size)
+            // One layer does rotation, shadow and clipping. Chaining graphicsLayer +
+            // shadow() + clip() created three render layers per slab (two slabs per tile),
+            // which was a big part of the browse grid's scroll cost.
             .graphicsLayer {
                 rotationZ = rotation
                 translationX = offsetX.toPx()
                 translationY = offsetY.toPx()
+                shadowElevation = 8.dp.toPx()
+                shape = SlabShape
+                clip = true
             }
-            .size(size)
-            .shadow(8.dp, RoundedCornerShape(9.dp))
-            .clip(RoundedCornerShape(9.dp))
             .background(color)
     ) {
         if (glyph != null) {
@@ -186,8 +193,17 @@ private fun BoxScope.TiltedSlab(
             )
         }
         if (!imageUrl.isNullOrBlank()) {
+            // Decode at the slab's size instead of the full thumbnail resolution.
+            val context = LocalContext.current
+            val sizePx = with(LocalDensity.current) { size.roundToPx() }
+            val request = remember(imageUrl, sizePx) {
+                ImageRequest.Builder(context)
+                    .data(imageUrl)
+                    .size(sizePx)
+                    .build()
+            }
             AsyncImage(
-                model = imageUrl,
+                model = request,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
@@ -195,6 +211,9 @@ private fun BoxScope.TiltedSlab(
         }
     }
 }
+
+private val SlabShape = RoundedCornerShape(9.dp)
+private val TileShape = RoundedCornerShape(18.dp)
 
 private fun moodTint(category: BrowseCategory): Color {
     val raw = category.color?.let { Color(it.toInt()) }

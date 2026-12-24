@@ -71,7 +71,8 @@ fun ArtistScreen(
     onArtistClick: (ArtistPreview) -> Unit,
     onArtistIdClick: (String) -> Unit = {},
     onPlaylistClick: (Playlist) -> Unit,
-    onStartRadio: (List<Song>) -> Unit,
+    /** Artist radio: (seed songs, YouTube artist station id when known). */
+    onStartRadio: (List<Song>, String?) -> Unit,
     viewModel: ArtistViewModel = koinViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()

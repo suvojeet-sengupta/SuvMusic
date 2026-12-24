@@ -1,480 +1,666 @@
 package com.suvojeet.suvmusic.util
 
-import android.app.NotificationChannel
-import android.app.NotificationManager
+import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import android.provider.Settings
-import androidx.core.app.NotificationCompat
+import android.util.Log
+import androidx.annotation.RequiresApi
+import androidx.core.content.ContextCompat
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
-import com.suvojeet.suvmusic.R
 import com.suvojeet.suvmusic.core.model.Song
+import com.suvojeet.suvmusic.core.model.SongSource
 import com.suvojeet.suvmusic.data.repository.DownloadRepository
+import com.suvojeet.suvmusic.data.repository.RemoteAudioRepository
 import com.suvojeet.suvmusic.data.repository.YouTubeRepository
 import com.suvojeet.suvmusic.di.DownloadDataSource
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
-import java.io.InputStream
+import java.io.IOException
+import java.io.OutputStream
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+/** Outcome of [RingtoneHelper.createRingtone]. */
+sealed interface RingtoneResult {
+    /**
+     * The clip was saved to the system Ringtones collection.
+     * [isDefault] is true when it was also set as the phone's ringtone.
+     */
+    data class Success(val uri: Uri, val isDefault: Boolean, val message: String) : RingtoneResult
+
+    data class Failure(val message: String) : RingtoneResult
+}
+
+/** A failure that already carries the message to show the user. */
+private class RingtoneException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
 /**
- * Helper class to download a song and set it as ringtone
+ * Turns part of a song into a ringtone: gets the audio (downloaded file, device file,
+ * HQ Audio or YouTube stream), trims it to AAC in an .m4a file, saves it to the Ringtones
+ * collection and, when the Modify system settings permission is granted, sets it as the
+ * default ringtone.
  */
 @Singleton
 class RingtoneHelper @Inject constructor(
+    @param:ApplicationContext private val context: Context,
     private val youTubeRepository: YouTubeRepository,
+    private val remoteAudioRepository: RemoteAudioRepository,
     private val downloadRepository: DownloadRepository,
-    @param:DownloadDataSource private val dataSourceFactory: androidx.media3.datasource.DataSource.Factory
+    private val networkMonitor: NetworkMonitor,
+    @param:DownloadDataSource private val dataSourceFactory: DataSource.Factory
 ) {
-    
+
     companion object {
-        private const val CHANNEL_ID = "ringtone_download"
-        private const val NOTIFICATION_ID = 9999
+        private const val TAG = "RingtoneHelper"
+
+        /** Shortest clip we accept. */
+        const val MIN_LENGTH_MS = 5_000L
+
+        /** Default clip length offered by the trimmer. */
+        const val DEFAULT_LENGTH_MS = 30_000L
+
+        /** Longest clip we produce. Phones loop ringtones, so longer clips only waste space. */
+        const val MAX_LENGTH_MS = 40_000L
+
+        private const val OUTPUT_MIME = "audio/mp4"
+        private const val OUTPUT_EXTENSION = "m4a"
+
+        /** Head-room kept free on top of the expected file sizes. */
+        private const val STORAGE_MARGIN_BYTES = 20L * 1024 * 1024
+
+        /** Used when the stream size is unknown (a full song at 256 kbps is well under this). */
+        private const val UNKNOWN_SOURCE_SIZE_BYTES = 15L * 1024 * 1024
     }
-    
+
+    // ---------------------------------------------------------------------------------
+    // Permissions
+    // ---------------------------------------------------------------------------------
+
+    /** True when we may change the default ringtone (Modify system settings). */
+    fun hasSettingsPermission(): Boolean = Settings.System.canWrite(context)
+
+    /** Android 9 and below need the storage permission to write to the public Ringtones folder. */
+    fun needsStoragePermission(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
+            PackageManager.PERMISSION_GRANTED
+
     /**
-     * Download the song, trim it and save to ringtones folder
+     * Opens the system "Modify system settings" screen for this app (or the app info
+     * screen when a ROM hides it). Returns false when nothing could be opened.
      */
-    suspend fun downloadAndTrimAsRingtone(
-        context: Context,
+    fun requestSettingsPermission(activityContext: Context): Boolean {
+        val packageUri = Uri.parse("package:${activityContext.packageName}")
+        val intents = listOf(
+            Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, packageUri),
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri)
+        )
+        for (intent in intents) {
+            try {
+                if (activityContext !is android.app.Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                activityContext.startActivity(intent)
+                return true
+            } catch (e: ActivityNotFoundException) {
+                Log.w(TAG, "No activity for ${intent.action}")
+            } catch (e: SecurityException) {
+                Log.w(TAG, "Cannot open ${intent.action}: ${e.message}")
+            }
+        }
+        return false
+    }
+
+    /** Opens the system sound settings so the user can pick the saved ringtone. */
+    fun openRingtoneSettings(activityContext: Context) {
+        val intents = listOf(
+            Intent(Settings.ACTION_SOUND_SETTINGS),
+            Intent(Settings.ACTION_SETTINGS)
+        )
+        for (intent in intents) {
+            try {
+                if (activityContext !is android.app.Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                activityContext.startActivity(intent)
+                return
+            } catch (e: Exception) {
+                Log.w(TAG, "Cannot open ${intent.action}: ${e.message}")
+            }
+        }
+        SnackbarUtil.showError("Couldn't open sound settings")
+    }
+
+    // ---------------------------------------------------------------------------------
+    // Preview
+    // ---------------------------------------------------------------------------------
+
+    /** A URI the trimmer can preview, or null when the song can't be reached. */
+    suspend fun resolvePreviewUri(song: Song): String? = withContext(Dispatchers.IO) {
+        try {
+            val local = readableLocalUri(song)
+            when {
+                local != null -> local.toString()
+                song.source == SongSource.LOCAL || song.source == SongSource.DOWNLOADED -> null
+                song.source == SongSource.REMOTE -> remoteAudioRepository.getStreamUrl(song.id, 160)
+                    ?: song.streamUrl?.takeIf { it.isNotBlank() }
+                else -> youTubeRepository.getStreamUrl(song.id)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Preview resolve failed for ${song.id}: ${e.message}")
+            null
+        }
+    }
+
+    // ---------------------------------------------------------------------------------
+    // Create
+    // ---------------------------------------------------------------------------------
+
+    /**
+     * Creates the ringtone. Never throws except [CancellationException]; temp files and
+     * half-written MediaStore entries are removed on failure or cancellation.
+     * [onProgress] may be called from a background thread.
+     */
+    suspend fun createRingtone(
         song: Song,
         startMs: Long,
         endMs: Long,
-        onProgress: (Float, String) -> Unit,
-        onComplete: (Boolean, String, Uri?) -> Unit
-    ) = withContext(Dispatchers.IO) {
+        onProgress: (Float, String) -> Unit
+    ): RingtoneResult = withContext(Dispatchers.IO) {
+        val tempFiles = mutableListOf<File>()
         try {
-            onProgress(0.05f, "Getting audio stream...")
-            
-            // Check if already downloaded
-            val downloadedSong = downloadRepository.downloadedSongs.value.find { it.id == song.id }
-            var tempFile: File? = null
-            
-            val localUri = downloadedSong?.localUri?.let { android.net.Uri.parse(it) }
-            if (localUri != null) {
-                onProgress(0.1f, "Using downloaded file...")
-                tempFile = File(context.cacheDir, "temp_ringtone_source_${song.id}")
-                context.contentResolver.openInputStream(localUri)?.use { input ->
-                    tempFile.outputStream().use { output ->
-                        input.copyTo(output)
-                    }
+            val (clipStart, clipEnd) = clampRange(startMs, endMs, song.duration)
+
+            onProgress(0.02f, "Getting the audio")
+            val source: Uri = readableLocalUri(song) ?: run {
+                if (song.source == SongSource.LOCAL || song.source == SongSource.DOWNLOADED) {
+                    throw RingtoneException("This file is no longer on your device.")
                 }
+                val file = downloadSource(song, onProgress)
+                tempFiles += file
+                Uri.fromFile(file)
+            }
+
+            currentCoroutineContext().ensureActive()
+            onProgress(0.55f, "Trimming")
+            val trimmed = File(context.cacheDir, "ringtone_${safeId(song.id)}.$OUTPUT_EXTENSION")
+            tempFiles += trimmed
+            trimmed.delete()
+            ensureFreeSpace(context.cacheDir, 4L * 1024 * 1024)
+            trimAudio(source, trimmed, clipStart, clipEnd) { p ->
+                onProgress(0.55f + p * 0.35f, "Trimming")
+            }
+            if (!trimmed.exists() || trimmed.length() < 1024) {
+                throw RingtoneException("The selected part is empty. Pick a part inside the song.")
+            }
+
+            currentCoroutineContext().ensureActive()
+            onProgress(0.92f, "Saving")
+            val uri = saveToRingtones(trimmed, song)
+
+            val isDefault = setAsDefault(uri)
+            onProgress(1f, "Done")
+            val message = if (isDefault) {
+                "\"${song.title}\" is now your ringtone."
             } else {
-                // Get stream URL
-                val streamResult = youTubeRepository.getStreamUrlForDownload(song.id)
-                if (streamResult == null) {
-                    withContext(Dispatchers.Main) {
-                        onComplete(false, "Failed to get audio stream", null)
-                    }
-                    return@withContext
-                }
-                val streamUrl = streamResult.first
-                
-                onProgress(0.1f, "Fetching audio...")
-                
-                // Use DataSource to leverage cache
-                val dataSpec = androidx.media3.datasource.DataSpec.Builder()
-                    .setUri(Uri.parse(streamUrl))
-                    .setKey(song.id)
-                    .build()
-                
-                val ds = dataSourceFactory.createDataSource()
-                val length = ds.open(dataSpec)
-                val contentLength = if (length != androidx.media3.common.C.LENGTH_UNSET.toLong()) length else -1L
-                val inputStream = androidx.media3.datasource.DataSourceInputStream(ds, dataSpec)
-                
-                tempFile = File(context.cacheDir, "temp_ringtone_source_${song.id}")
-                tempFile.outputStream().use { outputStream ->
-                    val buffer = ByteArray(8192)
-                    var bytesRead: Int
-                    var totalBytesRead = 0L
-                    
-                    while (inputStream.read(buffer).also { bytesRead = it } != -1) {
-                        outputStream.write(buffer, 0, bytesRead)
-                        totalBytesRead += bytesRead
-                        
-                        if (contentLength > 0) {
-                            val progress = 0.1f + (totalBytesRead.toFloat() / contentLength) * 0.4f
-                            withContext(Dispatchers.Main) {
-                                onProgress(progress, "Downloading... ${(progress * 100).toInt()}%")
-                            }
-                        }
-                    }
-                }
-                inputStream.close()
-                ds.close()
+                "\"${song.title}\" was saved to your ringtones. Choose it in sound settings."
             }
-            
-            if (tempFile == null || !tempFile.exists()) {
-                withContext(Dispatchers.Main) {
-                    onComplete(false, "Failed to prepare source file", null)
-                }
-                return@withContext
-            }
-
-            onProgress(0.6f, "Trimming audio...")
-            
-            val trimmedFile = File(context.cacheDir, "trimmed_ringtone_${song.id}.m4a")
-            if (trimmedFile.exists()) trimmedFile.delete()
-
-            val success = trimAudio(context, tempFile, trimmedFile, startMs, endMs)
-            
-            if (!success || !trimmedFile.exists() || trimmedFile.length() == 0L) {
-                withContext(Dispatchers.Main) {
-                    onComplete(false, "Failed to trim audio or output is empty", null)
-                }
-                return@withContext
-            }
-
-            onProgress(0.85f, "Saving ringtone...")
-            
-            // Create file in Ringtones directory
-            val fileName = "${song.title.replace(Regex("[^a-zA-Z0-9\\s]"), "")}_trimmed_${song.id}.m4a"
-            
-            val ringtoneUri: Uri = try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    val contentValues = ContentValues().apply {
-                        put(MediaStore.Audio.Media.DISPLAY_NAME, fileName)
-                        put(MediaStore.Audio.Media.MIME_TYPE, "audio/mp4")
-                        put(MediaStore.Audio.Media.RELATIVE_PATH, Environment.DIRECTORY_RINGTONES)
-                        put(MediaStore.Audio.Media.IS_RINGTONE, true)
-                        put(MediaStore.Audio.Media.IS_NOTIFICATION, true)
-                        put(MediaStore.Audio.Media.IS_ALARM, true)
-                        put(MediaStore.Audio.Media.TITLE, song.title + " (Ringtone)")
-                        put(MediaStore.Audio.Media.ARTIST, song.artist)
-                        put(MediaStore.Audio.Media.IS_PENDING, 1)
-                    }
-                    
-                    val uri = context.contentResolver.insert(
-                        MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-                        contentValues
-                    ) ?: throw Exception("Failed to create MediaStore entry")
-                    
-                    context.contentResolver.openOutputStream(uri)?.use { outputStream ->
-                        trimmedFile.inputStream().use { inputStream ->
-                            inputStream.copyTo(outputStream)
-                        }
-                    }
-
-                    // Release pending status
-                    contentValues.clear()
-                    contentValues.put(MediaStore.Audio.Media.IS_PENDING, 0)
-                    context.contentResolver.update(uri, contentValues, null, null)
-                    
-                    uri
-                } else {
-                    val ringtonesDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_RINGTONES)
-                    if (!ringtonesDir.exists()) ringtonesDir.mkdirs()
-                    
-                    val file = File(ringtonesDir, fileName)
-                    trimmedFile.copyTo(file, overwrite = true)
-                    
-                    val contentValues = ContentValues().apply {
-                        put(MediaStore.Audio.Media.DATA, file.absolutePath)
-                        put(MediaStore.Audio.Media.TITLE, song.title + " (Ringtone)")
-                        put(MediaStore.Audio.Media.ARTIST, song.artist)
-                        put(MediaStore.Audio.Media.MIME_TYPE, "audio/mp4")
-                        put(MediaStore.Audio.Media.IS_RINGTONE, true)
-                        put(MediaStore.Audio.Media.IS_NOTIFICATION, true)
-                        put(MediaStore.Audio.Media.IS_ALARM, true)
-                    }
-                    
-                    context.contentResolver.insert(
-                        MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-                        contentValues
-                    ) ?: Uri.fromFile(file)
-                }
-            } finally {
-                tempFile.delete()
-                trimmedFile.delete()
-            }
-            
-            onProgress(0.95f, "Song saved to Ringtones...")
-            
-            withContext(Dispatchers.Main) {
-                onProgress(1f, "Done!")
-                onComplete(true, "\"${song.title}\" added to system ringtones. Please select it from settings.", ringtoneUri)
-            }
-            
-        } catch (e: Exception) {
-            e.printStackTrace()
-            withContext(Dispatchers.Main) {
-                onComplete(false, "Error: ${e.message}", null)
-            }
+            RingtoneResult.Success(uri, isDefault, message)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: RingtoneException) {
+            Log.w(TAG, "Ringtone failed for ${song.id}: ${e.message}", e.cause)
+            RingtoneResult.Failure(e.message ?: "Couldn't create the ringtone.")
+        } catch (e: Throwable) {
+            Log.e(TAG, "Ringtone failed for ${song.id}", e)
+            RingtoneResult.Failure(userMessageFor(e))
+        } finally {
+            tempFiles.forEach { runCatching { it.delete() } }
         }
     }
 
-    private suspend fun trimAudio(
-        context: Context,
-        inputFile: File,
-        outputFile: File,
-        startMs: Long,
-        endMs: Long
-    ): Boolean = withContext(Dispatchers.Main) {
-        suspendCancellableCoroutine { continuation ->
-            val mediaItem = MediaItem.Builder()
-                .setUri(Uri.fromFile(inputFile))
-                .setClippingConfiguration(
-                    MediaItem.ClippingConfiguration.Builder()
-                        .setStartPositionMs(startMs)
-                        .setEndPositionMs(endMs)
-                        .build()
-                )
-                .build()
+    /**
+     * Validates a selection: start >= 0, at least [MIN_LENGTH_MS], at most [MAX_LENGTH_MS]
+     * and inside the song when its duration is known ([durationMs] <= 0 means unknown).
+     */
+    fun clampRange(startMs: Long, endMs: Long, durationMs: Long): Pair<Long, Long> {
+        val known = durationMs.takeIf { it > 0 }
+        if (known != null && known <= MIN_LENGTH_MS) return 0L to known
 
-            val editedMediaItem = EditedMediaItem.Builder(mediaItem)
-                .setRemoveVideo(true)
-                .build()
+        var start = startMs.coerceAtLeast(0L)
+        if (known != null) start = start.coerceAtMost(known - MIN_LENGTH_MS)
+        var end = if (endMs <= start) start + DEFAULT_LENGTH_MS else endMs
+        end = end.coerceAtMost(start + MAX_LENGTH_MS)
+        if (known != null) end = end.coerceAtMost(known)
+        if (end - start < MIN_LENGTH_MS) end = start + MIN_LENGTH_MS
+        return start to end
+    }
 
-            val transformer = Transformer.Builder(context)
-                .setAudioMimeType(MimeTypes.AUDIO_AAC)
-                .build()
+    // ---------------------------------------------------------------------------------
+    // Source
+    // ---------------------------------------------------------------------------------
 
-            val listener = object : Transformer.Listener {
-                override fun onCompleted(composition: Composition, exportResult: ExportResult) {
-                    continuation.resume(true)
+    /** A local copy of the song we can read: a finished download or a device file. */
+    private fun readableLocalUri(song: Song): Uri? {
+        val candidates = listOfNotNull(
+            downloadRepository.downloadedSongs.value.firstOrNull { it.id == song.id }?.localUri,
+            song.localUri
+        ).filter { it.isNotBlank() }.distinct()
+
+        for (raw in candidates) {
+            val uri = if (raw.startsWith("/")) Uri.fromFile(File(raw)) else Uri.parse(raw)
+            val readable = try {
+                if (uri.scheme == "file") {
+                    uri.path?.let { File(it).canRead() } == true
+                } else {
+                    context.contentResolver.openInputStream(uri)?.use { true } == true
                 }
-
-                override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
-                    exportException.printStackTrace()
-                    continuation.resume(false)
-                }
-            }
-
-            transformer.addListener(listener)
-            try {
-                transformer.start(editedMediaItem, outputFile.absolutePath)
             } catch (e: Exception) {
-                e.printStackTrace()
-                continuation.resume(false)
+                false
             }
+            if (readable) return uri
+        }
+        return null
+    }
 
-            continuation.invokeOnCancellation {
-                transformer.cancel()
+    /** Streams the song into a temp file (the shared media cache is used when it has the bytes). */
+    private suspend fun downloadSource(song: Song, onProgress: (Float, String) -> Unit): File {
+        val stream = resolveStream(song)
+
+        val dataSpec = DataSpec.Builder()
+            .setUri(Uri.parse(stream.url))
+            .setKey(stream.cacheKey)
+            .build()
+
+        val target = File(context.cacheDir, "ringtone_src_${safeId(song.id)}.${stream.extension}")
+        target.delete()
+
+        val dataSource = dataSourceFactory.createDataSource()
+        try {
+            val opened = try {
+                dataSource.open(dataSpec)
+            } catch (e: IOException) {
+                throw RingtoneException(networkMessage(), e)
             }
+            val length = if (opened != C.LENGTH_UNSET.toLong()) opened
+            else Uri.parse(stream.url).getQueryParameter("clen")?.toLongOrNull() ?: -1L
+
+            ensureFreeSpace(context.cacheDir, if (length > 0) length * 2 else UNKNOWN_SOURCE_SIZE_BYTES)
+
+            onProgress(0.05f, "Downloading")
+            // The DataSource is already open: read from it directly. Wrapping it in
+            // DataSourceInputStream would open it a second time, which Cronet rejects.
+            val buffer = ByteArray(64 * 1024)
+            var total = 0L
+            var lastReported = 0f
+            try {
+                FileOutputStream(target).use { out ->
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val n = dataSource.read(buffer, 0, buffer.size)
+                        if (n == C.RESULT_END_OF_INPUT) break
+                        out.write(buffer, 0, n)
+                        total += n
+                        if (length > 0) {
+                            val p = 0.05f + (total.toFloat() / length).coerceIn(0f, 1f) * 0.5f
+                            if (p - lastReported >= 0.01f) {
+                                lastReported = p
+                                onProgress(p, "Downloading")
+                            }
+                        }
+                    }
+                }
+            } catch (e: IOException) {
+                if (isNoSpace(e)) throw RingtoneException(noSpaceMessage(), e)
+                throw RingtoneException(networkMessage(), e)
+            }
+            if (total == 0L) throw RingtoneException("The audio stream was empty. Try again.")
+            return target
+        } catch (e: Throwable) {
+            target.delete()
+            throw e
+        } finally {
+            runCatching { dataSource.close() }
         }
     }
-    
-    /**
-     * Download the song and save to ringtones folder
-     */
-    suspend fun downloadAndSetAsRingtone(
-        context: Context,
-        song: Song,
-        onProgress: (Float, String) -> Unit,
-        onComplete: (Boolean, String, Uri?) -> Unit
-    ) = withContext(Dispatchers.IO) {
-        try {
-            onProgress(0f, "Getting audio stream...")
-            
-            // Check if already downloaded
-            val downloadedSong = downloadRepository.downloadedSongs.value.find { it.id == song.id }
-            val inputStream: InputStream
-            var contentLength: Long = -1L
-            var dataSource: androidx.media3.datasource.DataSource? = null
 
-            val localUri = downloadedSong?.localUri?.let { android.net.Uri.parse(it) }
-            if (localUri != null) {
-                onProgress(0.1f, "Using downloaded file...")
-                inputStream = context.contentResolver.openInputStream(localUri) ?: run {
-                    withContext(Dispatchers.Main) {
-                        onComplete(false, "Could not open downloaded file", null)
-                    }
-                    return@withContext
+    private data class StreamInfo(val url: String, val extension: String, val cacheKey: String)
+
+    private suspend fun resolveStream(song: Song): StreamInfo {
+        val info = try {
+            when (song.source) {
+                SongSource.REMOTE -> {
+                    val url = remoteAudioRepository.getStreamUrl(song.id, 320)
+                        ?: song.streamUrl?.takeIf { it.isNotBlank() }
+                    // Own cache key: the player may have cached another bitrate under the bare id.
+                    url?.let { StreamInfo(it, "m4a", "${song.id}_ringtone_src") }
                 }
+                else -> youTubeRepository.getStreamUrlForDownload(song.id)?.let { (url, ext) ->
+                    StreamInfo(url, ext.ifBlank { "m4a" }, StreamCacheKey.of(song.id, url))
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Stream resolve failed for ${song.id}: ${e.message}")
+            null
+        }
+        return info ?: throw RingtoneException(
+            if (!networkMonitor.isCurrentlyConnected()) {
+                "You're offline. Connect to the internet or download the song first."
             } else {
-                // Get stream URL
-                val streamResult = youTubeRepository.getStreamUrlForDownload(song.id)
-                if (streamResult == null) {
-                    withContext(Dispatchers.Main) {
-                        onComplete(false, "Failed to get audio stream", null)
-                    }
-                    return@withContext
-                }
-                val streamUrl = streamResult.first
-                
-                onProgress(0.1f, "Fetching audio (using cache if available)...")
-                
-                // Use DataSource to leverage cache
-                val dataSpec = androidx.media3.datasource.DataSpec.Builder()
-                    .setUri(Uri.parse(streamUrl))
-                    .setKey(song.id)
+                "Couldn't get the audio for this song. Try again later."
+            }
+        )
+    }
+
+    // ---------------------------------------------------------------------------------
+    // Trim
+    // ---------------------------------------------------------------------------------
+
+    /** Clips [input] to [startMs]..[endMs] and encodes it to AAC in an MP4 (.m4a) container. */
+    private suspend fun trimAudio(
+        input: Uri,
+        output: File,
+        startMs: Long,
+        endMs: Long,
+        onProgress: (Float) -> Unit
+    ) = withContext(Dispatchers.Main) {
+        // Transformer must be created and driven on a thread with a Looper.
+        val mediaItem = MediaItem.Builder()
+            .setUri(input)
+            .setClippingConfiguration(
+                MediaItem.ClippingConfiguration.Builder()
+                    .setStartPositionMs(startMs)
+                    .setEndPositionMs(endMs)
                     .build()
-                
-                val ds = dataSourceFactory.createDataSource()
-                dataSource = ds
-                val length = ds.open(dataSpec)
-                contentLength = if (length != androidx.media3.common.C.LENGTH_UNSET.toLong()) length else -1L
-                inputStream = androidx.media3.datasource.DataSourceInputStream(ds, dataSpec)
-            }
-            
-            // Create file in Ringtones directory
-            val fileName = "${song.title.replace(Regex("[^a-zA-Z0-9\\s]"), "")}_${song.id}.m4a"
-            
-            val ringtoneUri: Uri = try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    // Use MediaStore for Android 10+
-                    val contentValues = ContentValues().apply {
-                        put(MediaStore.Audio.Media.DISPLAY_NAME, fileName)
-                        put(MediaStore.Audio.Media.MIME_TYPE, "audio/mp4")
-                        put(MediaStore.Audio.Media.RELATIVE_PATH, Environment.DIRECTORY_RINGTONES)
-                        put(MediaStore.Audio.Media.IS_RINGTONE, true)
-                        put(MediaStore.Audio.Media.IS_NOTIFICATION, true)
-                        put(MediaStore.Audio.Media.IS_ALARM, true)
-                        put(MediaStore.Audio.Media.TITLE, song.title)
-                        put(MediaStore.Audio.Media.ARTIST, song.artist)
-                    }
-                    
-                    val uri = context.contentResolver.insert(
-                        MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-                        contentValues
-                    ) ?: run {
-                        withContext(Dispatchers.Main) {
-                            onComplete(false, "Failed to create ringtone file", null)
-                        }
-                        return@withContext
-                    }
-                    
-                    // Write to URI
-                    context.contentResolver.openOutputStream(uri)?.use { outputStream ->
-                        val buffer = ByteArray(8192)
-                        var bytesRead: Int
-                        var totalBytesRead = 0L
-                        
-                        while (inputStream.read(buffer).also { bytesRead = it } != -1) {
-                            outputStream.write(buffer, 0, bytesRead)
-                            totalBytesRead += bytesRead
-                            
-                            if (contentLength > 0) {
-                                val progress = 0.1f + (totalBytesRead.toFloat() / contentLength) * 0.7f
-                                withContext(Dispatchers.Main) {
-                                    onProgress(progress, "Downloading... ${(progress * 100).toInt()}%")
-                                }
-                            }
-                        }
-                    }
-                    uri
-                } else {
-                    // Legacy approach for older Android versions
-                    val ringtonesDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_RINGTONES)
-                    if (!ringtonesDir.exists()) ringtonesDir.mkdirs()
-                    
-                    val file = File(ringtonesDir, fileName)
-                    FileOutputStream(file).use { outputStream ->
-                        val buffer = ByteArray(8192)
-                        var bytesRead: Int
-                        var totalBytesRead = 0L
-                        
-                        while (inputStream.read(buffer).also { bytesRead = it } != -1) {
-                            outputStream.write(buffer, 0, bytesRead)
-                            totalBytesRead += bytesRead
-                            
-                            if (contentLength > 0) {
-                                val progress = 0.1f + (totalBytesRead.toFloat() / contentLength) * 0.7f
-                                withContext(Dispatchers.Main) {
-                                    onProgress(progress, "Downloading... ${(progress * 100).toInt()}%")
-                                }
-                            }
-                        }
-                    }
-                    
-                    // Add to MediaStore
-                    val contentValues = ContentValues().apply {
-                        put(MediaStore.Audio.Media.DATA, file.absolutePath)
-                        put(MediaStore.Audio.Media.TITLE, song.title)
-                        put(MediaStore.Audio.Media.ARTIST, song.artist)
-                        put(MediaStore.Audio.Media.MIME_TYPE, "audio/mp4")
-                        put(MediaStore.Audio.Media.IS_RINGTONE, true)
-                        put(MediaStore.Audio.Media.IS_NOTIFICATION, true)
-                        put(MediaStore.Audio.Media.IS_ALARM, true)
-                    }
-                    
-                    context.contentResolver.insert(
-                        MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-                        contentValues
-                    ) ?: Uri.fromFile(file)
+            )
+            .build()
+        val edited = EditedMediaItem.Builder(mediaItem)
+            .setRemoveVideo(true)
+            .build()
+        val transformer = Transformer.Builder(context)
+            .setAudioMimeType(MimeTypes.AUDIO_AAC)
+            .build()
+
+        val progressJob = launch {
+            val holder = ProgressHolder()
+            while (isActive) {
+                delay(250)
+                if (transformer.getProgress(holder) == Transformer.PROGRESS_STATE_AVAILABLE) {
+                    onProgress((holder.progress / 100f).coerceIn(0f, 1f))
                 }
-            } finally {
-                inputStream.close()
-                dataSource?.close()
-            }
-            
-            onProgress(0.9f, "Saving to Ringtones...")
-            
-            withContext(Dispatchers.Main) {
-                onProgress(1f, "Done!")
-                onComplete(true, "\"${song.title}\" added to system ringtones.", ringtoneUri)
-            }
-            
-        } catch (e: Exception) {
-            e.printStackTrace()
-            withContext(Dispatchers.Main) {
-                onComplete(false, "Error: ${e.message}", null)
             }
         }
-    }
-    
-    /**
-     * Open system ringtone settings
-     */
-    fun openRingtoneSettings(context: Context, ringtoneUri: Uri? = null) {
+
         try {
-            val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
-                putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_RINGTONE)
-                putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Select Ringtone")
-                if (ringtoneUri != null) {
-                    putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, ringtoneUri)
+            suspendCancellableCoroutine<Unit> { cont ->
+                transformer.addListener(object : Transformer.Listener {
+                    override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                        if (cont.isActive) cont.resume(Unit)
+                    }
+
+                    override fun onError(
+                        composition: Composition,
+                        exportResult: ExportResult,
+                        exportException: ExportException
+                    ) {
+                        if (cont.isActive) {
+                            cont.resumeWithException(
+                                RingtoneException(trimErrorMessage(exportException), exportException)
+                            )
+                        }
+                    }
+                })
+                cont.invokeOnCancellation {
+                    // May run on the cancelling thread; Transformer must be touched on Main.
+                    Handler(Looper.getMainLooper()).post { runCatching { transformer.cancel() } }
                 }
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                try {
+                    transformer.start(edited, output.absolutePath)
+                } catch (e: Exception) {
+                    if (cont.isActive) {
+                        cont.resumeWithException(RingtoneException("Couldn't trim this song.", e))
+                    }
+                }
             }
-            context.startActivity(intent)
-        } catch (e: Exception) {
-            // Fallback to general sound settings
-            val intent = Intent(Settings.ACTION_SOUND_SETTINGS).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
+        } finally {
+            progressJob.cancel()
         }
     }
 
-    /**
-     * Check if we have permission to write system settings
-     */
-    fun hasSettingsPermission(context: Context): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            Settings.System.canWrite(context)
+    private fun trimErrorMessage(e: ExportException): String = when {
+        isNoSpace(e) -> noSpaceMessage()
+        // 2xxx: input/output errors (network, file access).
+        e.errorCode / 1000 == 2 -> networkMessage()
+        // 3xxx: decoder errors.
+        e.errorCode / 1000 == 3 -> "This phone can't decode this song's audio format."
+        else -> "Couldn't trim this song."
+    }
+
+    // ---------------------------------------------------------------------------------
+    // Save
+    // ---------------------------------------------------------------------------------
+
+    private fun saveToRingtones(file: File, song: Song): Uri {
+        val displayName = fileNameFor(song)
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            saveScoped(file, displayName, song)
         } else {
-            true
+            saveLegacy(file, displayName, song)
         }
     }
 
-    /**
-     * Request permission to write system settings
-     */
-    fun requestSettingsPermission(context: Context) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            val intent = Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS).apply {
-                data = Uri.parse("package:${context.packageName}")
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    private fun ringtoneValues(song: Song) = ContentValues().apply {
+        put(MediaStore.Audio.Media.TITLE, song.title)
+        put(MediaStore.Audio.Media.ARTIST, song.artist)
+        put(MediaStore.Audio.Media.MIME_TYPE, OUTPUT_MIME)
+        put(MediaStore.Audio.Media.IS_RINGTONE, true)
+        put(MediaStore.Audio.Media.IS_NOTIFICATION, false)
+        put(MediaStore.Audio.Media.IS_ALARM, true)
+        // Keep ringtone clips out of music libraries (including our own device-songs list).
+        put(MediaStore.Audio.Media.IS_MUSIC, false)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun saveScoped(file: File, displayName: String, song: Song): Uri {
+        val resolver = context.contentResolver
+        val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val relativePath = Environment.DIRECTORY_RINGTONES + "/"
+
+        // Replace our earlier clip of the same song so repeated attempts don't pile up copies.
+        val existing = try {
+            resolver.query(
+                collection,
+                arrayOf(MediaStore.Audio.Media._ID),
+                "${MediaStore.Audio.Media.RELATIVE_PATH}=? AND ${MediaStore.Audio.Media.DISPLAY_NAME}=?",
+                arrayOf(relativePath, displayName),
+                null
+            )?.use { c -> if (c.moveToFirst()) ContentUris.withAppendedId(collection, c.getLong(0)) else null }
+        } catch (e: Exception) {
+            null
+        }
+
+        if (existing != null) {
+            try {
+                resolver.update(existing, ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 1) }, null, null)
+                writeTo(existing, file, "wt")
+                val values = ringtoneValues(song).apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }
+                resolver.update(existing, values, null, null)
+                return existing
+            } catch (e: SecurityException) {
+                // Not ours (e.g. left over from an earlier install): add a new entry instead.
+                Log.i(TAG, "Existing ringtone entry not writable, adding a new one")
             }
-            context.startActivity(intent)
+        }
+
+        val values = ringtoneValues(song).apply {
+            put(MediaStore.Audio.Media.DISPLAY_NAME, displayName)
+            put(MediaStore.Audio.Media.RELATIVE_PATH, relativePath)
+            put(MediaStore.Audio.Media.IS_PENDING, 1)
+        }
+        val uri = try {
+            resolver.insert(collection, values)
+        } catch (e: Exception) {
+            throw RingtoneException("Couldn't save to your ringtones.", e)
+        } ?: throw RingtoneException("Couldn't save to your ringtones.")
+
+        try {
+            writeTo(uri, file, "w")
+            resolver.update(uri, ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }, null, null)
+            return uri
+        } catch (e: Throwable) {
+            runCatching { resolver.delete(uri, null, null) }
+            throw e
         }
     }
+
+    @Suppress("DEPRECATION")
+    private fun saveLegacy(file: File, displayName: String, song: Song): Uri {
+        if (needsStoragePermission()) {
+            throw RingtoneException("Storage access is needed to save ringtones.")
+        }
+        val resolver = context.contentResolver
+        val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_RINGTONES)
+        if (!dir.exists() && !dir.mkdirs()) {
+            throw RingtoneException("Couldn't open the Ringtones folder.")
+        }
+        val target = File(dir, displayName)
+        try {
+            file.inputStream().use { input -> FileOutputStream(target).use { out -> input.copyTo(out) } }
+        } catch (e: IOException) {
+            target.delete()
+            throw if (isNoSpace(e)) RingtoneException(noSpaceMessage(), e) else e
+        }
+
+        val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+        val dataColumn = MediaStore.Audio.Media.DATA
+        val values = ringtoneValues(song).apply {
+            put(dataColumn, target.absolutePath)
+            put(MediaStore.Audio.Media.DISPLAY_NAME, displayName)
+            put(MediaStore.Audio.Media.SIZE, target.length())
+        }
+        val existing = try {
+            resolver.query(collection, arrayOf(MediaStore.Audio.Media._ID), "$dataColumn=?", arrayOf(target.absolutePath), null)
+                ?.use { c -> if (c.moveToFirst()) ContentUris.withAppendedId(collection, c.getLong(0)) else null }
+        } catch (e: Exception) {
+            null
+        }
+        if (existing != null) {
+            resolver.update(existing, values, null, null)
+            return existing
+        }
+        return resolver.insert(collection, values)
+            ?: throw RingtoneException("Couldn't add the ringtone to the system list.")
+    }
+
+    private fun writeTo(uri: Uri, file: File, mode: String) {
+        val out: OutputStream = context.contentResolver.openOutputStream(uri, mode)
+            ?: throw RingtoneException("Couldn't save to your ringtones.")
+        try {
+            out.use { o -> file.inputStream().use { it.copyTo(o) } }
+        } catch (e: IOException) {
+            throw if (isNoSpace(e)) RingtoneException(noSpaceMessage(), e) else e
+        }
+    }
+
+    private fun setAsDefault(uri: Uri): Boolean {
+        if (!hasSettingsPermission()) return false
+        return try {
+            RingtoneManager.setActualDefaultRingtoneUri(context, RingtoneManager.TYPE_RINGTONE, uri)
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "Couldn't set default ringtone: ${e.message}")
+            false
+        }
+    }
+
+    // ---------------------------------------------------------------------------------
+    // Utilities
+    // ---------------------------------------------------------------------------------
+
+    /** "Title - Artist.m4a" with characters that file systems reject removed. */
+    private fun fileNameFor(song: Song): String {
+        fun clean(s: String) = s
+            .replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .trim('.')
+            .trim()
+        val title = clean(song.title)
+        val artist = clean(song.artist)
+        val base = when {
+            title.isEmpty() -> "Ringtone"
+            artist.isEmpty() -> title
+            else -> "$title - $artist"
+        }.take(100).trim()
+        return "$base.$OUTPUT_EXTENSION"
+    }
+
+    private fun safeId(id: String): String = id.replace(Regex("[^A-Za-z0-9_-]"), "_").take(64)
+
+    private fun ensureFreeSpace(dir: File, neededBytes: Long) {
+        val free = dir.usableSpace
+        // 0 means "unknown" on some file systems: don't block on it.
+        if (free > 0L && free < neededBytes + STORAGE_MARGIN_BYTES) {
+            throw RingtoneException(noSpaceMessage())
+        }
+    }
+
+    private fun isNoSpace(t: Throwable?): Boolean {
+        var cur = t
+        var depth = 0
+        while (cur != null && depth < 8) {
+            val msg = cur.message.orEmpty()
+            if (msg.contains("ENOSPC") || msg.contains("No space left", ignoreCase = true)) return true
+            cur = cur.cause
+            depth++
+        }
+        return false
+    }
+
+    private fun userMessageFor(e: Throwable): String = when {
+        isNoSpace(e) -> noSpaceMessage()
+        e is SecurityException -> "SuvMusic isn't allowed to save ringtones on this phone."
+        e is IOException -> networkMessage()
+        else -> "Couldn't create the ringtone. Try again."
+    }
+
+    private fun noSpaceMessage() = "Not enough storage space. Free up some space and try again."
+
+    private fun networkMessage() =
+        if (!networkMonitor.isCurrentlyConnected()) "You're offline. Connect to the internet and try again."
+        else "The download was interrupted. Check your connection and try again."
 }

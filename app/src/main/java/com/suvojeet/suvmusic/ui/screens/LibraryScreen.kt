@@ -100,7 +100,6 @@ import org.koin.compose.viewmodel.koinViewModel
 import com.suvojeet.suvmusic.core.model.Album
 import com.suvojeet.suvmusic.core.model.PlaylistDisplayItem
 import com.suvojeet.suvmusic.core.model.Song
-import com.suvojeet.suvmusic.ui.components.CreatePlaylistDialog
 import com.suvojeet.suvmusic.ui.components.MediaMenuBottomSheet
 import com.suvojeet.suvmusic.ui.components.RenamePlaylistDialog
 import com.suvojeet.suvmusic.ui.components.DeletePlaylistDialog
@@ -122,7 +121,10 @@ fun LibraryScreen(
     onAlbumClick: (Album) -> Unit = {},
     onDownloadsClick: () -> Unit = {},
     onImportPlaylist: () -> Unit = {},
-    viewModel: LibraryViewModel = koinViewModel()
+    /** Playlist radio: (songs, playlistId). */
+    onStartPlaylistRadio: (List<Song>, String?) -> Unit = { songs, _ -> onSongClick(songs.shuffled(), 0) },
+    viewModel: LibraryViewModel = koinViewModel(),
+    playlistMgmtViewModel: com.suvojeet.suvmusic.ui.viewmodel.PlaylistManagementViewModel = koinViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
@@ -135,8 +137,6 @@ fun LibraryScreen(
     }
 
     // Dialog States
-    var showCreatePlaylistDialog by remember { mutableStateOf(false) }
-    var isCreatingPlaylist by remember { mutableStateOf(false) }
     
     // Playlist Menu State
     var showPlaylistMenu by remember { mutableStateOf(false) }
@@ -331,19 +331,9 @@ fun LibraryScreen(
     }
     
     // Components (Dialogs, Bottom Sheets)
-     CreatePlaylistDialog(
-        isVisible = showCreatePlaylistDialog,
-        isCreating = isCreatingPlaylist,
-        onDismiss = { showCreatePlaylistDialog = false },
-        onCreate = { title, description, isPrivate, syncWithYt ->
-            isCreatingPlaylist = true
-            viewModel.createPlaylist(title, description, isPrivate, syncWithYt) {
-                isCreatingPlaylist = false
-                showCreatePlaylistDialog = false
-            }
-        },
-        isLoggedIn = uiState.isLoggedIn
-    )
+    // Create playlist and add-to-playlist go through the shared flow, which writes the new
+    // playlist to the library at once so it shows up here without a refresh.
+    com.suvojeet.suvmusic.ui.components.PlaylistManagementHost(viewModel = playlistMgmtViewModel)
     
      // Playlist Menu Bottom Sheet
     if (showPlaylistMenu && selectedPlaylist != null) {
@@ -355,10 +345,10 @@ fun LibraryScreen(
             subtitle = if (playlist.songCount > 0) com.suvojeet.suvmusic.util.TimeUtil.songCount(playlist.songCount) else "Playlist",
             thumbnailUrl = playlist.thumbnailUrl,
             onShuffle = { viewModel.shufflePlay(playlist.id) },
-            onStartRadio = { viewModel.shufflePlay(playlist.id) }, // You might want a real radio here
+            onStartRadio = { viewModel.loadPlaylistForRadio(playlist.id, onStartPlaylistRadio) },
             onPlayNext = { viewModel.playNext(playlist.id) },
             onAddToQueue = { viewModel.addToQueue(playlist.id) },
-            onAddToPlaylist = { },
+            onAddToPlaylist = { playlistMgmtViewModel.showAddToPlaylistSheetForPlaylist(playlist.id) },
             onDownload = { viewModel.downloadPlaylist(playlist) },
             onShare = { 
                 val shareText = "Check out this playlist: ${playlist.name}\n${playlist.url}"
@@ -438,7 +428,7 @@ fun LibraryScreen(
                         .fillMaxWidth()
                         .clickable {
                             showAddMenu = false
-                            showCreatePlaylistDialog = true
+                            playlistMgmtViewModel.showCreatePlaylistDialog()
                         }
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically

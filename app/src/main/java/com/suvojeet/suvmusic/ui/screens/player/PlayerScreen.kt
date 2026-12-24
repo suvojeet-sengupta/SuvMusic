@@ -94,6 +94,7 @@ import com.suvojeet.suvmusic.ui.components.PlaybackSpeedSheet
 import com.suvojeet.suvmusic.ui.components.OutputDeviceSheet
 import com.suvojeet.suvmusic.ui.components.RingtoneTrimmerDialog
 import com.suvojeet.suvmusic.ui.components.RingtoneProgressDialog
+import com.suvojeet.suvmusic.ui.components.RingtonePermissionDialog
 
 /**
  * State object for PlayerScreen to reduce parameter count.
@@ -855,7 +856,8 @@ fun AdaptiveSupportingContent(
                 onLineSpacingChange = { coroutineScope.launch { sessionManager.setLyricsLineSpacing(it) } }, onFontSizeChange = { coroutineScope.launch { sessionManager.setLyricsFontSize(it) } },
                 onBlurChange = { coroutineScope.launch { sessionManager.setLyricsBlur(it) } },
                 onTextPositionChange = { coroutineScope.launch { sessionManager.setLyricsTextPosition(it) } }, onAnimationTypeChange = { coroutineScope.launch { sessionManager.setLyricsAnimationType(it) } },
-                isPlaying = playerState.isPlaying, onPlayPause = actions.onPlayPause, onNext = actions.onNext, onPrevious = actions.onPrevious
+                isPlaying = playerState.isPlaying, onPlayPause = actions.onPlayPause, onNext = actions.onNext, onPrevious = actions.onPrevious,
+                accentColor = dominantColors.accent
             )
         }
         is PlayerOverlay.Related -> {
@@ -979,7 +981,8 @@ fun BoxScope.OverlaysContent(
                 onLineSpacingChange = { coroutineScope.launch { sessionManager.setLyricsLineSpacing(it) } }, onFontSizeChange = { coroutineScope.launch { sessionManager.setLyricsFontSize(it) } },
                 onBlurChange = { coroutineScope.launch { sessionManager.setLyricsBlur(it) } },
                 onTextPositionChange = { coroutineScope.launch { sessionManager.setLyricsTextPosition(it) } }, onAnimationTypeChange = { coroutineScope.launch { sessionManager.setLyricsAnimationType(it) } },
-                isPlaying = playerState.isPlaying, onPlayPause = actions.onPlayPause, onNext = actions.onNext, onPrevious = actions.onPrevious
+                isPlaying = playerState.isPlaying, onPlayPause = actions.onPlayPause, onNext = actions.onNext, onPrevious = actions.onPrevious,
+                accentColor = dominantColors.accent
             )
         }
 
@@ -1021,19 +1024,18 @@ fun BoxScope.OverlaysContent(
             onDownload = { if (menuSong.id == song?.id) actions.onDownload() else com.suvojeet.suvmusic.service.DownloadService.startDownload(context, menuSong) },
             onDeleteDownload = { playerViewModel.deleteDownload(menuSong.id) }, onPlayNext = { playerViewModel.playNext(menuSong) }, onAddToQueue = { playerViewModel.addToQueue(menuSong) },
             onViewInfo = { onOverlayChange(PlayerOverlay.None); actions.onOpenSongInfo(menuSong) }, onAddToPlaylist = { onOverlayChange(PlayerOverlay.None); playlistViewModel.showAddToPlaylistSheet(menuSong) },
-            onSleepTimer = { onOverlayChange(PlayerOverlay.SleepTimer) }, onStartRadio = { actions.onStartRadio() },
+            onSleepTimer = { onOverlayChange(PlayerOverlay.SleepTimer) }, onStartRadio = { if (menuSong.id == song?.id) actions.onStartRadio() else playerViewModel.startRadio(menuSong) },
             onListenTogether = { onOverlayChange(PlayerOverlay.None); actions.onListenTogetherClick() }, 
             onPlaybackSpeed = { onOverlayChange(PlayerOverlay.None); onOverlayChange(PlayerOverlay.PlaybackSpeed) }, onEqualizerClick = { onOverlayChange(PlayerOverlay.None); onOverlayChange(PlayerOverlay.Equalizer) },
             currentSpeed = playerState.playbackSpeed, isFromQueue = (activeOverlay as? PlayerOverlay.Actions)?.fromQueue ?: false, isCurrentlyPlaying = menuSong.id == song?.id,
-            onSetRingtone = { if (ringtoneViewModel.ringtoneHelper.hasSettingsPermission(context)) ringtoneViewModel.showTrimmer(menuSong) else { com.suvojeet.suvmusic.util.SnackbarUtil.showWarning("Please allow 'Modify System Settings' permission"); ringtoneViewModel.ringtoneHelper.requestSettingsPermission(context) } },
+            onSetRingtone = { ringtoneViewModel.start(menuSong) },
             isDarkTheme = isAppInDarkTheme
         )
     }
 
 
-    if (playlistUiState.showAddToPlaylistSheet && playlistUiState.selectedSongs.isNotEmpty()) {
-        AddToPlaylistSheet(songs = playlistUiState.selectedSongs, isVisible = true, playlists = playlistUiState.userPlaylists, isLoading = playlistUiState.isLoadingPlaylists, onDismiss = { playlistViewModel.hideAddToPlaylistSheet() }, onAddToPlaylist = { playlistViewModel.addSongsToPlaylist(it) }, onCreateNewPlaylist = { playlistViewModel.showCreatePlaylistDialog() })
-    }
+    // The add-to-playlist sheet is drawn by MainActivity's PlaylistManagementHost, which
+    // shares this activity-scoped ViewModel; drawing it here too stacked two sheets.
 
     SleepTimerSheet(
         isVisible = activeOverlay is PlayerOverlay.SleepTimer, currentOption = state.sleepTimerOption, 
@@ -1067,20 +1069,30 @@ fun BoxScope.OverlaysContent(
     )
 
     val ringtoneUiState by ringtoneViewModel.uiState.collectAsStateWithLifecycle()
-    if (ringtoneUiState.showTrimmer && ringtoneUiState.targetSong != null) {
-        RingtoneTrimmerDialog(
-            isVisible = true, song = ringtoneUiState.targetSong!!, onDismiss = { ringtoneViewModel.hideTrimmer() },
-            onResolveStreamUrl = suspend { ringtoneViewModel.getStreamUrl(it) },
-            onConfirm = { start, end -> ringtoneViewModel.setAsRingtone(context, ringtoneUiState.targetSong!!, start, end) },
-            dominantColors = dominantColors
+    val ringtoneSong = ringtoneUiState.targetSong
+    val ringtonePermission = ringtoneUiState.pendingPermission
+    if (ringtonePermission != null && ringtoneSong != null) {
+        RingtonePermissionDialog(
+            permission = ringtonePermission, denied = ringtoneUiState.permissionDenied,
+            onOpenSettings = { ringtoneViewModel.openWriteSettings(context) },
+            onStoragePermissionResult = { ringtoneViewModel.onStoragePermissionResult(it) },
+            onSaveOnly = { ringtoneViewModel.continueWithoutSettings() }, onResume = { ringtoneViewModel.onResume() },
+            onDismiss = { ringtoneViewModel.dismissPermissionPrompt() }
         )
     }
-    
+    if (ringtoneUiState.showTrimmer && ringtoneSong != null) {
+        RingtoneTrimmerDialog(
+            song = ringtoneSong, canSetDefault = ringtoneUiState.canSetDefault, onDismiss = { ringtoneViewModel.hideTrimmer() },
+            onResolvePreviewUri = { ringtoneViewModel.resolvePreviewUri(it) },
+            onConfirm = { start, end -> ringtoneViewModel.setAsRingtone(ringtoneSong, start, end) }
+        )
+    }
     if (ringtoneUiState.showProgress) {
         RingtoneProgressDialog(
-            isVisible = true, progress = ringtoneUiState.progress, statusMessage = ringtoneUiState.statusMessage,
-            isComplete = ringtoneUiState.isComplete, isSuccess = ringtoneUiState.isSuccess, onDismiss = { ringtoneViewModel.dismissProgress() },
-            onOpenSettings = { ringtoneViewModel.ringtoneHelper.openRingtoneSettings(context, ringtoneUiState.ringtoneUri); ringtoneViewModel.dismissProgress() }
+            progress = ringtoneUiState.progress, statusMessage = ringtoneUiState.statusMessage,
+            isComplete = ringtoneUiState.isComplete, isSuccess = ringtoneUiState.isSuccess, isDefaultSet = ringtoneUiState.isDefaultSet,
+            onCancel = { ringtoneViewModel.cancel() }, onDismiss = { ringtoneViewModel.dismissProgress() },
+            onRetry = { ringtoneViewModel.retry() }, onOpenSettings = { ringtoneViewModel.openSoundSettings(context) }
         )
     }
 

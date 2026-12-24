@@ -34,8 +34,6 @@ import com.suvojeet.suvmusic.core.model.Song
 import com.suvojeet.suvmusic.ui.components.SharpArtwork
 import com.suvojeet.suvmusic.ui.screens.viewmodel.HistoryEntry
 import androidx.compose.ui.graphics.graphicsLayer
-import com.suvojeet.suvmusic.ui.components.AddToPlaylistSheet
-import com.suvojeet.suvmusic.ui.components.CreatePlaylistDialog
 import com.suvojeet.suvmusic.ui.screens.viewmodel.RecentsViewModel
 import com.suvojeet.suvmusic.ui.viewmodel.PlaylistManagementViewModel
 import java.text.SimpleDateFormat
@@ -349,32 +347,13 @@ fun RecentsScreen(
         )
     }
 
-    // Add to Playlist Sheet
+    // Add to playlist: sheet, create dialog, duplicate prompt and messages.
     val playlistMgmtState by playlistViewModel.uiState.collectAsState()
-    if (playlistMgmtState.showAddToPlaylistSheet && playlistMgmtState.selectedSongs.isNotEmpty()) {
-        AddToPlaylistSheet(
-            songs = playlistMgmtState.selectedSongs,
-            isVisible = true,
-            playlists = playlistMgmtState.userPlaylists,
-            isLoading = playlistMgmtState.isLoadingPlaylists || playlistMgmtState.isAddingSong,
-            onDismiss = { playlistViewModel.hideAddToPlaylistSheet() },
-            onAddToPlaylist = { playlistId -> 
-                playlistViewModel.addSongsToPlaylist(playlistId)
-                viewModel.clearSelection()
-            },
-            onCreateNewPlaylist = { playlistViewModel.showCreatePlaylistDialog() }
-        )
+    // Leave selection mode once the selected songs have gone into a playlist.
+    androidx.compose.runtime.LaunchedEffect(playlistMgmtState.changeVersion) {
+        if (playlistMgmtState.changeVersion > 0) viewModel.clearSelection()
     }
-
-    if (playlistMgmtState.showCreatePlaylistDialog) {
-        CreatePlaylistDialog(
-            isVisible = true,
-            isCreating = playlistMgmtState.isCreatingPlaylist,
-            onDismiss = { playlistViewModel.hideCreatePlaylistDialog() },
-            onCreate = { title, desc, private, sync -> playlistViewModel.createPlaylist(title, desc, private, sync) },
-            isLoggedIn = true
-        )
-    }
+    com.suvojeet.suvmusic.ui.components.PlaylistManagementHost(viewModel = playlistViewModel)
 }
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)

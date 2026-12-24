@@ -68,11 +68,36 @@ import coil3.compose.AsyncImage
 import com.suvojeet.suvmusic.core.model.PlaylistDisplayItem
 import com.suvojeet.suvmusic.core.model.Song
 import com.suvojeet.suvmusic.ui.theme.SquircleShape
+import com.suvojeet.suvmusic.ui.theme.PillShape
+import com.suvojeet.suvmusic.ui.viewmodel.DuplicatePrompt
 import com.suvojeet.suvmusic.ui.viewmodel.ImportState
+import com.suvojeet.suvmusic.ui.viewmodel.PlaylistManagementViewModel
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.RadioButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+
+/** Above this many playlists the sheet offers a filter field. */
+private const val PLAYLIST_FILTER_THRESHOLD = 8
+
+private val RowThumbShape = RoundedCornerShape(8.dp)
 
 /**
- * Bottom sheet to add a song to an existing playlist or create a new one.
- * Styled with Material 3 Expressive aesthetics.
+ * Bottom sheet to add songs to an existing playlist or to a new one.
+ *
+ * "New playlist" sits at the top of the list; each playlist shows where it lives (on this
+ * device or YouTube Music), its song count, and a checkmark when it already holds the
+ * song(s). A filter field appears once the list gets long.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -83,258 +108,501 @@ fun AddToPlaylistSheet(
     isLoading: Boolean,
     onDismiss: () -> Unit,
     onAddToPlaylist: (playlistId: String) -> Unit,
-    onCreateNewPlaylist: () -> Unit
+    onCreateNewPlaylist: () -> Unit,
+    containingPlaylistIds: Set<String> = emptySet(),
+    addingToPlaylistId: String? = null,
+    isLoggedIn: Boolean = true
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
-    
-    if (isVisible) {
-        ModalBottomSheet(
-            onDismissRequest = onDismiss,
-            sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            contentWindowInsets = { androidx.compose.foundation.layout.WindowInsets(0) },
-            dragHandle = { BottomSheetDefaults.DragHandle() }
+    if (!isVisible) return
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var query by rememberSaveable { mutableStateOf("") }
+    val filtered = remember(playlists, query) {
+        val q = query.trim()
+        if (q.isEmpty()) playlists else playlists.filter { it.name.contains(q, ignoreCase = true) }
+    }
+    val busy = addingToPlaylistId != null
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        contentWindowInsets = { androidx.compose.foundation.layout.WindowInsets(0) },
+        dragHandle = { BottomSheetDefaults.DragHandle() }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(bottom = 12.dp)
         ) {
-            Column(
+            // Header: what is being added.
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 32.dp)
+                    .padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                // Header
-                Text(
-                    text = if (songs.size <= 1) "Add to Playlist" else "Add ${songs.size} Songs",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
-                )
-                
-                // Song info - Compact Preview
-                if (songs.isNotEmpty()) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shape = SquircleShape,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 12.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            val firstSong = songs.first()
-                            AsyncImage(
-                                model = firstSong.thumbnailUrl,
-                                contentDescription = firstSong.title,
-                                modifier = Modifier
-                                    .size(56.dp)
-                                    .clip(SquircleShape),
-                                contentScale = ContentScale.Crop
-                            )
-                            
-                            Spacer(modifier = Modifier.width(16.dp))
-                            
-                            Column(modifier = Modifier.weight(1f)) {
-                                if (songs.size == 1) {
-                                    Text(
-                                        text = firstSong.title,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = firstSong.artist,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                } else {
-                                    Text(
-                                        text = "${songs.size} items selected",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = "Starting with ${firstSong.title}",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
+                val first = songs.firstOrNull()
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RowThumbShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (!first?.thumbnailUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = first?.thumbnailUrl,
+                            contentDescription = null,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.MusicNote,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(22.dp)
+                        )
                     }
                 }
-                
-                // New Playlist Button
-                Surface(
-                    onClick = onCreateNewPlaylist,
-                    shape = SquircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
+                Spacer(modifier = Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (songs.size <= 1) "Add to playlist" else "Add ${songs.size} songs to playlist",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = when {
+                            first == null -> ""
+                            songs.size == 1 -> listOf(first.title, first.artist).filter { it.isNotBlank() }.joinToString(" · ")
+                            else -> "${first.title} and ${songs.size - 1} more"
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            if (!isLoggedIn) {
+                Text(
+                    text = "You're signed out, so playlists are saved on this device.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp)
+                )
+            }
+
+            if (playlists.size > PLAYLIST_FILTER_THRESHOLD) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text("Find a playlist") },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            androidx.compose.material3.IconButton(onClick = { query = "" }) {
+                                Icon(Icons.Default.Close, contentDescription = "Clear")
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = PillShape,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 8.dp)
-                ) {
+                        .padding(horizontal = 20.dp, vertical = 4.dp)
+                )
+            }
+
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 460.dp)
+            ) {
+                item(key = "new_playlist") {
                     Row(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = !busy, onClick = onCreateNewPlaylist)
+                            .padding(horizontal = 20.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.primary),
+                                .size(52.dp)
+                                .clip(RowThumbShape)
+                                .background(MaterialTheme.colorScheme.primaryContainer),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Add,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(24.dp)
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                         }
-                        
                         Spacer(modifier = Modifier.width(16.dp))
-                        
                         Text(
-                            text = "New Playlist...",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                            text = "New playlist",
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium
                         )
                     }
                 }
 
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                )
-                
-                // Playlists list
-                if (isLoading) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(200.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        LoadingIndicator(
-                            modifier = Modifier.size(32.dp),
-                            color = MaterialTheme.colorScheme.primary
+                when {
+                    isLoading && playlists.isEmpty() -> item(key = "loading") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(120.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            LoadingIndicator(
+                                modifier = Modifier.size(32.dp),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                    playlists.isEmpty() -> item(key = "empty") {
+                        Text(
+                            text = "No playlists yet. Create one to start collecting songs.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp)
                         )
                     }
-                } else if (playlists.isEmpty()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(40.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
-                            modifier = Modifier.size(64.dp)
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
+                    filtered.isEmpty() -> item(key = "no_match") {
                         Text(
-                            text = "You don't have any playlists yet",
-                            style = MaterialTheme.typography.bodyLarge,
+                            text = "No playlists match \"${query.trim()}\"",
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp)
                         )
+                    }
+                    else -> items(items = filtered, key = { it.id }) { playlist ->
+                        PlaylistTargetRow(
+                            playlist = playlist,
+                            alreadyContains = playlist.id in containingPlaylistIds,
+                            isAdding = playlist.id == addingToPlaylistId,
+                            enabled = !busy,
+                            onClick = { onAddToPlaylist(playlist.getPlaylistId()) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlaylistTargetRow(
+    playlist: PlaylistDisplayItem,
+    alreadyContains: Boolean,
+    isAdding: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    val isLocal = playlist.id.startsWith("local_")
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(52.dp)
+                .clip(RowThumbShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            contentAlignment = Alignment.Center
+        ) {
+            if (!playlist.thumbnailUrl.isNullOrEmpty()) {
+                AsyncImage(
+                    model = playlist.thumbnailUrl,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Default.MusicNote,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.width(16.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = playlist.name,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                PlaylistSourceTag(playlist.id, modifier = Modifier.padding(end = 6.dp))
+                Text(
+                    text = when {
+                        playlist.songCount > 0 -> com.suvojeet.suvmusic.util.TimeUtil.songCount(playlist.songCount)
+                        isLocal -> "No songs yet"
+                        else -> "YouTube Music"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        Box(modifier = Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+            when {
+                isAdding -> LoadingIndicator(
+                    modifier = Modifier.size(24.dp),
+                    color = MaterialTheme.colorScheme.primary
+                )
+                alreadyContains -> Icon(
+                    imageVector = Icons.Default.CheckCircle,
+                    contentDescription = "Already in this playlist",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Dialog to create a playlist, on YouTube Music or on this device.
+ *
+ * Signed in, the user picks where it goes (YouTube Music by default); signed out it's
+ * always created on this device and the dialog says so. The name is trimmed and checked
+ * by the ViewModel, whose [errorMessage] is shown here so a failure never loses what was
+ * typed.
+ */
+@Composable
+fun CreatePlaylistDialog(
+    isVisible: Boolean,
+    isCreating: Boolean,
+    onDismiss: () -> Unit,
+    onCreate: (title: String, description: String, isPrivate: Boolean, syncWithYt: Boolean) -> Unit,
+    isLoggedIn: Boolean = true,
+    canSyncToYouTube: Boolean? = null,
+    errorMessage: String? = null,
+    songCount: Int = 0,
+    onInputChanged: () -> Unit = {}
+) {
+    if (!isVisible) return
+
+    var title by rememberSaveable { mutableStateOf("") }
+    var description by rememberSaveable { mutableStateOf("") }
+    var isPrivate by rememberSaveable { mutableStateOf(true) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val sessionManager = remember { com.suvojeet.suvmusic.data.SessionManager(context) }
+    val pullOnly by sessionManager.youtubePullOnlyFlow.collectAsState(initial = false)
+    val canSync = canSyncToYouTube ?: (isLoggedIn && !pullOnly)
+
+    // Default to YouTube Music whenever it's available, until the user picks for themselves.
+    var userPicked by rememberSaveable { mutableStateOf(false) }
+    var toYouTube by rememberSaveable { mutableStateOf(canSync) }
+    LaunchedEffect(canSync) {
+        if (!canSync) toYouTube = false else if (!userPicked) toYouTube = true
+    }
+
+    val trimmedLength = title.trim().length
+    val tooLong = trimmedLength > 150
+    val canSubmit = trimmedLength > 0 && !tooLong && !isCreating
+    val submit = {
+        if (canSubmit) onCreate(title.trim(), description.trim(), isPrivate, toYouTube && canSync)
+    }
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        runCatching { focusRequester.requestFocus() }
+    }
+
+    Dialog(onDismissRequest = { if (!isCreating) onDismiss() }) {
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(24.dp)
+            ) {
+                Text(
+                    text = "New playlist",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                if (songCount > 0) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = if (songCount == 1) "The song will be added to it" else "$songCount songs will be added to it",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
+
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = {
+                        title = it.replace('\n', ' ')
+                        onInputChanged()
+                    },
+                    label = { Text("Name") },
+                    singleLine = true,
+                    enabled = !isCreating,
+                    isError = tooLong,
+                    supportingText = if (trimmedLength > 120) {
+                        { Text("$trimmedLength / 150") }
+                    } else null,
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Sentences,
+                        imeAction = ImeAction.Done
+                    ),
+                    keyboardActions = KeyboardActions(onDone = { submit() }),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focusRequester)
+                )
+
+                if (toYouTube && canSync) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = description,
+                        onValueChange = {
+                            description = it
+                            onInputChanged()
+                        },
+                        label = { Text("Description (optional)") },
+                        minLines = 2,
+                        maxLines = 4,
+                        enabled = !isCreating,
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
+
+                if (isLoggedIn) {
+                    Text(
+                        text = "Save to",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 4.dp)
+                    )
+                    DestinationOption(
+                        title = "YouTube Music",
+                        subtitle = when {
+                            canSync -> "Synced with your account"
+                            pullOnly -> "Off while \"YouTube Music to app only\" is on"
+                            else -> "Not available right now"
+                        },
+                        selected = toYouTube && canSync,
+                        enabled = canSync && !isCreating,
+                        onSelect = {
+                            userPicked = true
+                            toYouTube = true
+                            onInputChanged()
+                        }
+                    )
+                    DestinationOption(
+                        title = "This device",
+                        subtitle = "Works offline. Stays on this phone",
+                        selected = !(toYouTube && canSync),
+                        enabled = !isCreating,
+                        onSelect = {
+                            userPicked = true
+                            toYouTube = false
+                            onInputChanged()
+                        }
+                    )
+                    if (toYouTube && canSync) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable(enabled = !isCreating) { isPrivate = !isPrivate }
+                                .padding(horizontal = 4.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Private", style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    if (isPrivate) "Only you can see it" else "Anyone can find it",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            androidx.compose.material3.Switch(
+                                checked = isPrivate,
+                                onCheckedChange = { isPrivate = it },
+                                enabled = !isCreating
+                            )
+                        }
                     }
                 } else {
                     Text(
-                        text = "CHOOSE A PLAYLIST",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.2.sp,
-                        modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp)
+                        text = "Saved on this device. Sign in to YouTube Music to create playlists that sync.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(350.dp)
+                }
+
+                if (!errorMessage.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = errorMessage,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(24.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = onDismiss, enabled = !isCreating) {
+                        Text("Cancel")
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = { submit() },
+                        enabled = canSubmit,
+                        shape = PillShape
                     ) {
-                        items(
-                            items = playlists,
-                            key = { it.getPlaylistId() }
-                        ) { playlist ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onAddToPlaylist(playlist.getPlaylistId()) }
-                                    .padding(horizontal = 24.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                // Thumbnail
-                                Box(
-                                    modifier = Modifier
-                                        .size(52.dp)
-                                        .clip(SquircleShape)
-                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                ) {
-                                    if (!playlist.thumbnailUrl.isNullOrEmpty()) {
-                                        AsyncImage(
-                                            model = playlist.thumbnailUrl,
-                                            contentDescription = playlist.name,
-                                            modifier = Modifier.fillMaxSize(),
-                                            contentScale = ContentScale.Crop
-                                        )
-                                    } else {
-                                        Icon(
-                                            imageVector = Icons.Default.MusicNote,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                                            modifier = Modifier
-                                                .align(Alignment.Center)
-                                                .size(24.dp)
-                                        )
-                                    }
-                                }
-                                
-                                Spacer(modifier = Modifier.width(16.dp))
-                                
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = playlist.name,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        PlaylistSourceTag(playlist.id, modifier = Modifier.padding(end = 6.dp))
-                                        Text(
-                                            text = listOfNotNull(
-                                                playlist.uploaderName.takeIf { it.isNotBlank() },
-                                                com.suvojeet.suvmusic.util.TimeUtil.songCount(playlist.songCount).takeIf { playlist.songCount > 0 }
-                                            ).joinToString(" • "),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                                
-                                Icon(
-                                    imageVector = Icons.Default.Add,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
+                        if (isCreating) {
+                            LoadingIndicator(
+                                modifier = Modifier.size(20.dp),
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+                        } else {
+                            Text("Create")
                         }
                     }
                 }
@@ -343,219 +611,142 @@ fun AddToPlaylistSheet(
     }
 }
 
+@Composable
+private fun DestinationOption(
+    title: String,
+    subtitle: String,
+    selected: Boolean,
+    enabled: Boolean,
+    onSelect: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .selectable(
+                selected = selected,
+                enabled = enabled,
+                role = Role.RadioButton,
+                onClick = onSelect
+            )
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        RadioButton(selected = selected, onClick = null, enabled = enabled)
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (enabled) MaterialTheme.colorScheme.onSurface
+                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+/** Asks what to do when the chosen playlist already has some of the songs. */
+@Composable
+fun DuplicateSongsDialog(
+    prompt: DuplicatePrompt,
+    onAddAnyway: () -> Unit,
+    onSkip: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val where = prompt.playlistName.takeIf { it.isNotBlank() }?.let { "\"$it\"" } ?: "this playlist"
+    val message = when {
+        prompt.songs.size == 1 -> "${prompt.songs.first().title} is already in $where. Add it again?"
+        prompt.allDuplicates -> "All ${prompt.songs.size} songs are already in $where."
+        prompt.duplicates.size == 1 -> "${prompt.duplicates.first().title} is already in $where."
+        else -> "${prompt.duplicates.size} of these songs are already in $where."
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = { Text("Already in playlist") },
+        text = { Text(message) },
+        confirmButton = {
+            TextButton(onClick = onAddAnyway) { Text("Add anyway") }
+        },
+        dismissButton = {
+            TextButton(onClick = if (prompt.allDuplicates) onDismiss else onSkip) {
+                Text(if (prompt.allDuplicates) "Cancel" else "Skip duplicates")
+            }
+        }
+    )
+}
+
 /**
- * Full-screen dialog to create a new playlist.
- * Styled with Material 3 Expressive aesthetics.
+ * Everything the add-to-playlist flow shows, wired to one [PlaylistManagementViewModel]:
+ * the sheet, the create dialog, the duplicate prompt, and the result messages (with Retry
+ * on a failed add). Screens drop this in instead of wiring each piece themselves.
  */
 @Composable
-fun CreatePlaylistDialog(
-    isVisible: Boolean,
-    isCreating: Boolean,
-    onDismiss: () -> Unit,
-    onCreate: (title: String, description: String, isPrivate: Boolean, syncWithYt: Boolean) -> Unit,
-    isLoggedIn: Boolean = true
+fun PlaylistManagementHost(
+    viewModel: PlaylistManagementViewModel,
+    showMessages: Boolean = true
 ) {
-    if (isVisible) {
-        var title by remember { mutableStateOf("") }
-        var description by remember { mutableStateOf("") }
-        val context = androidx.compose.ui.platform.LocalContext.current
-        val sessionManager = remember { com.suvojeet.suvmusic.data.SessionManager(context) }
-        val pullOnly by sessionManager.youtubePullOnlyFlow.collectAsState(initial = false)
-        val canSync = isLoggedIn && !pullOnly
-        var syncWithYt by remember { mutableStateOf(isLoggedIn) }
-        androidx.compose.runtime.LaunchedEffect(canSync) {
-            if (!canSync) syncWithYt = false
-        }
-        var isPrivate by remember { mutableStateOf(true) }
-        
-        val onSurface = MaterialTheme.colorScheme.onSurface
-        val secondaryText = MaterialTheme.colorScheme.onSurfaceVariant
-        
-        Dialog(
-            onDismissRequest = { if (!isCreating) onDismiss() },
-            properties = androidx.compose.ui.window.DialogProperties(
-                usePlatformDefaultWidth = false,
-                decorFitsSystemWindows = false
-            )
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.surface)
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                ) {
-                    // Top Bar
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        androidx.compose.material3.IconButton(
-                            onClick = { if (!isCreating) onDismiss() }
-                        ) {
-                            Icon(Icons.Default.Close, "Close", tint = onSurface)
-                        }
-                        
-                        Text(
-                            text = "New Playlist",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = onSurface,
-                            modifier = Modifier.weight(1f),
-                            textAlign = TextAlign.Center
-                        )
-                        
-                        // Create Action
-                        TextButton(
-                            onClick = { 
-                                if (title.isNotBlank()) {
-                                    onCreate(title, description, isPrivate, syncWithYt)
-                                }
-                            },
-                            enabled = title.isNotBlank() && !isCreating,
-                            shape = SquircleShape
-                        ) {
-                            if (isCreating) {
-                                LoadingIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            } else {
-                                Text("Create", fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleMedium)
-                            }
-                        }
-                    }
-                    
-                    // Content
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(androidx.compose.foundation.rememberScrollState())
-                            .padding(horizontal = 24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Spacer(modifier = Modifier.height(24.dp))
-                        
-                        // Artwork Placeholder
-                        Surface(
-                            shape = SquircleShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                            modifier = Modifier.size(160.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    Icons.Default.MusicNote,
-                                    contentDescription = null,
-                                    tint = secondaryText.copy(alpha = 0.5f),
-                                    modifier = Modifier.size(64.dp)
-                                )
-                            }
-                        }
-                        
-                        Spacer(modifier = Modifier.height(32.dp))
-                        
-                        // Inputs
-                        androidx.compose.material3.OutlinedTextField(
-                            value = title,
-                            onValueChange = { title = it },
-                            label = { Text("Playlist Name") },
-                            singleLine = true,
-                            enabled = !isCreating,
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = SquircleShape,
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold)
-                        )
-                        
-                        Spacer(modifier = Modifier.height(16.dp))
-                        
-                        androidx.compose.material3.OutlinedTextField(
-                            value = description,
-                            onValueChange = { description = it },
-                            label = { Text("Description (Optional)") },
-                            minLines = 2,
-                            maxLines = 4,
-                            enabled = !isCreating,
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = SquircleShape
-                        )
-                        
-                        Spacer(modifier = Modifier.height(32.dp))
-                        
-                        // Options Section
-                        Text(
-                            text = "OPTIONS",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.1.sp,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.align(Alignment.Start).padding(bottom = 12.dp, start = 4.dp)
-                        )
-                        
-                        Surface(
-                            shape = SquircleShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column {
-                                // Sync Toggle
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable(enabled = !isCreating && canSync) { syncWithYt = !syncWithYt }
-                                        .padding(20.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text("Sync with YouTube Music", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = onSurface)
-                                        if (!isLoggedIn) {
-                                            Text("Login required", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                                        } else if (pullOnly) {
-                                            Text("Off while \"YouTube Music to app only\" is on", style = MaterialTheme.typography.bodySmall, color = secondaryText)
-                                        } else {
-                                            Text("Changes will reflect on YT Music", style = MaterialTheme.typography.bodySmall, color = secondaryText)
-                                        }
-                                    }
-                                    androidx.compose.material3.Switch(
-                                        checked = syncWithYt,
-                                        onCheckedChange = { syncWithYt = it },
-                                        enabled = !isCreating && canSync
-                                    )
-                                }
-                                
-                                if (syncWithYt) {
-                                    HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                                    // Privacy Toggle (Only for YT playlists)
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable(enabled = !isCreating) { isPrivate = !isPrivate }
-                                            .padding(20.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text("Private Playlist", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = onSurface)
-                                            Text("Only you can view this", style = MaterialTheme.typography.bodySmall, color = secondaryText)
-                                        }
-                                        androidx.compose.material3.Switch(
-                                            checked = isPrivate,
-                                            onCheckedChange = { isPrivate = it },
-                                            enabled = !isCreating
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(40.dp))
-                    }
+    val state by viewModel.uiState.collectAsState()
+
+    AddToPlaylistSheet(
+        songs = state.selectedSongs,
+        isVisible = state.showAddToPlaylistSheet && state.selectedSongs.isNotEmpty(),
+        playlists = state.userPlaylists,
+        isLoading = state.isLoadingPlaylists,
+        onDismiss = { viewModel.hideAddToPlaylistSheet() },
+        onAddToPlaylist = { playlistId -> viewModel.addSongsToPlaylist(playlistId) },
+        onCreateNewPlaylist = { viewModel.showCreatePlaylistDialog() },
+        containingPlaylistIds = state.containingPlaylistIds,
+        addingToPlaylistId = state.addingToPlaylistId,
+        isLoggedIn = state.isLoggedIn
+    )
+
+    CreatePlaylistDialog(
+        isVisible = state.showCreatePlaylistDialog,
+        isCreating = state.isCreatingPlaylist,
+        onDismiss = { viewModel.hideCreatePlaylistDialog() },
+        onCreate = { title, description, isPrivate, toYouTube ->
+            viewModel.createPlaylist(title, description, isPrivate, toYouTube)
+        },
+        isLoggedIn = state.isLoggedIn,
+        canSyncToYouTube = state.canCreateOnYouTube,
+        errorMessage = state.createError,
+        songCount = state.selectedSongs.size,
+        onInputChanged = { if (state.createError != null) viewModel.clearCreateError() }
+    )
+
+    state.duplicatePrompt?.let { prompt ->
+        DuplicateSongsDialog(
+            prompt = prompt,
+            onAddAnyway = { viewModel.confirmAddDuplicates() },
+            onSkip = { viewModel.skipDuplicates() },
+            onDismiss = { viewModel.dismissDuplicatePrompt() }
+        )
+    }
+
+    if (showMessages) {
+        LaunchedEffect(state.successMessage, state.errorMessage) {
+            state.successMessage?.let {
+                com.suvojeet.suvmusic.util.SnackbarUtil.showMessage(it)
+                viewModel.clearMessages()
+            }
+            state.errorMessage?.let { message ->
+                if (state.canRetry) {
+                    com.suvojeet.suvmusic.util.SnackbarUtil.showMessageWithAction(
+                        message = message,
+                        actionText = "Retry",
+                        action = { viewModel.retryLastAction() }
+                    )
+                } else {
+                    com.suvojeet.suvmusic.util.SnackbarUtil.showError(message)
                 }
+                viewModel.clearMessages()
             }
         }
     }

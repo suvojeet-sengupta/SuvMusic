@@ -54,6 +54,8 @@ fun AlbumScreen(
     onSongClick: (List<Song>, Int) -> Unit,
     onPlayAll: (List<Song>) -> Unit = {},
     onShufflePlay: (List<Song>) -> Unit = {},
+    /** Album radio: (songs, playlistId — null for albums). */
+    onStartRadio: (List<Song>, String?) -> Unit = { songs, _ -> onShufflePlay(songs) },
     currentSong: Song? = null,
     viewModel: AlbumViewModel = koinViewModel(),
     playlistViewModel: com.suvojeet.suvmusic.ui.viewmodel.PlaylistManagementViewModel = koinViewModel()
@@ -333,7 +335,7 @@ fun AlbumScreen(
                         subtitle = com.suvojeet.suvmusic.util.TimeUtil.songCount(album.songs.size),
                         thumbnailUrl = album.thumbnailUrl,
                         onShuffle = { onShufflePlay(album.songs) },
-                        onStartRadio = { onShufflePlay(album.songs) },
+                        onStartRadio = { onStartRadio(album.songs, null) },
                         onPlayNext = { viewModel.playNext(album.songs) },
                         onAddToQueue = { viewModel.addToQueue(album.songs) },
                         // The whole album, not just its first track.
@@ -369,32 +371,8 @@ fun AlbumScreen(
                     }
                 }
 
-                // Global Add to Playlist Sheet
-                val playlistMgmtState by playlistViewModel.uiState.collectAsState()
-                if (playlistMgmtState.showAddToPlaylistSheet && playlistMgmtState.selectedSongs.isNotEmpty()) {
-                    com.suvojeet.suvmusic.ui.components.AddToPlaylistSheet(
-                        songs = playlistMgmtState.selectedSongs,
-                        isVisible = true,
-                        playlists = playlistMgmtState.userPlaylists,
-                        isLoading = playlistMgmtState.isLoadingPlaylists || playlistMgmtState.isAddingSong,
-                        onDismiss = { playlistViewModel.hideAddToPlaylistSheet() },
-                        onAddToPlaylist = { playlistId -> playlistViewModel.addSongsToPlaylist(playlistId) },
-                        onCreateNewPlaylist = { playlistViewModel.showCreatePlaylistDialog() }
-                    )
-                }
-
-                // Create Playlist Dialog
-                if (playlistMgmtState.showCreatePlaylistDialog) {
-                    com.suvojeet.suvmusic.ui.components.CreatePlaylistDialog(
-                        isVisible = playlistMgmtState.showCreatePlaylistDialog,
-                        isCreating = playlistMgmtState.isCreatingPlaylist,
-                        onDismiss = { playlistViewModel.hideCreatePlaylistDialog() },
-                        onCreate = { title, desc, isPrivate, syncWithYt ->
-                            playlistViewModel.createPlaylist(title, desc, isPrivate, syncWithYt)
-                        },
-                        isLoggedIn = true // Assume logged in for now or get from session
-                    )
-                }
+                // Add to playlist: sheet, create dialog, duplicate prompt and messages.
+                com.suvojeet.suvmusic.ui.components.PlaylistManagementHost(viewModel = playlistViewModel)
             }
         }
     }

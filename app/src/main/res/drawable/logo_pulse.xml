@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SuvMusic "Pulse" logo: a geometric S (two tangent arcs, one stroke weight)
+     on a dark rounded tile. Replaces the earlier PNG with its tick ring and wave line. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="192dp"
+    android:height="192dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <path android:pathData="M116,0 H396 A116,116 0 0,1 512,116 V396 A116,116 0 0,1 396,512 H116 A116,116 0 0,1 0,396 V116 A116,116 0 0,1 116,0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="0" android:startY="0" android:endX="0" android:endY="512">
+                <item android:offset="0" android:color="#1A1215"/>
+                <item android:offset="1" android:color="#0C0A0B"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M319.89,133.26 A78,78 0 1,0 256,256 A78,78 0 1,1 192.11,378.74"
+        android:strokeWidth="54"
+        android:strokeLineCap="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient android:type="linear" android:startX="0" android:startY="73" android:endX="0" android:endY="439">
+                <item android:offset="0" android:color="#FF5A74"/>
+                <item android:offset="1" android:color="#E9A25B"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

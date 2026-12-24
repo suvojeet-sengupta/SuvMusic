@@ -154,6 +154,19 @@ class YouTubeRepository @Inject constructor(
     suspend fun getSongDetails(videoId: String): Song? = streamingService.getSongDetails(videoId)
 
     /**
+     * One page of a YouTube Music radio (song `RDAMVM…`, artist/playlist stations) with its
+     * continuation token. Null when the request failed — see [YouTubeSearchService.getRadioPage].
+     */
+    suspend fun getRadioPage(
+        videoId: String?,
+        playlistId: String?,
+        continuation: String? = null
+    ): YouTubeSearchService.RadioPage? {
+        if (!isOnline()) return null
+        return searchService.getRadioPage(videoId, playlistId, continuation)
+    }
+
+    /**
      * Related tracks for autoplay.
      *
      * YouTube Music's "next" API is the good source — real music tracks. The vanilla
@@ -308,9 +321,74 @@ class YouTubeRepository @Inject constructor(
     suspend fun addSongsToPlaylist(playlistId: String, videoIds: List<String>): Boolean =
         playlistService.addSongsToPlaylist(playlistId, videoIds)
 
-    /** Adds to a local or YouTube playlist, whichever [playlistId] names, and mirrors the cache. */
-    suspend fun addSongsToAnyPlaylist(playlistId: String, songs: List<Song>): AddToPlaylistResult =
-        playlistService.addSongsToAnyPlaylist(playlistId, songs)
+    /**
+     * Adds to a local or YouTube playlist, whichever [playlistId] names, and mirrors the cache.
+     *
+     * A YouTube playlist can only hold YouTube videos, so songs from elsewhere (HQ Audio,
+     * device files, folder downloads) are first matched to their YouTube Music track; the
+     * ones with no confident match are reported as unavailable rather than added wrongly.
+     */
+    suspend fun addSongsToAnyPlaylist(
+        playlistId: String,
+        songs: List<Song>,
+        allowDuplicates: Boolean = false,
+        isNewPlaylist: Boolean = false
+    ): AddToPlaylistResult {
+        if (songs.isEmpty() || isLocalPlaylist(playlistId) || playlistId == "LM") {
+            return playlistService.addSongsToAnyPlaylist(playlistId, songs, allowDuplicates, isNewPlaylist)
+        }
+        playlistService.youTubeWriteBlocker()?.let { return AddToPlaylistResult.Failed(it) }
+
+        val matched = songs.map { it to resolveYouTubeTrack(it) }
+        val playable = matched.mapNotNull { it.second }
+        val unavailable = matched.filter { it.second == null }.map { it.first }
+        if (playable.isEmpty()) {
+            val reason = if (unavailable.size == 1) {
+                "\"${unavailable.first().title}\" isn't on YouTube Music, so it can't go in a YouTube playlist"
+            } else {
+                "These songs aren't on YouTube Music, so they can't go in a YouTube playlist"
+            }
+            return AddToPlaylistResult.Failed("$reason. Use a playlist on this device instead")
+        }
+        val result = playlistService.addSongsToAnyPlaylist(playlistId, playable, allowDuplicates, isNewPlaylist)
+        return if (result is AddToPlaylistResult.Added && unavailable.isNotEmpty()) {
+            result.copy(unavailable = unavailable.size)
+        } else result
+    }
+
+    /** Of [songs], the ones [playlistId] already holds (per the local copy). */
+    suspend fun findSongsAlreadyInPlaylist(playlistId: String, songs: List<Song>): List<Song> =
+        playlistService.findSongsAlreadyInPlaylist(playlistId, songs)
+
+    /** The ids among [playlistIds] that already hold every one of [songs]. */
+    suspend fun playlistsContainingAll(playlistIds: List<String>, songs: List<Song>): Set<String> =
+        playlistService.playlistsContainingAll(playlistIds, songs)
+
+    /**
+     * The YouTube Music track for [song]: itself when it already has a YouTube video id,
+     * otherwise the best-scoring song search hit, or null when nothing matches confidently.
+     */
+    private suspend fun resolveYouTubeTrack(song: Song): Song? {
+        val fromYouTube = song.source == SongSource.YOUTUBE || song.source == SongSource.YOUTUBE_MUSIC ||
+            (song.source == SongSource.DOWNLOADED &&
+                (song.originalSource == null || song.originalSource == SongSource.YOUTUBE ||
+                    song.originalSource == SongSource.YOUTUBE_MUSIC))
+        if (fromYouTube && YOUTUBE_VIDEO_ID.matches(song.id) && !song.id.all { it.isDigit() }) return song
+        if (song.title.isBlank() || !isOnline()) return null
+
+        val artist = song.artist.takeUnless { it.isBlank() || it.equals("Unknown Artist", ignoreCase = true) }
+        val query = listOfNotNull(song.title, artist).joinToString(" ").trim()
+        return try {
+            val candidates = searchService.search(query, FILTER_SONGS)
+            com.suvojeet.suvmusic.player.VideoMatcher.pickBest(song, candidates)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private val YOUTUBE_VIDEO_ID = Regex("^[A-Za-z0-9_-]{11}$")
 
     suspend fun removeSongFromPlaylist(playlistId: String, setVideoId: String): Boolean =
         playlistService.removeSongFromPlaylist(playlistId, setVideoId)

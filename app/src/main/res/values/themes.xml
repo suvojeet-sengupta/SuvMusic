@@ -25,7 +25,7 @@
 
     <style name="Theme.SuvMusic.SplashScreen.Pulse" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/background</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/logo_pulse</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground_pulse</item>
         <item name="postSplashScreenTheme">@style/Theme.SuvMusic</item>
     </style>
 

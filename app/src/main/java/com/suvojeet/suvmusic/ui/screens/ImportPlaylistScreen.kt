@@ -193,7 +193,7 @@ private fun InputView(
         OutlinedTextField(
             value = url,
             onValueChange = { url = it },
-            placeholder = { Text("https://open.spotify.com/playlist/…") },
+            placeholder = { Text("Paste playlist link", maxLines = 1) },
             leadingIcon = { Icon(Icons.Default.Link, contentDescription = null) },
             singleLine = true,
             shape = RoundedCornerShape(16.dp),
@@ -221,7 +221,7 @@ private fun InputView(
             },
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = MaterialTheme.colorScheme.primary,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+                unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
             )
         )
 

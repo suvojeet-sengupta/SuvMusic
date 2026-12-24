@@ -544,8 +544,16 @@ fun SuvMusicApp(
             com.suvojeet.suvmusic.util.SnackbarUtil.showMessage(it)
             playlistManagementViewModel.clearMessages()
         }
-        playlistManagementUiState.errorMessage?.let {
-            com.suvojeet.suvmusic.util.SnackbarUtil.showError(it)
+        playlistManagementUiState.errorMessage?.let { message ->
+            if (playlistManagementUiState.canRetry) {
+                com.suvojeet.suvmusic.util.SnackbarUtil.showMessageWithAction(
+                    message = message,
+                    actionText = "Retry",
+                    action = { playlistManagementViewModel.retryLastAction() }
+                )
+            } else {
+                com.suvojeet.suvmusic.util.SnackbarUtil.showError(message)
+            }
             playlistManagementViewModel.clearMessages()
         }
     }
@@ -825,8 +833,16 @@ fun SuvMusicApp(
 
     if (showWelcomeDialog) {
         com.suvojeet.suvmusic.ui.components.WelcomeOnboardingDialog(
-            onLoginClick = {
+            onLoginClick = { languages ->
                 showWelcomeDialog = false
+                scope.launch {
+                    if (languages.isNotEmpty()) {
+                        sessionManager.setPreferredLanguages(languages)
+                    }
+                    // The choice was made; backing out of the login page shouldn't
+                    // replay the whole first-run flow on the next launch.
+                    sessionManager.setOnboardingCompleted(true)
+                }
                 navController.navigate(Destination.YouTubeLogin)
             },
             onContinueAsGuest = { languages ->
@@ -1029,6 +1045,9 @@ fun SuvMusicApp(
                                     // No song playing — start fully personalized radio from recommendations
                                     playerViewModel.startPersonalizedRadio()
                                 }
+                            },
+                            onStartCollectionRadio = { songs, stationId ->
+                                playerViewModel.startCollectionRadio(songs, stationId)
                             },
                             onLoadMoreRadioSongs = { playerViewModel.loadMoreAutoplaySongs() },
                             isRadioMode = isRadioMode,
@@ -1340,27 +1359,11 @@ fun SuvMusicApp(
             canShow = !showWelcomeDialog && !showWhatsNew && updateState !is UpdateState.UpdateAvailable
         )
         
-        if (playlistManagementUiState.selectedSongs.isNotEmpty()) {
-            com.suvojeet.suvmusic.ui.components.AddToPlaylistSheet(
-                songs = playlistManagementUiState.selectedSongs,
-                isVisible = playlistManagementUiState.showAddToPlaylistSheet,
-                playlists = playlistManagementUiState.userPlaylists,
-                isLoading = playlistManagementUiState.isLoadingPlaylists || playlistManagementUiState.isAddingSong,
-                onDismiss = { playlistManagementViewModel.hideAddToPlaylistSheet() },
-                onAddToPlaylist = { playlistId -> playlistManagementViewModel.addSongsToPlaylist(playlistId) },
-                onCreateNewPlaylist = { playlistManagementViewModel.showCreatePlaylistDialog() }
-            )
-            
-            com.suvojeet.suvmusic.ui.components.CreatePlaylistDialog(
-                isVisible = playlistManagementUiState.showCreatePlaylistDialog,
-                isCreating = playlistManagementUiState.isCreatingPlaylist,
-                isLoggedIn = isLoggedIn,
-                onDismiss = { playlistManagementViewModel.hideCreatePlaylistDialog() },
-                onCreate = { title, desc, isPrivate, sync ->
-                    playlistManagementViewModel.createPlaylist(title, desc, isPrivate, sync)
-                }
-            )
-        }
+        com.suvojeet.suvmusic.ui.components.PlaylistManagementHost(
+            viewModel = playlistManagementViewModel,
+            // Messages are shown by the LaunchedEffect near the top of this composable.
+            showMessages = false
+        )
 
         // Global Snackbar Host - Always on top
         SnackbarHost(

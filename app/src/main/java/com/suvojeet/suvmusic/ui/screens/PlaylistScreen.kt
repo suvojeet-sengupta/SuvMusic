@@ -64,6 +64,8 @@ fun PlaylistScreen(
     onPlayAll: (List<Song>) -> Unit = {},
     onShufflePlay: (List<Song>) -> Unit = {},
     onAddSongsClick: () -> Unit = {},
+    /** Playlist radio: (songs, playlistId). */
+    onStartRadio: (List<Song>, String?) -> Unit = { songs, _ -> onShufflePlay(songs) },
     currentSong: Song? = null,
     viewModel: PlaylistViewModel = koinViewModel(),
     playlistMgmtViewModel: com.suvojeet.suvmusic.ui.viewmodel.PlaylistManagementViewModel = koinViewModel()
@@ -495,7 +497,7 @@ fun PlaylistScreen(
                     subtitle = "${playlist.songs.size} songs",
                     thumbnailUrl = playlist.thumbnailUrl,
                     onShuffle = { onShufflePlay(playlist.songs) },
-                    onStartRadio = { onShufflePlay(playlist.songs) },
+                    onStartRadio = { onStartRadio(playlist.songs, playlist.id) },
                     onPlayNext = { viewModel.playNext(playlist.songs) },
                     onAddToQueue = { viewModel.addToQueue(playlist.songs) },
                     onAddToPlaylist = { 
@@ -587,49 +589,19 @@ fun PlaylistScreen(
             )
         }
 
-        // Global Add to Playlist Sheet
+        // Add to playlist: sheet, create dialog, duplicate prompt and messages.
         val playlistMgmtState by playlistMgmtViewModel.uiState.collectAsState()
 
-        // Auto-refresh when PlaylistManagementViewModel reports a successful add
-        androidx.compose.runtime.LaunchedEffect(playlistMgmtState.successMessage) {
-            if (playlistMgmtState.successMessage != null) {
+        // Reload when songs were just added to the playlist on screen.
+        androidx.compose.runtime.LaunchedEffect(playlistMgmtState.changeVersion) {
+            if (playlistMgmtState.changeVersion > 0 &&
+                playlistMgmtState.lastChangedPlaylistId == uiState.playlist?.id
+            ) {
                 viewModel.refreshPlaylist()
-                playlistMgmtViewModel.clearMessages()
             }
         }
 
-        if (playlistMgmtState.showAddToPlaylistSheet && playlistMgmtState.selectedSongs.isNotEmpty()) {
-            com.suvojeet.suvmusic.ui.components.AddToPlaylistSheet(
-                songs = playlistMgmtState.selectedSongs,
-                isVisible = playlistMgmtState.showAddToPlaylistSheet,
-                playlists = playlistMgmtState.userPlaylists,
-                isLoading = playlistMgmtState.isLoadingPlaylists,
-                onDismiss = { playlistMgmtViewModel.hideAddToPlaylistSheet() },
-                onAddToPlaylist = { playlistId -> playlistMgmtViewModel.addSongsToPlaylist(playlistId) },
-                onCreateNewPlaylist = { playlistMgmtViewModel.showCreatePlaylistDialog() }
-            )
-        }
-
-        // Dialogs
-        if (showCreateDialog || playlistMgmtState.showCreatePlaylistDialog) {
-            com.suvojeet.suvmusic.ui.components.CreatePlaylistDialog(
-                isVisible = showCreateDialog || playlistMgmtState.showCreatePlaylistDialog,
-                isCreating = uiState.isCreating || playlistMgmtState.isCreatingPlaylist,
-                onDismiss = { 
-                    showCreateDialog = false
-                    playlistMgmtViewModel.hideCreatePlaylistDialog()
-                },
-                onCreate = { title, desc, isPrivate, syncWithYt ->
-                    if (showCreateDialog) {
-                        viewModel.createPlaylist(title, desc, isPrivate, syncWithYt)
-                        showCreateDialog = false
-                    } else {
-                        playlistMgmtViewModel.createPlaylist(title, desc, isPrivate, syncWithYt)
-                    }
-                },
-                isLoggedIn = uiState.isLoggedIn
-            )
-        }
+        com.suvojeet.suvmusic.ui.components.PlaylistManagementHost(viewModel = playlistMgmtViewModel)
 
         
         if (showRenameDialog && playlist != null) {

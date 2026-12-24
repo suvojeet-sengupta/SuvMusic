@@ -269,6 +269,19 @@ class PlayerViewModel @Inject constructor(
 
     private var radioBaseSongId: String? = null
 
+    // The in-flight "Start radio" fetch, and a counter bumped whenever the queue is taken
+    // over (new radio, new playSong, clear/stop) so stale radio or autoplay results are
+    // dropped instead of landing in the wrong queue.
+    private var radioJob: Job? = null
+    private var radioSessionId = 0
+
+    private fun cancelPendingRadio() {
+        radioSessionId++
+        radioJob?.cancel()
+        radioJob = null
+        _isLoadingMoreSongs.value = false
+    }
+
     // History Sync State
     private var lastSyncedVideoId: String? = null
     private var currentSongPlayTime: Long = 0
@@ -591,6 +604,7 @@ class PlayerViewModel @Inject constructor(
     
     fun playSong(song: Song, queue: List<Song> = listOf(song), startIndex: Int = 0) {
         resetQueueMix()
+        cancelPendingRadio()
         // Reset radio base so Autoplay adapts to this new song
         radioBaseSongId = null
         _isRadioMode.value = false
@@ -619,11 +633,13 @@ class PlayerViewModel @Inject constructor(
      * longer list in the meantime.
      */
     private fun autoGenerateQueueFor(seed: Song) {
+        val session = radioSessionId
         viewModelScope.launch {
             try {
                 val relatedSongs = smartQueueManager.buildRadioQueue(seedSong = seed)
                 val state = playerState.value
-                if (relatedSongs.isNotEmpty() &&
+                if (session == radioSessionId &&
+                    relatedSongs.isNotEmpty() &&
                     state.currentSong?.id == seed.id &&
                     state.queue.size <= 1
                 ) {
@@ -737,12 +753,23 @@ class PlayerViewModel @Inject constructor(
                 
                 // Pick a seed that's NOT the current song to ensure variety
                 val seed = recommendations.firstOrNull { it.id != currentSong?.id } 
-                    ?: recommendations.firstOrNull() 
-                    ?: return@launch
-                    
-                startRadio(seed, recommendations)
+                    ?: recommendations.firstOrNull()
+                if (seed == null) {
+                    SnackbarUtil.showMessage("Play a few songs first to get a personalized radio")
+                    return@launch
+                }
+
+                // The other picks steer the station instead of being queued verbatim.
+                launchRadio(
+                    seed = seed,
+                    initialQueue = null,
+                    extraSeeds = recommendations.filter { it.id != seed.id }.shuffled().take(2)
+                )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e("PlayerViewModel", "Failed to start personalized radio", e)
+                SnackbarUtil.showError("Couldn't start radio. Check your connection.")
             }
         }
     }
@@ -845,6 +872,7 @@ class PlayerViewModel @Inject constructor(
         // repopulate it afterward; with autoplay disabled the current song stays
         // alone and no radio recommendations are added.
         resetQueueMix()
+        cancelPendingRadio()
         _isRadioMode.value = false
         radioBaseSongId = null
         musicPlayer.updateRadioMode(false)
@@ -962,52 +990,133 @@ class PlayerViewModel @Inject constructor(
     fun getPlayer() = musicPlayer.getPlayer()
     
     /**
-     * Start a radio based on the given song.
-     * Uses the SmartQueueManager backed by the enhanced RecommendationEngine
-     * for YT Music-quality recommendations.
+     * Start a YouTube Music style radio from [song]: the seed plays right away and the
+     * queue fills from the song's YouTube radio (HQ / device songs are matched to their
+     * YouTube track first), falling back to our own recommendations. The radio then keeps
+     * extending through [loadMoreAutoplaySongs].
+     *
      * @param song The seed song for the radio.
-     * @param initialQueue Optional list of songs to start with (e.g. search results).
+     * @param initialQueue Optional songs to play the seed within (kept, radio follows them).
      */
     fun startRadio(song: Song, initialQueue: List<Song>? = null) {
-        resetQueueMix()
-        viewModelScope.launch {
-            _isRadioMode.value = true
-            musicPlayer.updateRadioMode(true)
-            radioBaseSongId = song.id
-            
-            // Notify recommendation engine of the new context
-            recommendationEngine.onSongPlayed(song)
-            
-            val currentState = playerState.value
-            val isCurrentSong = currentState.currentSong?.id == song.id && currentState.currentIndex >= 0
+        launchRadio(seed = song, initialQueue = initialQueue)
+    }
 
-            // If the requested seed is already playing, do not call playSong(): it
-            // pauses, rebuilds, prepares, and starts the current item again. Build
-            // the new radio queue in the background and let replaceQueue preserve
-            // the current Media3 item and playback position instead.
-            if (!isCurrentSong) {
-                if (initialQueue != null && initialQueue.isNotEmpty()) {
-                    val index = initialQueue.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
-                    musicPlayer.playSong(song, initialQueue, index)
-                } else {
-                    musicPlayer.playSong(song)
-                }
-            }
-            
+    /**
+     * Playlist / album / artist radio: a station seeded from the whole collection rather
+     * than a plain shuffle of it. [playlistOrStationId] is the YouTube playlist id or a
+     * ready-made station (artist radio) when known; it is mapped to YouTube's own station
+     * by [SmartQueueManager.stationIdFor].
+     */
+    fun startCollectionRadio(songs: List<Song>, playlistOrStationId: String? = null) {
+        val candidates = songs.filter { !it.isMembersOnly }.distinctBy { it.id }
+        if (candidates.isEmpty()) {
+            SnackbarUtil.showMessage("Nothing here to start a radio from")
+            return
+        }
+        // Lean towards the top of the list (most popular / most recently added) for the seed.
+        val seed = candidates.take(10).random()
+        launchRadio(
+            seed = seed,
+            initialQueue = null,
+            extraSeeds = candidates.filter { it.id != seed.id }.shuffled().take(2),
+            stationPlaylistId = SmartQueueManager.stationIdFor(playlistOrStationId)
+        )
+    }
+
+    private fun launchRadio(
+        seed: Song,
+        initialQueue: List<Song>?,
+        extraSeeds: List<Song> = emptyList(),
+        stationPlaylistId: String? = null
+    ) {
+        resetQueueMix()
+        cancelPendingRadio()
+        val session = radioSessionId
+
+        _isRadioMode.value = true
+        musicPlayer.updateRadioMode(true)
+        radioBaseSongId = seed.id
+        recommendationEngine.onSongPlayed(seed)
+        // Mark the radio as loading before playback starts so the near-end autoplay
+        // observer doesn't fire a second, competing fetch for the one-song queue.
+        _isLoadingMoreSongs.value = true
+
+        val state = playerState.value
+        val isCurrentSong = state.currentSong?.id == seed.id && state.currentIndex >= 0
+        val given = initialQueue?.filter { it.id.isNotBlank() }?.distinctBy { it.id }.orEmpty()
+        val startQueue = when {
+            given.isEmpty() -> listOf(seed)
+            given.any { it.id == seed.id } -> given
+            else -> listOf(seed) + given
+        }
+
+        // If the seed is already playing, don't restart it: keep the current Media3 item
+        // and position, and only swap what comes after it once the radio is ready. The
+        // user's queue is never cleared before the new radio has songs.
+        if (!isCurrentSong) {
+            musicPlayer.playSong(seed, startQueue, startQueue.indexOfFirst { it.id == seed.id }.coerceAtLeast(0))
+        }
+        val keptSongs = if (isCurrentSong) state.queue.take(state.currentIndex + 1) else startQueue
+
+        radioJob = viewModelScope.launch {
             try {
-                // Use SmartQueueManager to build intelligent radio queue
-                val radioSongs = smartQueueManager.buildRadioQueue(
-                    seedSong = song,
-                    initialQueue = initialQueue ?: emptyList()
+                val result = smartQueueManager.startRadio(
+                    seed = seed,
+                    alreadyQueued = keptSongs,
+                    extraSeeds = extraSeeds,
+                    stationPlaylistId = stationPlaylistId
                 )
-                
-                // Add recommendations to queue
-                if (radioSongs.isNotEmpty()) {
-                    musicPlayer.replaceQueue(listOf(song) + radioSongs)
-                    radioBaseSongId = smartQueueManager.lastSeedId ?: song.id
+                if (session != radioSessionId || !_isRadioMode.value) return@launch
+
+                if (result.songs.isEmpty()) {
+                    SnackbarUtil.showMessage(
+                        if (result.networkError) "Couldn't start radio. Check your connection."
+                        else "Couldn't find more songs for this radio"
+                    )
+                    return@launch
                 }
+
+                if (isCurrentSong && playerState.value.currentSong?.id == seed.id) {
+                    setUpcoming(result.songs)
+                } else {
+                    if (!isCurrentSong) awaitPlayerOn(startQueue)
+                    if (session != radioSessionId || !_isRadioMode.value) return@launch
+                    musicPlayer.addToQueue(result.songs)
+                }
+                radioBaseSongId = smartQueueManager.lastSeedId ?: seed.id
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e("PlayerViewModel", "Error starting radio", e)
+                if (session == radioSessionId) {
+                    SnackbarUtil.showError("Couldn't start radio. Check your connection.")
+                }
+            } finally {
+                if (session == radioSessionId) {
+                    _isLoadingMoreSongs.value = false
+                    radioJob = null
+                }
+            }
+        }
+    }
+
+    /**
+     * [MusicPlayer.playSong] builds the Media3 timeline asynchronously. Appending radio
+     * songs before that lands would add them to the old timeline (then wiped), leaving
+     * the queue UI and the player out of sync — so wait until the player is on the new
+     * queue. Gives up after a while (e.g. the seed failed and playback moved on).
+     */
+    private suspend fun awaitPlayerOn(queue: List<Song>) {
+        val ids = queue.mapTo(HashSet()) { it.id }
+        withTimeoutOrNull(20_000L) {
+            while (true) {
+                val player = musicPlayer.getPlayer()
+                if (player != null &&
+                    player.currentMediaItem?.mediaId?.let { it in ids } == true &&
+                    player.mediaItemCount == queue.size
+                ) break
+                delay(150)
             }
         }
     }
@@ -1051,6 +1160,7 @@ class PlayerViewModel @Inject constructor(
         if (_isLoadingMoreSongs.value) return // Prevent duplicate loads
         
         val currentSong = state.currentSong ?: return
+        val session = radioSessionId
         
         _isLoadingMoreSongs.value = true
         viewModelScope.launch {
@@ -1071,16 +1181,20 @@ class PlayerViewModel @Inject constructor(
                     )
                 }
                 
-                if (newSongs.isNotEmpty()) {
+                if (session != radioSessionId) {
+                    // The queue was replaced while we were fetching — these belong to the old one.
+                } else if (newSongs.isNotEmpty()) {
                     musicPlayer.addToQueue(newSongs)
                     radioBaseSongId = smartQueueManager.lastSeedId ?: currentSong.id
                 } else {
                     Log.w("PlayerViewModel", "SmartQueueManager could not find more songs")
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e("PlayerViewModel", "Error loading more autoplay songs", e)
             } finally {
-                _isLoadingMoreSongs.value = false
+                if (session == radioSessionId) _isLoadingMoreSongs.value = false
             }
         }
     }
@@ -1093,6 +1207,7 @@ class PlayerViewModel @Inject constructor(
      * Stop radio mode and clear the endless queue behavior.
      */
     fun stopRadio() {
+        cancelPendingRadio()
         _isRadioMode.value = false
         musicPlayer.updateRadioMode(false)
         radioBaseSongId = null

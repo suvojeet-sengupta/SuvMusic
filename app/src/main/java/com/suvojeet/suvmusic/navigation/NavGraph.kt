@@ -80,6 +80,8 @@ fun NavGraph(
     onToggleVideoMode: () -> Unit = {},
     onDismissVideoError: () -> Unit = {},
     onStartRadio: (Song?, List<Song>?) -> Unit = { _, _ -> },
+    /** Playlist / album / artist radio: (seed songs, playlist or station id). */
+    onStartCollectionRadio: (List<Song>, String?) -> Unit = { songs, _ -> onStartRadio(songs.firstOrNull(), null) },
     onLoadMoreRadioSongs: () -> Unit = {},
     isRadioMode: Boolean = false,
     isLoadingMoreSongs: Boolean = false,
@@ -230,7 +232,7 @@ fun NavGraph(
                         snackbarHostState = snackbarHostState,
                         onStartRadio = { onStartRadio(null, null) },
                         onCreateMixClick = {
-                            navController.navigate(Destination.PickMusic)
+                            navController.navigate(Destination.PickMusic) { launchSingleTop = true }
                         },
                         onArtistClick = { artistId ->
                             navController.navigate(Destination.Artist(artistId))
@@ -371,7 +373,8 @@ fun NavGraph(
                 },
                 onImportPlaylist = {
                     navController.navigate(Destination.ImportPlaylist)
-                }
+                },
+                onStartPlaylistRadio = onStartCollectionRadio
             )
         }
 
@@ -607,6 +610,17 @@ fun NavGraph(
                     } else {
                          navController.popBackStack()
                     }
+                },
+                onOpenPlaylist = { playlistId, name, thumbnailUrl ->
+                    navController.navigate(
+                        Destination.Playlist(
+                            playlistId = playlistId,
+                            name = name,
+                            thumbnailUrl = thumbnailUrl
+                        )
+                    ) {
+                        popUpTo<Destination.PickMusic> { inclusive = true }
+                    }
                 }
             )
         }
@@ -700,6 +714,7 @@ fun NavGraph(
                      }
                 },
                 onAddSongsClick = { navController.navigate(Destination.Search) },
+                onStartRadio = onStartCollectionRadio,
                 currentSong = playbackInfo.currentSong
             )
         }
@@ -745,9 +760,7 @@ fun NavGraph(
                         )
                     )
                 },
-                onStartRadio = { songs ->
-                    onPlaySong(songs, 0)
-                }
+                onStartRadio = onStartCollectionRadio
             )
         }
 
@@ -784,6 +797,7 @@ fun NavGraph(
                         onPlaySong(shuffled, 0)
                     }
                 },
+                onStartRadio = onStartCollectionRadio,
                 currentSong = playbackInfo.currentSong
             )
         }

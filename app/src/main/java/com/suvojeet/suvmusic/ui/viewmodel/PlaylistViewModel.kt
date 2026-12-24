@@ -365,8 +365,12 @@ class PlaylistViewModel @Inject constructor(
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            // Only show error if we don't even have cached content
-            if (_uiState.value.playlist == null || _uiState.value.playlist?.songs?.isEmpty() == true) {
+            // Only show error if we don't even have cached content. A playlist with a
+            // library row but no songs (e.g. one just created) is empty, not broken.
+            if (localVersion != null) checkEditable()
+            if (_uiState.value.playlist == null ||
+                (_uiState.value.playlist?.songs?.isEmpty() == true && localVersion == null)
+            ) {
                 _uiState.update { 
                     it.copy(
                         error = e.message,
@@ -520,16 +524,27 @@ class PlaylistViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(isRenaming = true) }
             
-            val isLocal = libraryRepository.getPlaylistById(playlistId) != null
+            // Only "local_" playlists live solely in the database. Opened YouTube playlists
+            // also have a library row, and treating that as "local" renamed only the cache.
+            val name = newName.trim().replace(Regex("\\s+"), " ")
+            val isLocal = youTubeRepository.isLocalPlaylist(playlistId) || playlistId == "LM"
             val success = if (isLocal) {
                 try {
-                    libraryRepository.updatePlaylistName(playlistId, newName)
+                    libraryRepository.updatePlaylistName(playlistId, name)
                     true
                 } catch (e: Exception) {
                     false
                 }
             } else {
-                youTubeRepository.renamePlaylist(playlistId, newName)
+                youTubeRepository.renamePlaylist(playlistId, name).also { renamed ->
+                    if (renamed) {
+                        runCatching {
+                            if (libraryRepository.getPlaylistById(playlistId) != null) {
+                                libraryRepository.updatePlaylistName(playlistId, name)
+                            }
+                        }
+                    }
+                }
             }
             
             if (success) {
@@ -568,9 +583,10 @@ class PlaylistViewModel @Inject constructor(
         // Fair mutex taken before the first suspension keeps the per-step moves in drag order.
         viewModelScope.launch {
             remoteReorderMutex.withLock {
+                // Keep the cached copy's order in step, then still sync to YouTube: an
+                // opened YouTube playlist has a library row too, which used to stop here.
                 if (libraryRepository.getPlaylistById(playlistId) != null) {
                     persistLocalOrder(songs)
-                    return@withLock
                 }
                 if (!sessionManager.isLoggedIn()) return@withLock
                 if (sessionManager.isYouTubePullOnlyEnabled()) {
@@ -600,7 +616,8 @@ class PlaylistViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(isDeleting = true) }
             
-            val isLocal = libraryRepository.getPlaylistById(playlistId) != null || playlistId == "LM"
+            // See renamePlaylist: a library row alone doesn't make a YouTube playlist local.
+            val isLocal = youTubeRepository.isLocalPlaylist(playlistId) || playlistId == "LM"
             val success = if (isLocal) {
                 try {
                     libraryRepository.removePlaylist(playlistId)
@@ -764,10 +781,18 @@ class PlaylistViewModel @Inject constructor(
                         message = if (success) "Removed ${song.title} from playlist"
                         else sessionManager.youTubeWriteError("Failed to remove from YouTube playlist")
                     }
+                    !youTubeRepository.isOnline() -> {
+                        success = false
+                        message = "You're offline. Connect to remove songs from YouTube Music playlists"
+                    }
                     else -> {
                         success = false
                         message = "This playlist doesn't allow removing songs"
                     }
+                }
+                if (success) {
+                    // Drop it from the cached copy too, or the local-first load shows it again.
+                    runCatching { libraryRepository.removeSongFromPlaylist(playlistId, song.id) }
                 }
             }
 
@@ -908,7 +933,13 @@ class PlaylistViewModel @Inject constructor(
                 val editRemoved = bySetVideoId.isEmpty() ||
                     youTubeRepository.removeSongsFromPlaylist(playlistId, bySetVideoId)
 
-                tokenRemoved && editRemoved && (byToken.isNotEmpty() || bySetVideoId.isNotEmpty())
+                (tokenRemoved && editRemoved && (byToken.isNotEmpty() || bySetVideoId.isNotEmpty())).also { removed ->
+                    if (removed) {
+                        runCatching {
+                            selectedSongs.forEach { libraryRepository.removeSongFromPlaylist(playlistId, it.id) }
+                        }
+                    }
+                }
             }
 
             if (success) {

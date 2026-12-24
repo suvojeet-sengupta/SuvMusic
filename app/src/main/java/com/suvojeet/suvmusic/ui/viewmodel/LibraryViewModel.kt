@@ -494,11 +494,23 @@ class LibraryViewModel @Inject constructor(
     fun createPlaylist(title: String, description: String, isPrivate: Boolean, syncWithYt: Boolean, onComplete: () -> Unit) {
         viewModelScope.launch {
             try {
+                val title = title.trim().replace(Regex("\\s+"), " ")
+                if (title.isEmpty()) return@launch
                 if (syncWithYt && sessionManager.canPushToYouTube()) {
                     val privacyStatus = if (isPrivate) "PRIVATE" else "PUBLIC"
-                    val playlistId = youTubeRepository.createPlaylist(title, description, privacyStatus)
+                    val playlistId = youTubeRepository.createPlaylist(title, description.trim(), privacyStatus)
                     if (playlistId != null) {
+                        // YouTube takes a while to list a new playlist; the library row
+                        // makes it show up straight away.
+                        libraryRepository.savePlaylist(
+                            com.suvojeet.suvmusic.core.model.Playlist(
+                                id = playlistId, title = title, author = "You",
+                                thumbnailUrl = null, songs = emptyList()
+                            )
+                        )
                         refresh()
+                    } else {
+                        _uiState.update { it.copy(error = sessionManager.youTubeWriteError("Couldn't create the playlist on YouTube Music")) }
                     }
                 } else {
                     // Create Local Playlist
@@ -621,28 +633,39 @@ class LibraryViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Local playlists are deleted from the database. A YouTube playlist the user owns is
+     * deleted on YouTube Music (and its cached copy); one that was only saved to the
+     * library is just removed from it. Judging by "has a library row" sent every opened
+     * YouTube playlist down the local path, so deletes never reached YouTube.
+     */
     fun deletePlaylist(playlistId: String) {
         viewModelScope.launch {
             try {
-                // Check if it exists locally in the library repository
-                val isLocal = libraryRepository.getPlaylistById(playlistId) != null || playlistId.startsWith("local_")
-                
-                val success = if (isLocal) {
+                if (playlistId.startsWith("local_")) {
                     libraryRepository.removePlaylist(playlistId)
-                    true
-                } else {
-                    val ytSuccess = youTubeRepository.deletePlaylist(playlistId)
-                    if (ytSuccess) {
-                        libraryRepository.removePlaylist(playlistId)
-                    }
-                    ytSuccess
+                    refresh()
+                    return@launch
                 }
 
-                if (success) {
+                val owned = sessionManager.isLoggedIn() &&
+                    runCatching { youTubeRepository.getUserEditablePlaylists() }.getOrDefault(emptyList())
+                        .any { it.id.removePrefix("VL") == playlistId.removePrefix("VL") }
+                if (!owned) {
+                    libraryRepository.removePlaylist(playlistId)
+                    if (sessionManager.canPushToYouTube()) {
+                        launch { runCatching { youTubeRepository.ratePlaylist(playlistId, "INDIFFERENT") } }
+                    }
                     refresh()
-                } else if (!isLocal) {
-                     val message = sessionManager.youTubeWriteError("Failed to delete from YouTube")
-                     _uiState.update { it.copy(error = message) }
+                    return@launch
+                }
+
+                if (youTubeRepository.deletePlaylist(playlistId)) {
+                    libraryRepository.removePlaylist(playlistId)
+                    refresh()
+                } else {
+                    val message = sessionManager.youTubeWriteError("Failed to delete from YouTube Music")
+                    _uiState.update { it.copy(error = message) }
                 }
             } catch (e: Exception) {
                  _uiState.update { it.copy(error = "Failed to delete: ${e.message}") }
@@ -651,15 +674,21 @@ class LibraryViewModel @Inject constructor(
     }
 
     fun renamePlaylist(playlistId: String, newName: String) {
-        if (newName.isBlank()) return
+        val name = newName.trim().replace(Regex("\\s+"), " ")
+        if (name.isBlank()) return
         viewModelScope.launch {
             try {
-                val isLocal = libraryRepository.getPlaylistById(playlistId) != null || playlistId.startsWith("local_")
+                val isLocal = playlistId.startsWith("local_")
                 val success = if (isLocal) {
-                    libraryRepository.updatePlaylistName(playlistId, newName)
+                    libraryRepository.updatePlaylistName(playlistId, name)
                     true
                 } else {
-                    youTubeRepository.renamePlaylist(playlistId, newName)
+                    youTubeRepository.renamePlaylist(playlistId, name).also { renamed ->
+                        // Keep the cached row in step so the old name doesn't flash back.
+                        if (renamed && libraryRepository.getPlaylistById(playlistId) != null) {
+                            libraryRepository.updatePlaylistName(playlistId, name)
+                        }
+                    }
                 }
 
                 if (success) {
@@ -697,6 +726,29 @@ class LibraryViewModel @Inject constructor(
                     musicPlayer.playSong(shuffled.first(), shuffled, 0, true)
                 }
             } catch (e: Exception) { }
+        }
+    }
+
+    /**
+     * Loads a library playlist's songs (local cache first, then YouTube) and hands them
+     * to [onReady] to seed its radio, together with the playlist id for YouTube's own
+     * playlist station.
+     */
+    fun loadPlaylistForRadio(playlistId: String, onReady: (List<Song>, String?) -> Unit) {
+        viewModelScope.launch {
+            val songs = try {
+                libraryRepository.getCachedPlaylistSongs(playlistId)
+                    .ifEmpty { youTubeRepository.getPlaylist(playlistId).songs }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                emptyList()
+            }
+            if (songs.isEmpty()) {
+                com.suvojeet.suvmusic.util.SnackbarUtil.showMessage("Couldn't load this playlist to start its radio")
+            } else {
+                onReady(songs, playlistId)
+            }
         }
     }
 

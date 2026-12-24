@@ -255,7 +255,7 @@ fun SongActionsSheet(
                     ModernActionItem(Icons.Default.Speed, "Playback Speed$speedLabel", contentColor, { handleAction(onPlaybackSpeed) })
                     ModernActionItem(Icons.Default.Tune, "Equalizer", contentColor, { handleAction(onEqualizerClick) })
                     ModernActionItem(Icons.Default.Nightlight, "Sleep Timer", contentColor, { handleAction(onSleepTimer) })
-                    ModernActionItem(Icons.Default.RingVolume, "Set as Ringtone", contentColor, { handleAction(onSetRingtone) })
+                    ModernActionItem(Icons.Default.RingVolume, "Set as ringtone", contentColor, { handleAction(onSetRingtone) })
                     
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(

@@ -161,7 +161,6 @@ fun HomeScreen(
         }
     }
     
-    val playlistMgmtState by playlistViewModel.uiState.collectAsStateWithLifecycle()
     val isAlbumArtDynamicColorsEnabled by sessionManager.albumArtDynamicColorsEnabledFlow.collectAsStateWithLifecycle(initialValue = true)
     
     val lazyListState = rememberLazyListState()
@@ -193,17 +192,7 @@ fun HomeScreen(
         }
     }
 
-    // Handle messages from PlaylistManagement
-    androidx.compose.runtime.LaunchedEffect(playlistMgmtState.successMessage, playlistMgmtState.errorMessage) {
-        playlistMgmtState.successMessage?.let {
-            com.suvojeet.suvmusic.util.SnackbarUtil.showMessage(it)
-            playlistViewModel.clearMessages()
-        }
-        playlistMgmtState.errorMessage?.let {
-            com.suvojeet.suvmusic.util.SnackbarUtil.showError(it)
-            playlistViewModel.clearMessages()
-        }
-    }
+    // Playlist messages (with Retry on a failed add) are shown by PlaylistManagementHost below.
 
     // Dynamic Background Colors - Respect user preference for dynamic colors
     val actualDominantColors = com.suvojeet.suvmusic.ui.components.rememberDominantColors(
@@ -643,7 +632,7 @@ fun HomeScreen(
                             if (uiState.homeSectionsVisibility.contains("create_mix")) {
                                 item(key = "create_mix", contentType = "create_mix") {
                                      Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-                                         HomeSectionHeader(title = "More specifically")
+                                         HomeSectionHeader(title = "Make a mix")
                                          Spacer(modifier = Modifier.height(12.dp))
                                          CreateMixCard(onClick = onCreateMixClick)
                                      }
@@ -777,23 +766,9 @@ fun HomeScreen(
             )
         }
 
-        // Add to Playlist Sheet. Reuse the state collected at the screen root
-        // instead of creating a second collector for the same StateFlow.
-        if (playlistMgmtState.showAddToPlaylistSheet && playlistMgmtState.selectedSongs.isNotEmpty()) {
-            AddToPlaylistSheet(
-                songs = playlistMgmtState.selectedSongs,
-                isVisible = true,
-                playlists = playlistMgmtState.userPlaylists,
-                isLoading = playlistMgmtState.isLoadingPlaylists || playlistMgmtState.isAddingSong,
-                onDismiss = { playlistViewModel.hideAddToPlaylistSheet() },
-                onAddToPlaylist = { playlistId ->
-                    playlistViewModel.addSongsToPlaylist(playlistId)
-                },
-                onCreateNewPlaylist = {
-                    playlistViewModel.showCreatePlaylistDialog()
-                }
-            )
-        }
+        // Add to playlist: sheet, create dialog (previously missing here, so "New playlist"
+        // did nothing on Home), duplicate prompt and messages.
+        com.suvojeet.suvmusic.ui.components.PlaylistManagementHost(viewModel = playlistViewModel)
     }
 }
 
@@ -1807,7 +1782,7 @@ private fun CreateMixCard(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "Pick artists to get started",
+                    text = "Pick artists and get a playlist of their songs",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

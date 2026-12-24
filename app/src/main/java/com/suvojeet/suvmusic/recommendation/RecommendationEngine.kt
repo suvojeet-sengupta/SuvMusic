@@ -1023,6 +1023,19 @@ class RecommendationEngine @Inject constructor(
         cache.invalidateRecommendations()
     }
 
+    /**
+     * Drops songs and artists the user disliked — for queues that come straight from
+     * YouTube's radio (which doesn't know about this app's local dislikes) and so never
+     * pass through [deduplicate].
+     */
+    suspend fun filterDisliked(songs: List<Song>): List<Song> {
+        if (songs.isEmpty()) return songs
+        awaitDislikesReady()
+        return songs.filter { song ->
+            song.id !in dislikedSongIds && song.artist.trim().lowercase() !in dislikedArtists
+        }
+    }
+
     fun onSongDisliked(song: Song, isDisliked: Boolean) {
         val artistKey = song.artist.trim().lowercase()
         scope.launch(Dispatchers.IO) {

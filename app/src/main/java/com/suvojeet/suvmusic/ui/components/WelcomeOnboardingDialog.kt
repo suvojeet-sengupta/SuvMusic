@@ -1,145 +1,269 @@
 package com.suvojeet.suvmusic.ui.components
 
-import androidx.compose.foundation.layout.*
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.Favorite
+import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material.icons.outlined.QueueMusic
+import androidx.compose.material.icons.outlined.Recommend
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.suvojeet.suvmusic.ui.theme.PillShape
 
 /**
- * First-run welcome flow. Step 1 is the minimal brand-forward welcome; the
- * guest path continues to step 2, a quick "what do you listen to?" language
- * pick that seeds recommendations so the very first Home feed feels personal.
- * (The login path skips step 2 — the YT account already carries taste.)
+ * First-run flow, three short steps:
+ *  1. Welcome — what SuvMusic is, in plain words.
+ *  2. Languages — seeds the first Home feed (skippable).
+ *  3. Account — optional YouTube Music sign-in, with what it adds.
+ *
+ * Back goes to the previous step; the flow can't be dismissed by tapping outside.
+ * Both exits hand back the chosen languages so the caller can save them.
  */
 @Composable
 fun WelcomeOnboardingDialog(
-    onLoginClick: () -> Unit,
+    onLoginClick: (Set<String>) -> Unit,
     onContinueAsGuest: (Set<String>) -> Unit
 ) {
-    var step by remember { mutableStateOf(1) }
-    val selectedLanguages = remember { mutableStateOf(setOf<String>()) }
+    var step by rememberSaveable { mutableIntStateOf(0) }
+    var selected by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
 
     Dialog(
-        onDismissRequest = { /* First-run gate — not dismissible by tapping out */ },
+        onDismissRequest = { },
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             dismissOnBackPress = false,
-            dismissOnClickOutside = false
+            dismissOnClickOutside = false,
+            decorFitsSystemWindows = false
         )
     ) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.background
-        ) {
-            if (step == 1) {
-                WelcomeStep(
-                    onLoginClick = onLoginClick,
-                    onContinueAsGuest = { step = 2 }
+        BackHandler(enabled = step > 0) { step-- }
+
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 24.dp)
+            ) {
+                StepHeader(
+                    step = step,
+                    onSkip = if (step == 1) ({ step = 2 }) else null
                 )
-            } else {
-                LanguageTasteStep(
-                    selected = selectedLanguages.value,
-                    onToggle = { lang ->
-                        selectedLanguages.value =
-                            if (lang in selectedLanguages.value) selectedLanguages.value - lang
-                            else selectedLanguages.value + lang
+
+                AnimatedContent(
+                    targetState = step,
+                    transitionSpec = {
+                        val forward = targetState > initialState
+                        (slideInHorizontally(tween(280)) { if (forward) it / 6 else -it / 6 } + fadeIn(tween(280))) togetherWith
+                            (slideOutHorizontally(tween(200)) { if (forward) -it / 6 else it / 6 } + fadeOut(tween(200)))
                     },
-                    onDone = { onContinueAsGuest(selectedLanguages.value) },
-                    onSkip = { onContinueAsGuest(emptySet()) }
-                )
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    label = "OnboardingStep"
+                ) { current ->
+                    when (current) {
+                        0 -> WelcomeStep(onNext = { step = 1 })
+                        1 -> LanguageStep(
+                            selected = selected.toSet(),
+                            onToggle = { lang ->
+                                selected = ArrayList(if (lang in selected) selected - lang else selected + lang)
+                            },
+                            onNext = { step = 2 }
+                        )
+                        else -> AccountStep(
+                            onSignIn = { onLoginClick(selected.toSet()) },
+                            onNotNow = { onContinueAsGuest(selected.toSet()) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private const val STEP_COUNT = 3
+
+@Composable
+private fun StepHeader(step: Int, onSkip: (() -> Unit)?) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(56.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            repeat(STEP_COUNT) { i ->
+                val fill by animateFloatAsState(if (i <= step) 1f else 0f, tween(300), label = "StepFill")
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(4.dp)
+                        .clip(PillShape)
+                        .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.12f))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(fill)
+                            .clip(PillShape)
+                            .background(MaterialTheme.colorScheme.primary)
+                    )
+                }
+            }
+        }
+        Box(modifier = Modifier.width(88.dp), contentAlignment = Alignment.CenterEnd) {
+            if (onSkip != null) {
+                TextButton(onClick = onSkip) {
+                    Text("Skip", color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f))
+                }
             }
         }
     }
 }
 
 @Composable
-private fun WelcomeStep(
-    onLoginClick: () -> Unit,
-    onContinueAsGuest: () -> Unit
-) {
-    Column(
+private fun StepTitle(title: String, body: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.headlineMedium,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onBackground
+    )
+    Spacer(modifier = Modifier.height(8.dp))
+    Text(
+        text = body,
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+}
+
+@Composable
+private fun PrimaryAction(text: String, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        shape = PillShape,
         modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 28.dp, vertical = 32.dp),
-        horizontalAlignment = Alignment.Start
+            .fillMaxWidth()
+            .height(52.dp)
     ) {
-        Spacer(modifier = Modifier.weight(0.9f))
+        Text(text, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+    }
+}
 
-        // Brand logo — the actual app mark, not a generic icon.
-        AppLogo(size = 76.dp)
-
-        Spacer(modifier = Modifier.height(28.dp))
-
-        Text(
-            text = "Millions of tracks.\nAd-free, always.",
-            style = MaterialTheme.typography.displaySmall.copy(
-                fontWeight = FontWeight.ExtraBold,
-                lineHeight = 42.sp,
-                letterSpacing = (-1).sp
-            ),
-            color = MaterialTheme.colorScheme.onBackground,
-            textAlign = TextAlign.Start
-        )
-
-        Spacer(modifier = Modifier.height(14.dp))
-
-        Text(
-            text = "Stream your YouTube Music library in high quality — " +
-                "no interruptions, no clutter. Everything stays on your device.",
-            style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 24.sp),
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.66f),
-            textAlign = TextAlign.Start
-        )
-
-        Spacer(modifier = Modifier.weight(1f))
-
-        // Primary action — full-width pill, brand color.
-        Button(
-            onClick = onLoginClick,
+@Composable
+private fun WelcomeStep(onNext: () -> Unit) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp),
-            shape = RoundedCornerShape(percent = 50),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary
-            )
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
         ) {
-            Text(
-                "Log in with YouTube Music",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(32.dp))
+            AppLogo(size = 64.dp)
+            Spacer(modifier = Modifier.height(24.dp))
+            StepTitle(
+                title = "Welcome to SuvMusic",
+                body = "A music player for YouTube Music and the songs on your phone."
+            )
+            Spacer(modifier = Modifier.height(32.dp))
+            FeatureRow(
+                icon = Icons.Outlined.LibraryMusic,
+                title = "Search and play anything",
+                body = "Browse YouTube Music, open artists, albums and playlists."
+            )
+            FeatureRow(
+                icon = Icons.Outlined.GraphicEq,
+                title = "Better sound",
+                body = "HQ Audio when it's available, plus an equalizer."
+            )
+            FeatureRow(
+                icon = Icons.Outlined.CloudDownload,
+                title = "Listen offline",
+                body = "Download songs, or play the music already on your device."
             )
         }
+        PrimaryAction(text = "Get started", onClick = onNext)
+        Spacer(modifier = Modifier.height(16.dp))
+    }
+}
 
-        Spacer(modifier = Modifier.height(8.dp))
-
-        TextButton(
-            onClick = onContinueAsGuest,
+@Composable
+private fun FeatureRow(icon: ImageVector, title: String, body: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp)
+                .size(40.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            contentAlignment = Alignment.Center
         ) {
-            Text(
-                "Continue as guest",
-                style = MaterialTheme.typography.titleSmall.copy(
-                    fontWeight = FontWeight.SemiBold
-                ),
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.72f)
-            )
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+        }
+        Spacer(modifier = Modifier.width(16.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -154,84 +278,93 @@ private val TASTE_LANGUAGES = listOf(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LanguageTasteStep(
+private fun LanguageStep(
     selected: Set<String>,
     onToggle: (String) -> Unit,
-    onDone: () -> Unit,
-    onSkip: () -> Unit
+    onNext: () -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 28.dp, vertical = 32.dp)
-    ) {
-        Spacer(modifier = Modifier.height(24.dp))
-
-        Text(
-            text = "What do you\nlisten to?",
-            style = MaterialTheme.typography.displaySmall.copy(
-                fontWeight = FontWeight.ExtraBold,
-                lineHeight = 42.sp,
-                letterSpacing = (-1).sp
-            ),
-            color = MaterialTheme.colorScheme.onBackground
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Text(
-            text = "Pick the languages you enjoy — your Home feed starts personalized from day one. You can change this anytime in Playback settings.",
-            style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 24.sp),
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.66f)
-        )
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        FlowRow(
+    Column(modifier = Modifier.fillMaxSize()) {
+        Column(
             modifier = Modifier
                 .weight(1f)
-                .verticalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+                .verticalScroll(rememberScrollState())
         ) {
-            TASTE_LANGUAGES.forEach { lang ->
-                FilterChip(
-                    selected = lang in selected,
-                    onClick = { onToggle(lang) },
-                    label = { Text(lang) }
-                )
+            Spacer(modifier = Modifier.height(24.dp))
+            StepTitle(
+                title = "What do you listen to?",
+                body = "Pick a few languages so Home has something for you from the start. You can change this later in Playback settings."
+            )
+            Spacer(modifier = Modifier.height(24.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                TASTE_LANGUAGES.forEach { lang ->
+                    FilterChip(
+                        selected = lang in selected,
+                        onClick = { onToggle(lang) },
+                        label = { Text(lang, modifier = Modifier.padding(vertical = 6.dp)) },
+                        shape = PillShape,
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    )
+                }
             }
         }
-
+        PrimaryAction(
+            text = when (selected.size) {
+                0 -> "Continue"
+                1 -> "Continue with 1 language"
+                else -> "Continue with ${selected.size} languages"
+            },
+            onClick = onNext
+        )
         Spacer(modifier = Modifier.height(16.dp))
+    }
+}
 
-        Button(
-            onClick = onDone,
-            enabled = selected.isNotEmpty(),
+@Composable
+private fun AccountStep(onSignIn: () -> Unit, onNotNow: () -> Unit) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp),
-            shape = RoundedCornerShape(percent = 50)
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
         ) {
-            Text(
-                if (selected.isEmpty()) "Pick at least one" else "Done",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(24.dp))
+            StepTitle(
+                title = "Bring your YouTube Music library",
+                body = "Signing in is optional. Everything else works without an account."
+            )
+            Spacer(modifier = Modifier.height(32.dp))
+            FeatureRow(
+                icon = Icons.Outlined.Favorite,
+                title = "Liked songs and playlists",
+                body = "Your library shows up here and stays in sync."
+            )
+            FeatureRow(
+                icon = Icons.Outlined.Recommend,
+                title = "Recommendations that know you",
+                body = "Home, radio and autoplay follow your listening taste."
+            )
+            FeatureRow(
+                icon = Icons.Outlined.QueueMusic,
+                title = "Save to your account",
+                body = "New playlists and likes go back to YouTube Music."
             )
         }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
+        PrimaryAction(text = "Sign in to YouTube Music", onClick = onSignIn)
+        Spacer(modifier = Modifier.height(4.dp))
         TextButton(
-            onClick = onSkip,
+            onClick = onNotNow,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp)
         ) {
-            Text(
-                "Skip for now",
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.72f)
-            )
+            Text("Not now", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f))
         }
+        Spacer(modifier = Modifier.height(8.dp))
     }
 }

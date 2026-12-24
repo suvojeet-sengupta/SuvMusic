@@ -394,6 +394,132 @@ class YouTubeSearchService @Inject constructor(
             ?.optString("musicVideoType")
             ?.takeIf { it.isNotBlank() }
 
+    /**
+     * One page of a YouTube Music radio / watch-next queue.
+     *
+     * @property continuation token for the next page, null when the radio has no more.
+     */
+    data class RadioPage(val songs: List<Song>, val continuation: String?)
+
+    /**
+     * Fetches one page of a YouTube Music radio through the `next` endpoint — the same
+     * call the YT Music app makes for "Start radio".
+     *
+     * First page: pass [videoId] and/or [playlistId] (`RDAMVM<videoId>` for a song radio,
+     * an artist's `RDEM…`/`RDCLAK…` station, `RDAMPL<playlistId>` for a playlist radio).
+     * Later pages: pass the previous page's [RadioPage.continuation] as [continuation].
+     *
+     * Returns null when the request itself failed (offline, HTTP error), so callers can
+     * tell a network problem from a radio that simply has nothing more.
+     */
+    suspend fun getRadioPage(
+        videoId: String?,
+        playlistId: String?,
+        continuation: String? = null,
+        params: String? = null
+    ): RadioPage? = withContext(Dispatchers.IO) {
+        try {
+            val jsonBody = JSONObject().apply {
+                put("context", JSONObject().apply {
+                    put("client", JSONObject().apply {
+                        put("clientName", YouTubeConfig.CLIENT_NAME)
+                        put("clientVersion", YouTubeConfig.CLIENT_VERSION)
+                        put("hl", "en")
+                        put("gl", "US")
+                    })
+                })
+                if (!videoId.isNullOrBlank()) put("videoId", videoId)
+                if (!playlistId.isNullOrBlank()) put("playlistId", playlistId)
+                if (!params.isNullOrBlank()) put("params", params)
+                if (!continuation.isNullOrBlank()) put("continuation", continuation)
+                put("enablePersistentPlaylistPanel", true)
+                put("isAudioOnly", true)
+            }
+            val request = okhttp3.Request.Builder()
+                .url("${YouTubeConfig.BASE_URL}/next")
+                .post(jsonBody.toString().toRequestBody("application/json".toMediaType()))
+                .apply { addYouTubeAuthHeaders(sessionManager.getCookies(), sessionManager.getAuthUserIndex()) }
+                .build()
+            okHttpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    android.util.Log.w("YouTubeRadio", "radio page HTTP ${response.code}")
+                    return@withContext null
+                }
+                parseRadioPage(JSONObject(response.body.string()))
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w("YouTubeRadio", "radio page failed: ${e.javaClass.simpleName}: ${e.message}")
+            Telemetry.report("radioPage", "youtube", e.toAppError())
+            null
+        }
+    }
+
+    /**
+     * Reads the queue items and the next-page token out of a `next` response. Only the
+     * panel's own items are read — not the video counterparts YT Music nests inside
+     * wrapper renderers, which are the same track again as a music video.
+     */
+    internal fun parseRadioPage(root: JSONObject): RadioPage {
+        val panel = root.optJSONObject("continuationContents")?.optJSONObject("playlistPanelContinuation")
+            ?: mutableListOf<JSONObject>().also { jsonParser.findAllObjects(root, "playlistPanelRenderer", it) }.firstOrNull()
+            ?: return RadioPage(emptyList(), null)
+
+        val songs = mutableListOf<Song>()
+        val contents = panel.optJSONArray("contents")
+        for (i in 0 until (contents?.length() ?: 0)) {
+            val entry = contents?.optJSONObject(i) ?: continue
+            val item = entry.optJSONObject("playlistPanelVideoRenderer")
+                ?: entry.optJSONObject("playlistPanelVideoWrapperRenderer")
+                    ?.optJSONObject("primaryRenderer")
+                    ?.optJSONObject("playlistPanelVideoRenderer")
+                ?: continue
+            // Region-blocked / removed tracks still appear in the panel, greyed out.
+            if (item.has("unplayableText")) continue
+            val videoId = item.optString("videoId")
+            if (videoId.isBlank()) continue
+
+            val title = jsonParser.getRunText(item.optJSONObject("title")) ?: continue
+            val bylineObj = item.optJSONObject("longBylineText") ?: item.optJSONObject("shortBylineText")
+            val parts = (jsonParser.getRunText(bylineObj) ?: "").split(" • ").map { it.trim() }
+            val artist = parts.firstOrNull()?.takeIf { it.isNotBlank() } ?: "Unknown Artist"
+            // Second byline part is the album for songs, but a view/like count for videos.
+            val album = parts.getOrNull(1)
+                ?.takeUnless { it.contains("views", ignoreCase = true) || it.contains("likes", ignoreCase = true) }
+                .orEmpty()
+            val artistId = bylineObj?.optJSONArray("runs")?.let { runs ->
+                (0 until runs.length()).firstNotNullOfOrNull { r ->
+                    runs.optJSONObject(r)?.optJSONObject("navigationEndpoint")
+                        ?.optJSONObject("browseEndpoint")?.optString("browseId")
+                        ?.takeIf { it.startsWith("UC") }
+                }
+            }
+            val duration = jsonParser.parseDurationText(jsonParser.getRunText(item.optJSONObject("lengthText")) ?: "")
+
+            Song.fromYouTube(
+                videoId = videoId,
+                title = title,
+                artist = artist,
+                album = album,
+                duration = duration,
+                thumbnailUrl = jsonParser.extractThumbnail(item),
+                artistId = artistId,
+                isMembersOnly = false
+            )?.let { songs.add(it) }
+        }
+
+        var token: String? = null
+        val continuations = panel.optJSONArray("continuations")
+        for (i in 0 until (continuations?.length() ?: 0)) {
+            val c = continuations?.optJSONObject(i) ?: continue
+            val data = c.optJSONObject("nextRadioContinuationData") ?: c.optJSONObject("nextContinuationData") ?: continue
+            token = data.optString("continuation").takeIf { it.isNotBlank() }
+            if (token != null) break
+        }
+        return RadioPage(songs.distinctBy { it.id }, token)
+    }
+
     private fun parseSongsFromNextResponse(json: String): List<Song> {
         val songs = mutableListOf<Song>()
         try {
