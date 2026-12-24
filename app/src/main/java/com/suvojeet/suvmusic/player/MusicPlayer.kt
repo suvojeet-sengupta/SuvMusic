@@ -1125,7 +1125,7 @@ class MusicPlayer @Inject constructor(
                     val isEmptyOrInvalid = currentUri.isNullOrBlank()
                     val needsResolution = isYouTubePlaceholder || isInvalidPlaceholder || isEmptyOrInvalid
                     
-                    if (!needsResolution && currentUri != null) {
+                    if (!needsResolution) {
                         // Check if preloaded content mode matches current video mode
                         val modeMismatch = preloadedNextSongId == song.id &&
                             preloadedIsVideoMode != _playerState.value.isVideoMode
@@ -2452,27 +2452,12 @@ class MusicPlayer @Inject constructor(
                     }
 
                     val bufferedPercentage = controller.bufferedPercentage
-                    val bufferedAheadMs = (controller.bufferedPosition - currentPos).coerceAtLeast(0L)
                     val playbackState = controller.playbackState
 
-                    // Optimization 5: Buffer-aware speed adjustment.
-                    // Use absolute buffer-ahead (ms) instead of percentage. Percentage breaks
-                    // for long songs: a 4-min track with 2.5s buffer = 1%, which would trigger
-                    // slowdown every time a song starts (LoadControl only buffers 2.5s before play).
-                    // Trigger only after 5s into the track so song-start doesn't get slowed.
-                    val shouldSlow = playbackState == Player.STATE_READY &&
-                        bufferedAheadMs < 2000L &&
-                        controller.isPlaying &&
-                        currentPos > 5000L
-                    if (shouldSlow) {
-                        if (controller.playbackParameters.speed == _playerState.value.playbackSpeed) {
-                           android.util.Log.d("MusicPlayer", "Buffer low (${bufferedAheadMs}ms ahead, $bufferedPercentage%), adjusting speed to 0.95x")
-                           controller.setPlaybackSpeed(_playerState.value.playbackSpeed * 0.95f)
-                        }
-                    } else if (controller.playbackParameters.speed != _playerState.value.playbackSpeed) {
-                        // Restore speed when buffer recovers
-                        controller.setPlaybackSpeed(_playerState.value.playbackSpeed)
-                    }
+                    // No buffer-aware speed nudging: dropping to 0.95x whenever the buffer dipped
+                    // under 2s made streamed songs audibly wobble in tempo every few seconds,
+                    // because YouTube streams often hover at 2-4s ahead. ExoPlayer rebuffers on
+                    // its own, and the downscale below handles long stalls.
 
                     if (playbackState == Player.STATE_BUFFERING) {
                         if (bufferingStartWallTime == 0L) bufferingStartWallTime = System.currentTimeMillis()
@@ -2680,7 +2665,7 @@ class MusicPlayer @Inject constructor(
                         put("id", song.id)
                         put("title", song.title)
                         put("artist", song.artist)
-                        put("album", song.album ?: "")
+                        put("album", song.album)
                         put("thumbnailUrl", song.thumbnailUrl ?: "")
                         put("duration", song.duration)
                         put("source", song.source.name)

@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -241,6 +242,12 @@ private val ChildLineX = BranchIconStart + BranchIconSize / 2
 private val ChildStart = ChildLineX + ElbowLength
 private val LineWidth = 1.5.dp
 private val CornerRadius = 8.dp
+private val JointRadius = 3.dp
+
+/** Draws a joint: a small solid dot where a line meets the trunk or a node. */
+private fun DrawScope.drawJoint(center: Offset, color: Color) {
+    drawCircle(color, radius = JointRadius.toPx(), center = center)
+}
 
 /**
  * Draws one connector segment at [x]. When [continues] the vertical line runs
@@ -268,6 +275,7 @@ private fun DrawScope.drawConnector(
         }
         drawPath(path, color, style = Stroke(width = stroke, cap = StrokeCap.Butt))
     }
+    drawJoint(Offset(endX, centerY), color)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -276,7 +284,7 @@ fun CreditsScreen(onBackClick: () -> Unit) {
     val context = LocalContext.current
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val openUri: (String) -> Unit = { uri ->
-        runCatching {
+        val _ = runCatching {
             context.startActivity(
                 Intent(Intent.ACTION_VIEW, Uri.parse(uri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
@@ -304,7 +312,7 @@ fun CreditsScreen(onBackClick: () -> Unit) {
                     }
                 },
                 scrollBehavior = scrollBehavior,
-                colors = TopAppBarDefaults.largeTopAppBarColors(
+                colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface,
                     scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
                 ),
@@ -411,6 +419,8 @@ private fun CreatorRoot(lineColor: Color, onOpenUri: (String) -> Unit) {
         Box(
             modifier = Modifier
                 .size(AvatarSize)
+                .border(LineWidth, lineColor, CircleShape)
+                .padding(3.dp)
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.primaryContainer),
             contentAlignment = Alignment.Center,
@@ -425,7 +435,7 @@ private fun CreatorRoot(lineColor: Color, onOpenUri: (String) -> Unit) {
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .size(AvatarSize)
+                    .fillMaxSize()
                     .clip(CircleShape),
             )
         }
@@ -493,9 +503,13 @@ private fun CreditBranchItem(
                     } else {
                         drawLine(lineColor, Offset(trunk, cy), Offset(iconStart, cy), LineWidth.toPx())
                     }
+                    drawJoint(Offset(trunk, cy), lineColor)
                     if (expanded) {
+                        // Start below the icon: its tonal container is translucent, so a line
+                        // drawn from the centre would show through it.
                         val x = ChildLineX.toPx()
-                        drawLine(lineColor, Offset(x, cy), Offset(x, size.height), LineWidth.toPx())
+                        val iconBottom = cy + BranchIconSize.toPx() / 2
+                        drawLine(lineColor, Offset(x, iconBottom), Offset(x, size.height), LineWidth.toPx())
                     }
                 }
                 .padding(start = BranchIconStart, top = 8.dp, bottom = 8.dp),
@@ -504,14 +518,15 @@ private fun CreditBranchItem(
             Box(
                 modifier = Modifier
                     .size(BranchIconSize)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.secondaryContainer),
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .border(LineWidth, lineColor, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = branch.icon,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -642,7 +657,7 @@ private fun CreditNodeContent(node: CreditNode) {
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
