@@ -1,8 +1,8 @@
 {
-  "versionName": "2.7.0.0",
-  "versionCode": 49,
-  "downloadUrl": "https://github.com/suvojeet-sengupta/SuvMusic/releases/download/v2.7.0.0/SuvMusic-v2.7.0.0.apk",
+  "versionName": "3.0.0.0",
+  "versionCode": 50,
+  "downloadUrl": "https://github.com/suvojeet-sengupta/SuvMusic/releases/download/v3.0.0.0/SuvMusic-v3.0.0.0.apk",
   "forceUpdate": false,
-  "size": "27.5 MB",
-  "sha256": "f7104bd23ed8f5e1c5104d6dad9f278f65e166e085c3823c1ac60637d5efe69f"
+  "size": "27.9 MB",
+  "sha256": "34aa37e0af55a3ea995b51315d53cf520f03359eee49379a39187e8aae5568f6"
 }
