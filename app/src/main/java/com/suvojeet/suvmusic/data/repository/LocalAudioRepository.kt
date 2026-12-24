@@ -93,7 +93,7 @@ class LocalAudioRepository @Inject constructor(
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idColumn)
                 val title = cursor.getString(titleColumn) ?: "Unknown"
-                val artist = cursor.getString(artistColumn) ?: "Unknown Artist"
+                val artist = cursor.getString(artistColumn).cleanArtistName()
                 val album = cursor.getString(albumColumn) ?: "Unknown Album"
                 val duration = cursor.getLong(durationColumn)
                 val albumId = cursor.getLong(albumIdColumn)
@@ -154,7 +154,7 @@ class LocalAudioRepository @Inject constructor(
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idColumn)
                 val albumTitle = cursor.getString(albumColumn) ?: "Unknown Album"
-                val artistName = cursor.getString(artistColumn) ?: "Unknown Artist"
+                val artistName = cursor.getString(artistColumn).cleanArtistName()
                 
                 val albumArtUri = ContentUris.withAppendedId(
                     Uri.parse("content://media/external/audio/albumart"),
@@ -197,7 +197,7 @@ class LocalAudioRepository @Inject constructor(
             
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idColumn)
-                val artistName = cursor.getString(artistColumn) ?: "Unknown Artist"
+                val artistName = cursor.getString(artistColumn).cleanArtistName()
                 
                 artists.add(
                     com.suvojeet.suvmusic.core.model.Artist(
@@ -248,7 +248,7 @@ class LocalAudioRepository @Inject constructor(
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idColumn)
                 val title = cursor.getString(titleColumn) ?: "Unknown"
-                val artist = cursor.getString(artistColumn) ?: "Unknown Artist"
+                val artist = cursor.getString(artistColumn).cleanArtistName()
                 val album = cursor.getString(albumColumn) ?: "Unknown Album"
                 val duration = cursor.getLong(durationColumn)
                 
@@ -290,7 +290,7 @@ class LocalAudioRepository @Inject constructor(
                 albums.add(com.suvojeet.suvmusic.core.model.Album(
                     id = id.toString(),
                     title = cursor.getString(albumColumn) ?: "Unknown",
-                    artist = cursor.getString(artistColumn) ?: "Unknown",
+                    artist = cursor.getString(artistColumn).cleanArtistName(),
                     thumbnailUrl = albumArtUri.toString(),
                     year = null,
                     songs = emptyList()
@@ -333,7 +333,7 @@ class LocalAudioRepository @Inject constructor(
                 val albumId = cursor.getLong(albumIdColumn)
                 val contentUri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
                 val albumArtUri = ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), albumId)
-                songs.add(Song.fromLocal(id, cursor.getString(titleColumn) ?: "Unknown", cursor.getString(artistColumn) ?: "Unknown", cursor.getString(albumColumn) ?: "Unknown", cursor.getLong(durationColumn), albumArtUri, contentUri))
+                songs.add(Song.fromLocal(id, cursor.getString(titleColumn) ?: "Unknown", cursor.getString(artistColumn).cleanArtistName(), cursor.getString(albumColumn) ?: "Unknown", cursor.getLong(durationColumn), albumArtUri, contentUri))
             }
         }
         songs
@@ -359,7 +359,7 @@ class LocalAudioRepository @Inject constructor(
                 albums.add(com.suvojeet.suvmusic.core.model.Album(
                     id = id.toString(),
                     title = cursor.getString(albumColumn) ?: "Unknown",
-                    artist = cursor.getString(artistColumn) ?: "Unknown",
+                    artist = cursor.getString(artistColumn).cleanArtistName(),
                     thumbnailUrl = albumArtUri.toString(),
                     year = null,
                     songs = emptyList()
@@ -386,7 +386,7 @@ class LocalAudioRepository @Inject constructor(
                 val id = cursor.getLong(idColumn)
                 artists.add(com.suvojeet.suvmusic.core.model.Artist(
                     id = id.toString(),
-                    name = cursor.getString(artistColumn) ?: "Unknown",
+                    name = cursor.getString(artistColumn).cleanArtistName(),
                     thumbnailUrl = null,
                     channelId = id.toString()
                 ))
@@ -436,7 +436,7 @@ class LocalAudioRepository @Inject constructor(
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idColumn)
                 val title = cursor.getString(titleColumn) ?: "Unknown"
-                val artist = cursor.getString(artistColumn) ?: "Unknown Artist"
+                val artist = cursor.getString(artistColumn).cleanArtistName()
                 val album = cursor.getString(albumColumn) ?: "Unknown Album"
                 val duration = cursor.getLong(durationColumn)
                 val albumId = cursor.getLong(albumIdColumn)
@@ -467,4 +467,13 @@ class LocalAudioRepository @Inject constructor(
         
         songs
     }
+}
+
+/** MediaStore writes "<unknown>" for missing tags; show one plain wording instead. */
+internal const val UNKNOWN_ARTIST = "Unknown artist"
+
+internal fun String?.cleanArtistName(): String {
+    val v = this?.trim().orEmpty()
+    return if (v.isEmpty() || v.equals("<unknown>", ignoreCase = true) || v.equals("unknown", ignoreCase = true) ||
+        v.equals("unknown artist", ignoreCase = true)) UNKNOWN_ARTIST else v
 }

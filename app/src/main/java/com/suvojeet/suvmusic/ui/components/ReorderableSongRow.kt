@@ -203,7 +203,8 @@ fun LazyItemScope.ReorderableSongRow(
             )
 
             Text(
-                text = song.artist,
+                // YouTube sometimes hands the row label over as "Song • Artist".
+                text = song.artist.replace(Regex("^(Song|Video|Episode)\\s*[•·]\\s*"), ""),
                 style = MaterialTheme.typography.bodyMedium,
                 color = subtitleColor.copy(alpha = 0.6f),
                 maxLines = 1,

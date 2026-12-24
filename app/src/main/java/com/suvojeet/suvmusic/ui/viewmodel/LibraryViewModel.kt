@@ -117,6 +117,14 @@ class LibraryViewModel @Inject constructor(
     
     private var excludedPlaylists: Set<String> = emptySet()
 
+    // Declared before init on purpose: the observers started in init can emit at once
+    // (Main.immediate + hot flows), and a field declared further down was still null
+    // then — opening Import (a second instance) crashed on rawPlaylists — and its
+    // initializer later wiped whatever init had already stored.
+    /** Unsorted, unfiltered source list — sort/search are presentation-only. */
+    private var rawPlaylists: List<PlaylistDisplayItem> = emptyList()
+    private var likedSongsJob: kotlinx.coroutines.Job? = null
+
     init {
         _uiState.update { it.copy(isLoggedIn = sessionManager.isLoggedIn()) }
         loadData()
@@ -240,7 +248,6 @@ class LibraryViewModel @Inject constructor(
         }
     }
 
-    private var likedSongsJob: kotlinx.coroutines.Job? = null
 
     private fun schedulePeriodicSync() {
         if (!sessionManager.isLoggedIn()) return
@@ -310,6 +317,10 @@ class LibraryViewModel @Inject constructor(
                 // Liked songs arrive through observeLikedSongs' flow, so there is nothing
                 // to fetch for them here.
 
+                // Device-side count needs no network; start it now instead of after the
+                // remote fetch, which left the Cached tile on "0 songs" for a while.
+                val cachedCountJob = launch { runCatching { loadCachedSongCount() } }
+
                 if (sessionManager.isLoggedIn()) {
                     // Show the cached playlists first so the grid isn't empty while the
                     // network catches up.
@@ -321,7 +332,7 @@ class LibraryViewModel @Inject constructor(
                     fetchRemoteLibrary()
                 }
 
-                loadCachedSongCount()
+                cachedCountJob.join()
 
                 if (forceRefresh && sessionManager.isLoggedIn()) {
                     syncLikedSongs()
@@ -454,8 +465,6 @@ class LibraryViewModel @Inject constructor(
         }
     }
 
-    /** Unsorted, unfiltered source list — sort/search are presentation-only. */
-    private var rawPlaylists: List<PlaylistDisplayItem> = emptyList()
 
     private fun presentPlaylists(
         list: List<PlaylistDisplayItem>,

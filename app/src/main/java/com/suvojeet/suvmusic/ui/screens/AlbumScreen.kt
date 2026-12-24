@@ -409,7 +409,7 @@ private fun AlbumTopBar(
     contentColor: Color
 ) {
     // Determine background color when scrolled
-    val scrolledColor = if (isDarkTheme) Color(0xFF1D1D1D).copy(alpha = 0.9f) else Color.White.copy(alpha = 0.9f)
+    val scrolledColor = if (isDarkTheme) Color(0xFF1D1D1D).copy(alpha = 0.98f) else Color.White.copy(alpha = 0.98f)
     val targetColor = if (isScrolled) scrolledColor else Color.Transparent
     val backgroundColor by androidx.compose.animation.animateColorAsState(targetValue = targetColor, label = "AlbumTopBarBackground")
 
@@ -475,6 +475,10 @@ private fun AlbumHeader(
 ) {
     val (current, total) = batchProgress
     val isDownloading = total > 0 && current < total
+    // Albums from this phone's storage: no YouTube page to save or share.
+    val isDeviceAlbum = album.thumbnailUrl?.startsWith("content://") == true || album.id.all { it.isDigit() }
+    val showArtist = album.artist.isNotBlank() && !album.artist.equals("Unknown artist", ignoreCase = true) &&
+        album.artist != "<unknown>"
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -493,6 +497,15 @@ private fun AlbumHeader(
                 .clip(SquircleShape)
                 .background(if (isDarkTheme) Color(0xFF2A2A2A) else Color.LightGray)
         ) {
+            // Shows through when there is no cover or it fails to load (common for device albums).
+            Icon(
+                imageVector = Icons.Default.Album,
+                contentDescription = null,
+                tint = contentColor.copy(alpha = 0.35f),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(72.dp)
+            )
             if (album.thumbnailUrl != null) {
                 val ctx = LocalContext.current
                 val coverHighRes = remember(album.thumbnailUrl) {
@@ -528,7 +541,7 @@ private fun AlbumHeader(
         Spacer(modifier = Modifier.height(4.dp))
         
         // Artist
-        if (album.artist.isNotBlank()) {
+        if (showArtist) {
             Text(
                 text = album.artist,
                 style = MaterialTheme.typography.bodyMedium,
@@ -670,8 +683,8 @@ private fun AlbumHeader(
                 isDarkTheme = isDarkTheme
             )
 
-            // Save Button (Heart)
-            ActionButton(
+            // Save Button
+            if (!isDeviceAlbum) ActionButton(
                 // Same save control as the playlist screen: a bookmark, not a like.
                 icon = if (isSaved) Icons.Default.Bookmark else Icons.Outlined.BookmarkBorder,
                 label = if (isSaved) "Saved" else "Save",
@@ -681,7 +694,7 @@ private fun AlbumHeader(
             )
             
             // Share Button
-            ActionButton(
+            if (!isDeviceAlbum) ActionButton(
                 icon = Icons.Default.Share,
                 label = "Share",
                 onClick = onShare,

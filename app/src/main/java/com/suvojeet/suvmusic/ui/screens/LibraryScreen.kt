@@ -40,6 +40,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Cached
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.CheckCircle
@@ -706,7 +707,7 @@ fun PlaylistsGrid(
             SmartPlaylistCard(
                 title = "Replay Mix",
                 icon = Icons.Default.History,
-                count = "Your most played lately",
+                count = "Most played lately",
                 onClick = { onSmartPlaylistClick(SmartPlaylistType.REPLAY_MIX) }
             )
         }
@@ -969,7 +970,7 @@ fun PlaylistsList(
              SmartPlaylistListItem(
                  title = "Replay Mix",
                  icon = Icons.Default.History,
-                 count = "Your most played lately",
+                 count = "Most played lately",
                  onClick = { onSmartPlaylistClick(SmartPlaylistType.REPLAY_MIX) }
              )
          }
@@ -1098,17 +1099,19 @@ fun OtherContentList(
                             color = MaterialTheme.colorScheme.surfaceContainerHighest,
                             modifier = Modifier.size(56.dp)
                         ) {
-                            if (album.thumbnailUrl != null) {
-                                AsyncImage(model = album.thumbnailUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                            } else {
-                                Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.MusicNote, null) }
+                            // Icon underneath so a missing or broken cover still shows something.
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.Album, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
+                                if (album.thumbnailUrl != null) {
+                                    AsyncImage(model = album.thumbnailUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                }
                             }
                         }
                         Spacer(modifier = Modifier.width(16.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(album.title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
-                                listOfNotNull("Album", album.artist.takeIf { it.isNotBlank() }, album.year?.takeIf { it.isNotBlank() }).joinToString(" • "),
+                                listOfNotNull("Album", album.artist.takeIf { it.isNotBlank() && !it.equals("Unknown artist", true) && it != "<unknown>" }, album.year?.takeIf { it.isNotBlank() }).joinToString(" • "),
                                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
                             )
                         }

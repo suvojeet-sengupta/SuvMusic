@@ -677,7 +677,7 @@ private fun TopBar(
     isDarkTheme: Boolean
 ) {
     // Determine background color when scrolled
-    val scrolledColor = if (isDarkTheme) Color(0xFF1D1D1D).copy(alpha = 0.9f) else Color.White.copy(alpha = 0.9f)
+    val scrolledColor = if (isDarkTheme) Color(0xFF1D1D1D).copy(alpha = 0.98f) else Color.White.copy(alpha = 0.98f)
     val targetColor = if (isScrolled) scrolledColor else Color.Transparent
     val backgroundColor by androidx.compose.animation.animateColorAsState(targetValue = targetColor, label = "TopBarBackground")
 
@@ -1039,8 +1039,8 @@ private fun PlaylistHeader(
                 isDarkTheme = isDarkTheme
             )
 
-            // Save Button (Bookmark icon as requested) - Hide for Liked Songs
-            if (playlist.id != "LM") {
+            // Save makes no sense on lists SuvMusic builds itself (Liked, Top 50, Replay Mix…)
+            if (playlist.id !in AutoPlaylistIds) {
                 ActionButton(
                     icon = if (isSaved) Icons.Default.Bookmark else Icons.Outlined.BookmarkBorder,
                     label = if (isSaved) "Saved" else "Save",
@@ -1117,7 +1117,7 @@ fun SelectionTopBar(
     contentColor: Color,
     isDarkTheme: Boolean
 ) {
-    val scrolledColor = if (isDarkTheme) Color(0xFF1D1D1D).copy(alpha = 0.9f) else Color.White.copy(alpha = 0.9f)
+    val scrolledColor = if (isDarkTheme) Color(0xFF1D1D1D).copy(alpha = 0.98f) else Color.White.copy(alpha = 0.98f)
 
     Row(
         modifier = Modifier
