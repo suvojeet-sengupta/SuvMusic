@@ -1,16 +1,70 @@
-# SuvMusic
+<p align="center">
+  <img src="screenshots/v3/banner.jpg" alt="SuvMusic 3.0" width="100%">
+</p>
 
-> **A focused music player for listeners who care about sound, control, and a calm interface.**
+<h1 align="center">SuvMusic</h1>
 
-[![Latest release](https://img.shields.io/github/v/release/suvojeet-sengupta/SuvMusic?display_name=tag&style=flat-square&label=latest%20release)](https://github.com/suvojeet-sengupta/SuvMusic/releases/latest)
-[![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white)](https://developer.android.com/about/versions/oreo)
-[![License](https://img.shields.io/badge/license-GPL--3.0-4C8BF5?style=flat-square)](LICENSE)
-[![Kotlin](https://img.shields.io/badge/Kotlin-Android-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org/)
-[![Jetpack Compose](https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4?style=flat-square&logo=jetpackcompose&logoColor=white)](https://developer.android.com/compose)
+<p align="center">
+  <b>A focused music player for listeners who care about sound, control, and a calm interface.</b>
+</p>
+
+<p align="center">
+  <a href="https://github.com/suvojeet-sengupta/SuvMusic/releases/latest"><img src="https://img.shields.io/github/v/release/suvojeet-sengupta/SuvMusic?display_name=tag&style=flat-square&label=latest%20release&color=FF5A74" alt="Latest release"></a>
+  <a href="https://github.com/suvojeet-sengupta/SuvMusic/releases"><img src="https://img.shields.io/github/downloads/suvojeet-sengupta/SuvMusic/total?style=flat-square&color=E9A25B" alt="Downloads"></a>
+  <a href="https://developer.android.com/about/versions/oreo"><img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android 8.0+"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-4C8BF5?style=flat-square" alt="License"></a>
+  <a href="https://kotlinlang.org/"><img src="https://img.shields.io/badge/Kotlin-Android-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin"></a>
+  <a href="https://developer.android.com/compose"><img src="https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4?style=flat-square&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/suvojeet-sengupta/SuvMusic/releases/latest"><b>Download the latest APK</b></a>
+  &nbsp;·&nbsp;
+  <a href="#screenshots">Screenshots</a>
+  &nbsp;·&nbsp;
+  <a href="CHANGELOG.md">Changelog</a>
+  &nbsp;·&nbsp;
+  <a href="https://t.me/TechToli">Telegram</a>
+</p>
 
 SuvMusic is an open-source Android music application developed by **Suvojeet Sengupta**. It brings streaming, local playback, synchronized lyrics, downloads, personalization, and detailed audio controls into one thoughtful listening experience. The project combines a modern Compose interface with a native C++ audio layer, while keeping the application modular enough to evolve across Android and desktop targets.
 
-The default visual identity is the **Pulse** logo. It is used consistently in the Android splash screen, launcher icon, and in-app branding, while the Appearance settings still let users choose from the available SuvMusic logo variants.
+## What's new in 3.0
+
+- **Two new player styles.** Orbit wraps the seek bar around a round cover, and Frost puts frosted glass over the album art. Both play videos and let you swipe the cover to skip.
+- **Endless autoplay.** When the queue runs out, similar songs keep playing, from your YouTube Music taste or, when signed out, from what you play.
+- **Video that just works.** Songs find their music video more reliably, and switching to video is one tap.
+- **Artists without login.** Artist pages load without signing in and combine YouTube Music and HQ Audio.
+- **A refreshed look.** A redesigned Home, Search, Song info, Queue and Recap, a refined logo and a new welcome screen.
+- **Playlists everywhere.** Create playlists and add songs with or without a YouTube login, plus a more reliable ringtone maker and radio.
+
+See the full list in the [changelog](CHANGELOG.md).
+
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center" width="33%"><img src="screenshots/v3/home.jpg" alt="SuvMusic home screen" width="100%"></td>
+    <td align="center" width="33%"><img src="screenshots/v3/player.jpg" alt="SuvMusic player" width="100%"></td>
+    <td align="center" width="33%"><img src="screenshots/v3/video.jpg" alt="Video mode" width="100%"></td>
+  </tr>
+  <tr>
+    <td align="center" width="33%"><img src="screenshots/v3/orbit.jpg" alt="Orbit player style" width="100%"></td>
+    <td align="center" width="33%"><img src="screenshots/v3/frost.jpg" alt="Frost player style" width="100%"></td>
+    <td align="center" width="33%"><img src="screenshots/v3/queue.jpg" alt="Queue with endless autoplay" width="100%"></td>
+  </tr>
+  <tr>
+    <td align="center" width="33%"><img src="screenshots/v3/search.jpg" alt="Search" width="100%"></td>
+    <td align="center" width="33%"><img src="screenshots/v3/artist.jpg" alt="Artist page" width="100%"></td>
+    <td align="center" width="33%"><img src="screenshots/v3/library.jpg" alt="Library" width="100%"></td>
+  </tr>
+  <tr>
+    <td align="center" width="33%"><img src="screenshots/v3/settings.jpg" alt="Settings" width="100%"></td>
+    <td align="center" width="33%"><img src="screenshots/v3/credits.jpg" alt="Credits" width="100%"></td>
+    <td></td>
+  </tr>
+</table>
+
 
 ## Why SuvMusic
 
@@ -56,16 +110,6 @@ SuvMusic is designed around a simple idea: music software should give listeners 
 - Last.fm scrobbling and Discord Rich Presence support.
 - Android media controls, widgets, deep links, and external audio-file handling.
 - Listen Together functionality with a dedicated synchronization protocol.
-
-## Screenshots
-
-| Home | Player | Lyrics |
-| --- | --- | --- |
-| ![SuvMusic home screen](screenshots/Screenshot_20260128-151017.png) | ![SuvMusic player](screenshots/Screenshot_20260128-151100.png) | ![SuvMusic lyrics](screenshots/Screenshot_20260128-151110.png) |
-
-| Library | Settings | Search |
-| --- | --- | --- |
-| ![SuvMusic library](screenshots/Screenshot_20260128-151115.png) | ![SuvMusic settings](screenshots/Screenshot_20260128-151120.png) | ![SuvMusic search](screenshots/Screenshot_20260128-151123.png) |
 
 ## Installation
 
